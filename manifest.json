@@ -1,11 +1,12 @@
 {
-  "timestamp": "2026-12-13T14:23:09.134363",
-  "git_commit": "183bfc631be8b312d5dc357289332a27306364e1",
+  "timestamp": "2026-12-13T14:23:36.510690",
+  "git_commit": "c0a7f57fcb56500ea13df29b7027d6f8e7c823c8",
   "repro": "REPRO.md",
   "files": {
     ".gitignore": "3c2cc584cf86eab484f29cc11950753cd83399f5c207a088f4b80066a7c3f65a",
     "claim_evidence.csv": "03ae1ffae5bfc9d52069dc1b828c9cc2a2953b63d3a4227422c4a4ff11af3652",
-    "manifest.json": "920e3ec21db1ae0fdb921a58facbfe48db95ffc1b1ff5bb61ecf2fba90afc9f6",
+    "evidence.zip": "67e86215d32b96512febdc3bad4e392a665d4a9cdc879c8a6bbee04e98f031d5",
+    "manifest.json": "000a4db1409e87da2508d46c7ffaf9d6e6d8c994820e32820f216458e1f25a6d",
     "paper.spec.yaml": "e334f5aac3bb46aab7a397b1785d17d0c392ec526f1cb3adc8ce6ef49f66c043",
     "REPRO.md": "3a336166bcf5d2528c7bb27e91aef5b4db053682be626aa44beac9a17860e887",
     "reviewer_report.md": "9ca6171fdc13fb7325e9b1cc454895b3ec44c8579a449b376479f573db2b2202",
