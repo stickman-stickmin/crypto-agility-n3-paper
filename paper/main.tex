@@ -328,18 +328,19 @@ cryptography''. We take it to mean four checkable properties of the key
 lifecycle, in the spirit of the safety/liveness split that makes protocol
 properties testable.
 
-\begin{description}
-\item[P1 Rotation liveness.] Every established session is replaced by a
-  fresh one within its retirement interval, in the absence of faults.
-\item[P2 Staleness bound.] The key that the data plane uses is never older
-  than a stated bound $B$; equivalently, the age of the installed key is
-  observable and enforced.
-\item[P3 Downgrade resistance.] No transition takes a peer that has
-  completed a \RP{} handshake to a state in which the data plane runs
-  without post-quantum key material.
-\item[P4 Observability.] Both a successful rotation and a failed one are
-  visible to the operator, at a defined interface, without reading memory.
-\end{description}
+\begin{itemize}
+\item \textbf{P1 (rotation liveness).} Every established session is replaced
+by a fresh one within its retirement interval, in the absence of faults.
+\item \textbf{P2 (staleness bound).} The key that the data plane uses is
+never older than a stated bound $B$; equivalently, the age of the installed
+key is observable and enforced.
+\item \textbf{P3 (downgrade resistance).} No transition takes a peer that
+has completed a \RP{} handshake to a state in which the data plane runs
+without post-quantum key material.
+\item \textbf{P4 (observability).} Both a successful rotation and a failed
+one are visible to the operator, at a defined interface, without reading
+process memory.
+\end{itemize}
 
 The four are not independent---P4 is what makes P2 auditable, and P3 is what
 makes the absence of an alarm meaningful---which is why we evaluate them as
