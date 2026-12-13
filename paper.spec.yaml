@@ -80,7 +80,7 @@ formalization:
   coverage_boundary: "报告达到档位+覆盖边界+sorry清单；ProVerif 不含实时时序；无真机实测；禁止笼统写“已形式化”"
 
 evidence_package:
-  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（当前为空仓，待首次提交与推送授权）"
+  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（已推送；main 分支，首次提交 b1bd15a）"
   commit_hash: a53751c  # 正文+证据+形式化学术产物的提交；manifest.json 由 pack_evidence.py 生成
   repro_command: "见 REPRO.md"
 
