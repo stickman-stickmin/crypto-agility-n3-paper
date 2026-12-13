@@ -1,0 +1,41 @@
+== E4: PSK write racing an in-flight handshake ==
+host: Linux 6.8.0-155-generic x86_64
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+-- bringing the tunnel up at the un-delayed path --
+rtt min/avg/max/mdev = 0.621/0.666/0.712/0.045 ms
+-- widening the in-flight window: tc netem 700ms each way --
+rtt min/avg/max/mdev = 1400.213/1400.377/1400.487/0.118 ms, pipe 2
+
+-- trials: each starts from a forced initiation; offsets are relative to it --
+  [baseline] handshake completed 1.409s after the initiation
+  [mid-pre] wrote a new value at +0.6s
+  [mid-pre] handshake completed 1.443s after the initiation
+  [mid-win] wrote a new value at +1.0s
+  [mid-win] handshake completed 6.497s after the initiation
+  [post] wrote a new value after the handshake had completed
+  [post] handshake completed 1.413s after the initiation
+
+tunnel: forwarding after the trials
+state:
+  A: interface: wg0
+  A:   public key: paXFBJnXl/ME/vjmVgzJiGkHcW/rCBSY0kKDugZ98V4=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: vmaF4Q2fH6cegsN8dQrF1YslNx4YaPgtXh8r6sRpjEU=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 4 seconds ago
+  A:   transfer: 476 B received, 564 B sent
+  A:   persistent keepalive: every 5 seconds
+
+VERDICT: a write inside the window versus one outside it
+  baseline (no write)          : 1.408919749s
+  write at +0.6 s (pre-arrival): 1.443220495s
+  write at +1.0 s (in flight)  : 6.497457565s
+  write at +2.5 s (after)      : 1.413035359s
+  A write inside the window costs the SAME as one outside it if the last
+  two numbers agree; it costs one lost handshake if the inside number is
+  roughly one REKEY_TIMEOUT (5 s) larger.
+log: /tmp/e4-out/e4_20261213T134244.log

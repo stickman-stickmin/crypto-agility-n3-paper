@@ -57,9 +57,12 @@ LABELS = [
     ("never-persistent-25pct", "never negotiated, $q=25\\%$, persistent"),
     ("never-transient-5pct", "never negotiated, $q=5\\%$, transient"),
     ("never-transient-25pct", "never negotiated, $q=25\\%$, transient"),
-    ("crash-0.05/h", "crash $0.05$\\,h$^{-1}$"),
-    ("crash-0.20/h", "crash $0.20$\\,h$^{-1}$"),
-    ("crash-1.00/h", "crash $1.00$\\,h$^{-1}$"),
+    ("crash-ind-0.05/h", "crash, one peer, $0.05$\\,h$^{-1}$"),
+    ("crash-ind-0.20/h", "crash, one peer, $0.20$\\,h$^{-1}$"),
+    ("crash-ind-1.00/h", "crash, one peer, $1.00$\\,h$^{-1}$"),
+    ("crash-pair-0.05/h", "crash, both peers, $0.05$\\,h$^{-1}$"),
+    ("crash-pair-0.20/h", "crash, both peers, $0.20$\\,h$^{-1}$"),
+    ("crash-pair-1.00/h", "crash, both peers, $1.00$\\,h$^{-1}$"),
     ("rpblocked-perm", "port blocked, permanent"),
     ("rpblocked-transient", "port blocked, transient"),
     ("mixed", "mixed"),
@@ -68,49 +71,52 @@ LABELS = [
 
 # --------------------------------------------------------------- scenario B
 def scenario_b_rows():
-    summary = json.loads((DATA / "sim_v2_summary.json").read_text(encoding="utf-8"))
+    summary = json.loads((DATA / "sim_v3_summary.json").read_text(encoding="utf-8"))
     configs = summary["scenario_b"]["configs"]
 
     def hours(cfg, key):
-        return cfg["metrics"][key]["mean"] / SECONDS_PER_HOUR
+        return cfg["mean_hours"][key]
 
     out = []
     for key, label in LABELS:
         if key not in configs:
             continue
         c = configs[key]
+        hours_silent = (hours(c, "classic_pq_unprotected_s")
+                        + hours(c, "kappa_gt180_s")
+                        + hours(c, "mismatch_forwarding_s"))
         out.append(
-            "%-46s & %.1f\\%% & %.2f & %.2f & %.2f & %.2f & %.2f \\\\"
+            "%-44s & %.1f\\%% & %.2f & %.2f & %.2f & %.2f & %.2f \\\\"
             % (label, 100 * c["realized_never_negotiated_fraction"],
                hours(c, "classic_pq_unprotected_s"),
-               hours(c, "composition_age_gt_180_s"),
-               hours(c, "transport_key_age_gt_180_s"),
-               hours(c, "psk_mismatch_s"),
-               hours(c, "dataplane_down_s")))
+               hours(c, "kappa_gt180_s"),
+               hours(c, "mismatch_forwarding_s"),
+               hours(c, "dataplane_down_s"),
+               hours_silent))
     return out
 
 
-SIM_HEAD = r"""\begin{table*}[t]
+SIM_HEAD = r"""\begin{table*}[!tp]
 \caption{Scenario~B: $400$ runs of $24$\,h per configuration, hours per
-$24$\,h averaged over runs; this is output of the abstract model of
-Section~\ref{s:simulation}, not a measurement of a tunnel. Row labels carry
-the \emph{nominal} fleet fraction $q$ the model is run with; the ``never''
-column is the \emph{realised} fraction of runs in which the peer never
-negotiated, read from \code{sim\_v2\_summary.json}. The two differ because the
-fraction is sampled per run ($q=25\%$ realised $29.0\%$ and $26.8\%$ in the two
-arms), which is a property of the sampler and not of the protocol. The
-``kp $>180$'' column is identically zero: \WG{} bounds the data-plane key age
-itself, which is why the unbounded quantity is the composition age and not the
-key age. Scenario~A, the loss scan, is Table~\ref{tab:sens}. Every cell is
-emitted from \code{data/sim\_v2\_summary.json} by
-\code{tables/make\_tables.py}.}
+$24$\,h averaged over runs. Output of the abstract model of
+Section~\ref{s:simulation}, not a measurement of a tunnel; intervals in the
+artefact are within-model. Row labels carry the \emph{nominal} fleet fraction
+$q$; the ``never'' column is the \emph{realised} fraction, a property of the
+sampler. The three silent columns partition forwarding time that no interface
+reports: no post-quantum material, a shared key older than $180$\,s, and a
+disagreement between the two configured values---the state in which the tunnel
+still forwards and the next \WG{} handshake cannot succeed. No configuration
+produces a data-plane key older than $180$\,s, so that column does not appear.
+``One peer'' and ``both peers'' are the two crash regimes of
+Section~\ref{s:simulation}. Emitted from \code{data/sim\_v3\_summary.json}
+by \code{tables/make\_tables.py}.}
 \label{tab:sim}
 \centering
 \footnotesize
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-configuration & never & no PQ key & $\kappa>180$\,s & kp $>180$\,s &
-PSK mismatch & down \\
+configuration & never & no PQ key & $\kappa>180$\,s & PSK mismatch & down &
+silent \\
 \midrule
 """
 
@@ -156,16 +162,16 @@ def proverif_float():
             else:
                 cells.append("\\textbf{\\textsf{x}}")
         body.append(f"{ROW[name]} & " + " & ".join(cells) + " \\\\")
-    return r"""\begin{table*}[t]
+    return r"""\begin{table*}[!tp]
 \caption{Upper block: ProVerif 2.05 results for the five queries of
 Section~\ref{s:models} against the base model and the five mutants.
 \checkmark{} = the query holds on every trace of the model; $\dagger$ = it
 holds because no rule emits the goal event, i.e.\ the deadline is enforced by
-construction rather than by a modelled timer (Q2, Section~\ref{s:symbolic});
+construction rather than by a modelled timer (Q2, Section~\ref{s:models});
 \textbf{\textsf{x}} = a counterexample was found. The diagonal shows that the
 five queries are falsifiable and mutually discriminating \emph{with respect to
 the abstraction}; it is not a statement about the Rust implementation and does
-not identify a guard in it (Section~\ref{s:symbolic}). Q2 is the restated
+not identify a guard in it (Section~\ref{s:models}). Q2 is the restated
 fail-closed query: the model now carries a keypair object, so it can say
 ``no packet on a keypair past its deadline'' instead of the unstatable ``no
 forwarding after an erasure''. Lower block: the status of each formal artefact

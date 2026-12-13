@@ -80,15 +80,14 @@ def wilson(k, n, z=1.96):
 
 # --------------------------------------------------------------- fig. 1 ----
 def fig1():
-    by_loss = {}
-    with open(DATA / "refresh_v2.csv", encoding="utf-8", newline="") as fh:
+    by_arm = {}
+    with open(DATA / "refresh_v3.csv", encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
-            if row["msgs"] != "3":
-                continue
-            by_loss.setdefault(float(row["loss"]), []).append(
-                float(row["silent_window_s"]))
-    for p in by_loss:
-        by_loss[p].sort()
+            by_arm.setdefault(row["arm"], {}).setdefault(
+                float(row["loss"]), []).append(float(row["silent_window_s"]))
+    for arm in by_arm:
+        for p in by_arm[arm]:
+            by_arm[arm][p].sort()
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(W, 2.10),
                                    gridspec_kw=dict(width_ratios=[1.12, 1.0],
@@ -119,31 +118,32 @@ def fig1():
                                  ec=OK, lw=0.7))
     ax1.text(150, 1.275, "one keypair, forwarding", ha="center", va="center",
              fontsize=7.5)
-    ax1.text(0, 1.72, "WireGuard keypair (kernel)", ha="left",
+    ax1.text(0, 1.70, "WireGuard keypair", ha="left",
              fontsize=7.2, color=OK)
 
-    ax1.plot([120, 120], [0.72, 1.00], color=OK, lw=0.8, ls=":")
+    ax1.plot([120, 120], [0.60, 1.00], color=OK, lw=0.8, ls=":")
     ax1.plot([180, 180], [1.00, 2.60], color=WARN, lw=0.9)
     ax1.plot([240, 240], [0.72, 1.00], color=WARN, lw=0.9, ls="--")
     ax1.text(177, 2.64, "erasure", ha="right", va="bottom", fontsize=7.2,
              color=WARN)
     ax1.text(244, 2.64, "keypair expires", ha="left", va="bottom",
              fontsize=7.2, color=WARN)
-    ax1.text(125, 0.95, "rekey attempted", ha="left", va="top",
+    ax1.text(124, 0.90, "rekey at 120 s", ha="left", va="top",
              fontsize=7.0, color=OK)
 
-    ax1.annotate("", xy=(238, 0.50), xytext=(182, 0.50),
+    ax1.annotate("", xy=(238, 0.42), xytext=(182, 0.42),
                  arrowprops=dict(arrowstyle="<->", lw=0.8, color=WARN))
-    ax1.text(210, 0.36, "outage, $\\leq 180$ s after the erasure",
+    ax1.text(210, 0.30, "outage, $\\leq 180$ s after the erasure",
              ha="center", va="top", fontsize=7.0, color=WARN)
 
     # ---- (b) survival function with Wilson bands ------------------------
-    losses = sorted(by_loss)
-    grid = [x * 0.5 for x in range(0, 123)]
-    for i, p in enumerate(losses):
-        d = by_loss[p]
+    grid = [x * 0.5 for x in range(0, 125)]
+    losses = sorted(by_arm["stage"])
+    show = [p for p in losses if round(p * 100) in (0, 10, 20, 30)]
+    for i, p in enumerate(show):
+        d = by_arm["stage"][p]
         n = len(d)
-        col = plt.cm.viridis(0.10 + 0.80 * i / max(1, len(losses) - 1))
+        col = plt.cm.viridis(0.08 + 0.68 * i / max(1, len(show) - 1))
         surv, lo, hi = [], [], []
         for x in grid:
             k = bisect.bisect_right(d, x)      # last index at or below x
@@ -151,31 +151,35 @@ def fig1():
             a, b = wilson(n - k, n)
             lo.append(a)
             hi.append(b)
-        ax2.fill_between(grid, lo, hi, color=col, alpha=0.18, lw=0)
-        ax2.step(grid, surv, where="post", color=col,
-                 label=f"{int(round(p * 100))}% loss")
-    # Annotate the proportion of cycles with a ZERO window at the highest loss
-    # level, computed from the sample rather than written down: the caption of
-    # the earlier version stated the complement and got the direction backwards
-    # (review v2, S5.1), so the figure now carries the number itself.
-    p_top = losses[-1]
-    d_top = by_loss[p_top]
-    n_top = len(d_top)
-    zero_frac = bisect.bisect_right(d_top, 0.0) / n_top
-    ax2.axhline(1 - zero_frac, color="#6b6b6b", lw=0.55, ls=":")
-    ax2.annotate(
-        "%.1f%% have $W=0$\n(%d%% loss)"
-        % (100 * zero_frac, round(100 * p_top)),
-        xy=(0.5, 1 - zero_frac), xytext=(13.0, 0.50), fontsize=6.4,
-        color="#4d4d4d", va="center",
-        arrowprops=dict(arrowstyle="-", lw=0.5, color="#6b6b6b"))
+        if p == show[-1]:
+            ax2.fill_between(grid, lo, hi, color=col, alpha=0.18, lw=0)
+        ax2.step(grid, surv, where="post", color=col, lw=1.0,
+                 label="%d%%%s" % (int(round(p * 100)), " independent" if p == 0 else ""))
+    # the same average loss, arriving in 10 s bursts: the arm in which the
+    # window reaches the cap, and the reason the burst arm exists
+    d = by_arm["burst"][max(by_arm["burst"])]
+    n = len(d)
+    surv = [1.0 - bisect.bisect_right(d, x) / n for x in grid]
+    ax2.step(grid, surv, where="post", color=WARN, lw=1.5, ls="--",
+             label="30%%, 10 s bursts")
+    ax2.axvline(60, color="#8a8a8a", lw=0.6, ls=":")
+
+    p_top = show[-1]
+    d_top = by_arm["stage"][p_top]
+    zero_frac = bisect.bisect_right(d_top, 0.0) / len(d_top)
+    ax2.text(12.0, 0.63, "%.1f%% of cycles have $W=0$\n(at %d%% loss)"
+             % (100 * zero_frac, round(100 * p_top)),
+             fontsize=6.2, color="#3f3f3f", va="top")
+    ax2.annotate("cap 60 s", xy=(60, 0.055), xytext=(44, 0.20),
+                 fontsize=6.3, color="#3f3f3f",
+                 arrowprops=dict(arrowstyle="-", lw=0.5, color="#8a8a8a"))
 
     ax2.set_xlim(-0.5, 62)
     ax2.set_ylim(-0.03, 1.05)
     ax2.set_xlabel("stale-window duration (s)")
     ax2.set_ylabel(r"$\Pr[W > x]$")
     ax2.legend(frameon=False, loc="upper right", handlelength=1.05,
-               borderaxespad=0.15, labelspacing=0.15, fontsize=6.2)
+               borderaxespad=0.2, labelspacing=0.08, fontsize=5.9)
     ax2.grid(alpha=0.22, lw=0.4)
 
     _save(fig, "refresh_timeline.pdf")
@@ -184,17 +188,14 @@ def fig1():
 
 # --------------------------------------------------------------- fig. 2 ----
 def fig2():
-    summary = json.loads((DATA / "sim_v2_summary.json").read_text(encoding="utf-8"))
+    summary = json.loads((DATA / "sim_v3_summary.json").read_text(encoding="utf-8"))
     configs = summary["scenario_b"]["configs"]
 
-    # Every configuration of Table V must appear (review v2, S5.6 item 14: the
-    # earlier version dropped never-transient-5pct while the caption claimed
-    # coverage of the whole table).  Labels are built from the JSON so that the
-    # nominal q and the realised fraction cannot drift apart again (S5.4).
     order = ["baseline", "never-persistent-5pct", "never-persistent-25pct",
              "never-transient-5pct", "never-transient-25pct",
-             "crash-0.05/h", "crash-0.20/h",
-             "crash-1.00/h", "rpblocked-perm", "rpblocked-transient", "mixed"]
+             "crash-ind-0.05/h", "crash-ind-0.20/h", "crash-ind-1.00/h",
+             "crash-pair-0.05/h", "crash-pair-0.20/h", "crash-pair-1.00/h",
+             "rpblocked-perm", "rpblocked-transient", "mixed"]
     NOMINAL_Q = {
         "never-persistent-5pct": "5%", "never-persistent-25pct": "25%",
         "never-transient-5pct": "5%", "never-transient-25pct": "25%",
@@ -207,9 +208,12 @@ def fig2():
     }
     lab = {
         "baseline": "baseline",
-        "crash-0.05/h": "crash 0.05 h$^{-1}$",
-        "crash-0.20/h": "crash 0.20 h$^{-1}$",
-        "crash-1.00/h": "crash 1.00 h$^{-1}$",
+        "crash-ind-0.05/h": "crash, one peer, 0.05 h$^{-1}$",
+        "crash-ind-0.20/h": "crash, one peer, 0.20 h$^{-1}$",
+        "crash-ind-1.00/h": "crash, one peer, 1.00 h$^{-1}$",
+        "crash-pair-0.05/h": "crash, both peers, 0.05 h$^{-1}$",
+        "crash-pair-0.20/h": "crash, both peers, 0.20 h$^{-1}$",
+        "crash-pair-1.00/h": "crash, both peers, 1.00 h$^{-1}$",
         "rpblocked-perm": "port blocked (permanent)",
         "rpblocked-transient": "port blocked (transient)",
         "mixed": "mixed",
@@ -221,36 +225,42 @@ def fig2():
     order = [o for o in order if o in configs]
 
     def hours(c, key):
-        return c["metrics"][key]["mean"] / 3600.0
+        return c["mean_hours"][key]
 
     classic = [hours(configs[o], "classic_pq_unprotected_s") for o in order]
-    over = [hours(configs[o], "composition_age_gt_180_s") for o in order]
+    over = [hours(configs[o], "kappa_gt180_s") for o in order]
+    mismatch = [hours(configs[o], "mismatch_forwarding_s") for o in order]
     down = [hours(configs[o], "dataplane_down_s") for o in order]
-    healthy = [max(0.0, 24.0 - a - b - c)
-               for a, b, c in zip(classic, over, down)]
+    healthy = [max(0.0, 24.0 - a - b - c - d)
+               for a, b, c, d in zip(classic, over, mismatch, down)]
 
-    fig, ax = plt.subplots(figsize=(W, 2.35))
+    fig, ax = plt.subplots(figsize=(W, 2.55))
     y = list(range(len(order)))
     h = 0.64
     ax.barh(y, healthy, height=h, color="#d8e8d4", ec=OK, lw=0.4,
             label="healthy")
     ax.barh(y, classic, left=healthy, height=h, color="#f4d7c0", ec=WARN,
-            lw=0.4, label="no post-quantum key (silent)")
+            lw=0.4, label="no PQ key (silent)")
     ax.barh(y, over, left=[a + b for a, b in zip(healthy, classic)],
             height=h, color="#efe3f2", ec=PURP, lw=0.4,
-            label="composition age $>180$ s (silent)")
-    ax.barh(y, down,
+            label=r"$\kappa>180$ s (silent)")
+    ax.barh(y, mismatch,
             left=[a + b + c for a, b, c in zip(healthy, classic, over)],
+            height=h, color="#d9b64a", ec="#8a6d1b", lw=0.4,
+            label="PSKs disagree (silent, outage pending)")
+    ax.barh(y, down,
+            left=[a + b + c + d for a, b, c, d in
+                  zip(healthy, classic, over, mismatch)],
             height=h, color="#e7c6c2", ec=WARN, lw=0.4, label="tunnel down")
     ax.set_yticks(y)
-    ax.set_yticklabels([lab[o] for o in order], fontsize=6.4)
+    ax.set_yticklabels([lab[o] for o in order], fontsize=6.2)
     ax.invert_yaxis()
     ax.set_xlim(0, 24)
-    ax.set_xlabel("hours per 24 h")
+    ax.set_xlabel("hours per 24 h", labelpad=2.0)
     ax.grid(axis="x", alpha=0.22, lw=0.4)
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.20),
-              ncol=4, handlelength=1.1, columnspacing=1.4,
-              borderaxespad=0.0, fontsize=7.0)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.30),
+              ncol=3, handlelength=1.1, columnspacing=1.2,
+              borderaxespad=0.0, fontsize=6.5)
 
     _save(fig, "downgrade_paths.pdf")
     plt.close(fig)

@@ -9,14 +9,23 @@
 # v3（2026-12-13，依 review-v2 修订）：图注/表格数字改为由 make_numbers.py 生成；
 # ProVerif 模型明示“无 keypair 词汇”并按此重述 Q2；mix_1/mix_2 区分；Table III 收窄范围；
 # 新增 biscuit-ck 段落、遮挡敏感度表（40%/50%）、相关工作对比表；车队比例改为名义 q。
-# 正文页数 19 → 21 → 22（敏感度表、相关工作对比表、keypair 段与第五查询），budget 段仍为历史记录。
-# 实测块边界见下方 pages，已按 21 页重排。
+# 正文页数 19 → 21 → 22 → 23（本轮：模型效度小节及其浮标、24 h 预算的第五分段、
+# 符号/计算边界小节、上游分析对照小节；相关工作对比表改为文字）。budget 段仍为历史记录。
+# v7（2026-12-13，实验轮收尾）：E4（netem 拉宽窗口 + 两端同写）已运行，结果并入 §VII-G 与
+# Table IX，四个实验全部为 run；§I-D 的 (v) 与 §VIII-B 的模型形式段同步（原子性不再列为假设）。
+# v6（2026-12-13，实验轮续）：E3（接收侧封 RP 端口）已运行，结果并入 §VII-G 与 Table IX；
+# E4 只做了可行性核验（netem 1.41 s 窗口 + 定点写入），未作为结果上报；页数 24 → 25。
+# v5（2026-12-13，实验轮）：E1/E2 已在单机 netns 运行，新增 §VII-G（含 Table IX 的实测列）；
+# 证据边界 §I-D、限制 §VIII-B、P2/P4 评分与 §VI-C 待办项同步改写；页数 23 → 24。
+# v4（2026-12-13，依《论文深入同行评审报告》）：仿真改为双端 + 分阶段状态机（A1/A2），
+# 全部表图重跑；C2 的“进程停止即冻结”改为“两端同时停止才冻结”；C3 拆为单端/双端两种崩溃；
+# 新增 Table VI（三种抽象对照）与 §IV-C（符号充分性 vs 计算归约）；refs 改引 CSWP 39-upd1 等六项。
 meta:
   venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)（课程硬要求 IEEE Trans 双栏；目标期刊待老师确认）"
   template: IEEEtran
   language: en
   twocolumn: true
-  total_pages: 22          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
+  total_pages: 25          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
   deadline: "2026-12-25"
   direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
   quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"

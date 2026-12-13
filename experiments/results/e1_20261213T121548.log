@@ -1,0 +1,26 @@
+== E1: PSK write vs installed keypair ==
+host: Linux 6.8.0-155-generic x86_64
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+-- waiting for the first handshake (the first initiation is sometimes lost
+   while the peer's listen socket settles; keepalive retries it) --
+wmGlAmEwdP6Dmr6+lJ+7OTsWEdE67OvH5bxIcsFF7Tk=	1797164154
+baseline: tunnel forwards
+T0 = 12:15:57.143 : writing a PSK that B does not share
+traffic stopped after 178.7s
+-- state at stop --
+interface: wg0
+  public key: wWKHpHFRtx0pG3sC/10ekeXtb/tFuru9khsqrnyFVGc=
+  private key: (hidden)
+  listening port: 43751
+
+peer: wmGlAmEwdP6Dmr6+lJ+7OTsWEdE67OvH5bxIcsFF7Tk=
+  preshared key: (hidden)
+  endpoint: 10.99.0.2:51820
+  allowed ips: 10.99.1.2/32
+  latest handshake: 3 minutes, 1 second ago
+  transfer: 22.46 KiB received, 24.43 KiB sent
+  persistent keepalive: every 5 seconds
+wmGlAmEwdP6Dmr6+lJ+7OTsWEdE67OvH5bxIcsFF7Tk=	1797164154
+VERDICT: b: outage at the keypair deadline (paper right)
+log: /tmp/e1-out/e1_20261213T121548.log
+recovery: tunnel back after restoring the shared PSK

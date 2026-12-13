@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# E1 of Table VIII: does a PSK write invalidate the installed WireGuard keypair?
+# E1 of Table IX: does a PSK write invalidate the installed WireGuard keypair?
 #
 # WHAT THIS MEASURES
 #   The paper's load-bearing assumption. Two WireGuard peers with a shared PSK
@@ -85,7 +85,6 @@ ip -n "$NS_A" link set "$VETH_A" up
 ip -n "$NS_B" link set "$VETH_B" up
 ip -n "$NS_A" link set lo up
 ip -n "$NS_B" link set lo up
-ip netns exec "$NS_A" wg genkey > "$WORK/a.k" 2>/dev/null || true
 cp "$WORK/a.key" "$WORK/a.priv"; cp "$WORK/b.key" "$WORK/b.priv"
 
 # Interface names are per-namespace; both sides use wg0.
@@ -98,16 +97,29 @@ ip netns exec "$NS_A" wg set wg0 private-key "$WORK/a.priv" \
     peer "$(cat "$WORK/b.pub")" \
     preshared-key "$WORK/psk.key" allowed-ips 10.99.1.2/32 \
     endpoint "$IP_B:$PORT" persistent-keepalive 5
-ip netns exec "$NS_B" wg set wg0 private-key "$WORK/b.priv" \
-    peer "$(cat "$WORK/a.pub")" \
-    preshared-key "$WORK/psk.key" allowed-ips 10.99.1.1/32 \
-    listen-port "$PORT"
+# listen-port is an INTERFACE setting: it must come before the peer clause,
+# because everything after `peer <key>` is parsed as a peer setting.
+ip netns exec "$NS_B" wg set wg0 private-key "$WORK/b.priv" listen-port "$PORT"
+ip netns exec "$NS_B" wg set wg0 peer "$(cat "$WORK/a.pub")" \
+    preshared-key "$WORK/psk.key" allowed-ips 10.99.1.1/32
+# `wg set` configures the interface only; unlike wg-quick it does NOT install
+# routes for the allowed-ips prefixes, so the tunnel addresses need them -- and
+# the interface has to be up before a route can point at it.
 ip -n "$NS_A" link set wg0 up
 ip -n "$NS_B" link set wg0 up
+ip -n "$NS_A" route add 10.99.1.2/32 dev wg0
+ip -n "$NS_B" route add 10.99.1.1/32 dev wg0
 
-sleep 2
-say "-- established with the shared PSK --"
+say "-- waiting for the first handshake (the first initiation is sometimes lost"
+say "   while the peer's listen socket settles; keepalive retries it) --"
+hs=0
+for _ in $(seq 1 20); do
+  hs=$(ip netns exec "$NS_A" wg show wg0 latest-handshakes | awk '{print $2}')
+  [ "${hs:-0}" != "0" ] && break
+  sleep 1
+done
 ip netns exec "$NS_A" wg show wg0 latest-handshakes | tee -a "$LOG"
+[ "${hs:-0}" = "0" ] && { say "FAIL: no handshake within 20 s"; exit 3; }
 ip netns exec "$NS_A" ping -c 3 -W 1 10.99.1.2 >/dev/null 2>&1 \
   && say "baseline: tunnel forwards" || { say "FAIL: no baseline traffic"; exit 3; }
 

@@ -1,0 +1,74 @@
+== E3: block Rosenpass's UDP port ==
+host: Linux 6.8.0-155-generic x86_64
+rosenpass: rosenpass 0.2.3
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+iptables: iptables v1.8.10 (nf_tables)
+-- starting both daemons at the default verbosity, no outfile --
+daemon A pid=22102  daemon B pid=22103
+-- waiting for a PSK-protected tunnel (<= 150s) --
+baseline: PSKs match, tunnel forwards
+psk fingerprint: e150477475e19336
+last handshake (epoch): 1797168127
+T_BLOCK = 13:22:17.212 : UDP/9999 dropped on INGRESS in both namespaces
+  t+15s  A=e1504774 B=e1504774 ping=ok
+  t+30s  A=e1504774 B=e1504774 ping=ok
+  t+45s  A=e1504774 B=e1504774 ping=ok
+  t+60s  A=e1504774 B=e1504774 ping=ok
+  t+75s  A=e1504774 B=e1504774 ping=ok
+  t+90s  A=e1504774 B=e1504774 ping=ok
+  t+105s  A=e1504774 B=e1504774 ping=ok
+  t+120s  A=e1504774 B=e1504774 ping=ok
+  t+135s  A=e1504774 B=e1504774 ping=ok
+  t+150s  A=e1504774 B=e1504774 ping=ok
+  t+165s  A=e1504774 B=e1504774 ping=ok
+erased after 170.874548374s  (block -> erase)
+  A psk: a0326d254a79ef9d  B psk: 0f4f62c44155fb99
+  A and B hold DIFFERENT values
+  t+180s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+195s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+210s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+225s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+240s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+255s  A=a0326d25 B=0f4f62c4 ping=ok
+  t+270s  A=a0326d25 B=0f4f62c4 ping=ok
+outage after 290.549918615s  (block -> down)
+
+-- what the daemons printed at the default verbosity --
+  a.rp.log: 0 bytes
+  b.rp.log: 0 bytes
+
+-- state at outage --
+  A: interface: wg0
+  A:   public key: +nSBBkIvhy9KJAbHF3RjQDsEWaIpagkCKphjkPS2+0I=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: p9OocLKSkN5KkXCglwYyjFAT3UtQ0t3s5p1ZP2yEeHg=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 2 seconds ago
+  A:   transfer: 37.71 KiB received, 37.06 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: p9OocLKSkN5KkXCglwYyjFAT3UtQ0t3s5p1ZP2yEeHg=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: +nSBBkIvhy9KJAbHF3RjQDsEWaIpagkCKphjkPS2+0I=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 2 seconds ago
+  B:   transfer: 35.84 KiB received, 37.71 KiB sent
+  B:   persistent keepalive: every 5 seconds
+T_UNBLOCK = 13:27:09.879 : rules removed
+recovered after 5.092252640s  (unblock -> forwarding again)
+
+VERDICT: blocking the control port costs an outage one keypair later
+  block -> erase      : 170.874548374s   (derived: <= 180 s, session retirement)
+  erase -> down       : 119.675370241s   (pending-outage interval, tunnel forwarding)
+  block -> down       : 290.549918615s   (derived: <= 360 s)
+  last handshake -> down : 180.761969879s   (derived: keypair REJECT_AFTER_TIME = 180 s)
+  recovery: yes, 5.092252640s after unblocking
+log: /tmp/e3-out/e3_20261213T132206.log

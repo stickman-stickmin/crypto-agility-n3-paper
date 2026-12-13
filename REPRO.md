@@ -1,8 +1,8 @@
 # Reproducing everything in the paper
 
 Paper: *Fail-Closed but Unobserved: Key-Refresh Agility and Lifecycle
-Observability in Hybrid WireGuard–Rosenpass VPNs* (v3, revision after the second review round;
-22 pages; the page count is recorded in §8, not treated as a correction item).
+Observability in Hybrid WireGuard–Rosenpass VPNs* (v4, revision after the third
+review round; 25 pages, recorded in §9).
 
 Every number in the paper is produced by one of the commands below from the
 artefacts committed in this repository. Nothing is transcribed by hand:
@@ -10,13 +10,16 @@ artefacts committed in this repository. Nothing is transcribed by hand:
 results and emits the LaTeX floats, and `paper/figures/make_figures.py` reads
 the same artefacts and emits the vector figures.
 
-Two simulation families are kept on purpose. `data/sim_v2.py` is the model the
-paper reports; `data/sim_refresh.py`, `data/sim_downgrade.py` and
-`data/sim_sensitivity.py` are the earlier two-message family, and the
-difference between the two is itself one of the results (Table V).
-The v1 scripts are kept for historical comparison only; no table or figure
-reads their CSV output. `data/sim_v2_sensitivity.py` extends the loss grid to
-p = 40% and 50% (Table V, rows 6-7).
+Three simulation generations are kept on purpose. `data/sim_v3.py` is the model
+the paper reports: two peers, a per-stage retransmission state machine, two
+channel models and two crash regimes, with a coarser `epoch` arm inside the same
+script so that the modelling error is measurable (Table VI). `data/sim_v2.py`
+is the previous single-peer model; it is kept because its `epoch` semantics are
+the comparison arm and because the reviewer's objections are checkable against
+it. `data/sim_refresh.py`, `data/sim_downgrade.py` and `data/sim_sensitivity.py`
+are the original two-message family; no table or figure reads their output.
+`data/sim_v3.py --only a --ext --out-dir data/sensitivity_v3` extends the loss
+grid to p = 40% and 50% (Table VII, last two rows).
 
 ## 0. Environment
 
@@ -43,37 +46,39 @@ pdflatex -interaction=nonstopmode main.tex
 
 `latexmk` is present on this machine but fails because there is no Perl
 installed; the four-command chain above is the verified route and is what
-produced the shipped `main.pdf` (22 pages, no overfull hbox, no undefined
-references, three overfull `\vbox` warnings from float placement). Do not switch to `latexmk` without installing Perl.
+produced the shipped `main.pdf` (25 pages, no overfull hbox, no undefined
+references, no overfull `\vbox`). Do not switch to `latexmk` without installing
+Perl.
 
-## 2. The simulations the paper reports (Tables V-VI; Figs. 1 and 3)
+## 2. The simulations the paper reports (Tables VI-VIII; Figs. 1 and 3)
 
-```powershell
+```bash
 cd repo/data
-python sim_v2.py        # ~11 s, writes refresh_v2.csv, downgrade_v2.csv, sim_v2_summary.json
+python sim_v3.py                                       # ~35 s
+python sim_v3.py --only a --ext --out-dir sensitivity_v3   # ~4 s, extended grid
 ```
 
 - Seed `20261213`. Two consecutive runs produce **byte-identical** files.
-- Scenario A: 1000 one-hour runs per loss level `p ∈ {0, 5, 10, 20, 30}%`,
-  run twice — once with the source's three-message exchange `(1-p)^3` and once
-  with the earlier two-message convention `(1-p)^2` — for 279,429 cycle rows.
-- Scenario B: 400 runs of 24 h per configuration over 11 configurations
-  (persistent and transient never-negotiated, three crash rates, permanent and
-  transient blocked port, mixed), 4,400 run rows.
-- `sim_v2_summary.json` carries every aggregate the paper quotes, with 95%
+- Scenario A: 1000 one-hour runs per cell, one row per refresh cycle, three arms
+  (`stage`, `burst`, `epoch`) at `p ∈ {0, 5, 10, 20, 30}%`, plus a 40%/50%
+  extension in `sensitivity_v3/`.
+- Scenario B: 400 runs of 24 h per configuration over 14 configurations
+  (persistent and transient never-negotiated; three crash rates applied to one
+  peer and to both; permanent and transient blocked port; mixed), 5,600 run rows.
+- `sim_v3_summary.json` carries every aggregate the paper quotes, with 95%
   intervals, raw erasure counts and Wilson intervals. The table and figure
-  generators read this file, not the CSVs, so a full re-run of the 280k-row
-  CSVs is only needed if you change a parameter.
-- The ten modelling assumptions are stated in the `sim_v2.py` docstring. The
-  paper restates the four that matter (three messages, a data plane with its
-  own clock, crashes anywhere in a cycle, retry as the source does it) plus
-  two phase assumptions.
+  generators read this file and the CSVs.
+- The twelve modelling assumptions are stated in the `sim_v3.py` docstring. The
+  paper restates the ones that change a result: two peers with independent
+  timers and PSK fields, per-stage retransmission with a stage-local backoff
+  index, roles derived from the 10 s retirement asymmetry, one handshake in
+  flight, and the two channel models.
 
 Invariants asserted by the script and checked in review: `transport_key_age_gt_180_s == 0`
-in all 4,400 runs; baseline outage and composition-over-age both zero; the
-silent window never exceeds 60 s (responder) or 50 s (initiator); the OSK age
-at every erasure is exactly 180 s; and the persistent never-negotiated
-classic time equals the realised fleet fraction times 24 h exactly.
+in all configurations; baseline outage and disagreement both zero; the silent
+window never exceeds 60 s; a cycle in the `stage` arm always uses at least three
+one-way transmissions; and the persistent never-negotiated classic time equals
+the realised fleet fraction times 24 h exactly.
 
 ## 3. The earlier simulation family (kept for the two-message comparison)
 
@@ -94,13 +99,14 @@ than repeated.
 
 ```powershell
 cd repo/paper
-python tables/make_tables.py     # -> tables/tab_sim.tex (Table V), tables/tab_proverif.tex (Table VI)
+python tables/make_tables.py     # -> tables/tab_sim.tex (Table VIII), tables/tab_proverif.tex (Table IV)
+python tables/make_numbers.py    # -> generated/numbers.tex, tab_sens.tex (VII), tab_delta.tex (VI)
 python figures/make_figures.py   # -> figures/*.pdf (+ preview/*.png)
 ```
 
-Both scripts read only `data/sim_v2_summary.json` and
+The three generators read only the CSVs, `data/sim_v3_summary.json` and
 `proverif/out/results.json`. Rebuilding the PDF afterwards picks up the
-regenerated floats. Tables I–IV, VIII and IX are hand-written LaTeX in `main.tex`;
+regenerated floats. Tables I--III, V and IX are hand-written LaTeX in `main.tex`;
 they contain no computed numbers except the line numbers and the source
 constants they cite.
 
@@ -194,12 +200,14 @@ keypairs are expired only when the device private key changes).
 
 ## 9. Page budget
 
-The compiled paper is 22 pages. It was 19 two revisions ago and grew with the
-material the reviews asked for (loss-sensitivity float and subsection,
-related-work comparison table, and the keypair paragraph with its fifth query).
-`README.md` and `paper.spec.yaml` state the same number, and by the author's
-decision the page count is recorded here rather than treated as a correction
-item.
+The compiled paper is **25 pages**. It grew from 22 because the review revision
+adds a modelling-validity subsection with its own float (Table VI), a fifth
+silent segment in the 24 h budget (Fig. 3), a symbolic-vs-computational
+subsection (§IV-C) and a subsection on the upstream analysis (§V-F), while the
+related-work comparison table was replaced by prose; the experiment revision
+adds §VII-G, which reports the three runs and carries Table IX. `README.md` and
+`paper.spec.yaml` state the same number; the page count is recorded here rather
+than treated as a correction item.
 
 ## 10. The evidence manifest, and how to verify it
 
@@ -234,13 +242,24 @@ python tools/verify_manifest.py    # every entry; exit 0 = all match
 `verify_manifest.py` reports every failure rather than the first, and also
 notes tracked files that are missing from the manifest.
 
-## 11. Experiments not run here
+## 11. Experiments: two run, two open
 
-`experiments/e1_psk_swap.sh` runs E1 of Table VIII on a single Linux host using
-two network namespaces, so it needs neither a second machine nor Rosenpass: it
-writes a PSK the peer does not share and measures when data stops. It has
-**not** been run in this environment (Windows, no WireGuard module), and its
-expected observation is the paper's load-bearing assumption, not a result.
+E1 and E2 have been run on a single Linux host (Ubuntu 24.04.5, kernel
+6.8.0-155, two network namespaces, software WireGuard, Rosenpass 0.2.3 from the
+release tarball):
+
+| | script | result | log |
+|---|---|---|---|
+| E1 | `experiments/e1_psk_swap.sh` | traffic stopped 178.7 s after a PSK write, at the keypair deadline | `experiments/results/e1_20261213T121548.log` |
+| E2 | `experiments/e2_kill_one.sh` | survivor erased at 170.2 s, tunnel down 120.3 s later, 0 bytes logged | `experiments/results/e2_20261213T124309.log` |
+
+`paper/tables/make_numbers.py` parses those two logs into the number macros, so
+the intervals in the prose and in Table IX are not transcribed by hand. E3 and
+E4 remain open. E3 needs only a DROP rule on the RP UDP port inside one
+namespace, so it is runnable on the same host; E4 needs a write that lands
+inside an in-flight handshake, which is a timing injection rather than a
+topology problem. `TESTING.md` records the protocol, the acceptance criteria, and
+the four script bugs that the first run exposed.
 
 `TESTING.md` is the hand-off document for that work: exact commands, the
 acceptance criteria (which Delta implies which verdict), the Rosenpass build

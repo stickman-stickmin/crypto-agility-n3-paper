@@ -1,0 +1,47 @@
+== E2: SIGKILL one Rosenpass daemon ==
+host: Linux 6.8.0-155-generic x86_64
+rosenpass: rosenpass 0.2.3
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+-- starting both daemons at the default verbosity, no outfile --
+daemon A pid=13575  daemon B pid=13576
+-- waiting for a PSK-protected tunnel (<= 150s) --
+baseline: PSKs match, tunnel forwards
+psk fingerprint: 7401b2e62addd8c9
+T_KILL = 12:43:09.979 : SIGKILL daemon A, B keeps running
+survivor erased its PSK after 170.154538500s
+  new psk fingerprint: dde28166c57cdef0
+
+-- state at end --
+  A: interface: wg0
+  A:   public key: BsPBGZ9/a8GCLQWwIMwA/pFl6jEBZPoRYtr7vnl8oFw=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: a+yFKohcSMMlc+1j387HvyinXB2nCSdS0inoYTWDhhc=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 2 seconds ago
+  A:   transfer: 37.87 KiB received, 37.36 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: a+yFKohcSMMlc+1j387HvyinXB2nCSdS0inoYTWDhhc=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: BsPBGZ9/a8GCLQWwIMwA/pFl6jEBZPoRYtr7vnl8oFw=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 2 seconds ago
+  B:   transfer: 36.14 KiB received, 37.96 KiB sent
+  B:   persistent keepalive: every 5 seconds
+
+-- what the daemons printed at the default verbosity --
+  a.rp.log: 0 bytes
+  b.rp.log: 0 bytes
+VERDICT: single-peer crash DOES take the tunnel down
+  kill -> erase : 170.154538500s   (paper: <= 180 s)
+  erase -> down : 120.256422169s   (paper: <= 180 s)
+  kill -> down  : 290.410960669s  (paper: <= 360 s)
+log: /tmp/e2-out/e2_20261213T124259.log

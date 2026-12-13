@@ -148,12 +148,18 @@
   doi       = {10.14722/ndss.2017.23160}
 }
 
+% verified: https://rosenpass.eu/whitepaper.pdf and the pinned tree's
+% papers/whitepaper.md (identical text).  The document carries no publication
+% date and describes itself as "a guide for engineers and researchers"; it says
+% a scientific paper on the security properties "is work in progress".  The year
+% below is the year of the pinned revision, not a claim of peer review.
 @misc{varner2025rosenpass,
   author       = {Karolin Varner and Benjamin Lipp and Wanja Zaeske and Lisa Schmidt and Prabhpreet Dua},
-  title        = {Rosenpass},
-  year         = {2025},
-  howpublished = {Rosenpass whitepaper},
-  url          = {https://rosenpass.eu/whitepaper.pdf}
+  title        = {Rosenpass: A {WireGuard} Post-Quantum Pre-Shared-Key Provider},
+  howpublished = {Rosenpass whitepaper, revision at commit \code{512fe42}},
+  year         = {2026},
+  url          = {https://rosenpass.eu/whitepaper.pdf},
+  note         = {Engineering guide, not a peer-reviewed paper; accessed 13 December 2026}
 }
 
 @misc{rosenpass2026code,
@@ -185,12 +191,16 @@
   url         = {https://csrc.nist.gov/pubs/fips/203/final}
 }
 
+% verified: https://bblanche.gitlabpages.inria.fr/proverif/
+% Scope note: this is a tool reference.  The version used is 2.05; the year is
+% the access year, because the page carries no release date for that version and
+% the version number is not a publication date.
 @misc{proverif,
   author       = {Bruno Blanchet and Vincent Cheval and Marc Sylvestre},
-  title        = {{ProVerif} 2.05: Automatic Cryptographic Protocol Verifier},
-  year         = {2026},
+  title        = {{ProVerif}: Cryptographic Protocol Verifier, User Manual and Reference},
   howpublished = {\url{https://bblanche.gitlabpages.inria.fr/proverif/}},
-  note         = {Version 2.05, as reported by the binary}
+  year         = {2026},
+  note         = {Version 2.05; accessed 13 December 2026}
 }
 
 % ---------------------------------------------------------------------------
@@ -200,23 +210,21 @@
 % were verified against NIST's own publisher-deposited Crossref metadata.
 % ---------------------------------------------------------------------------
 
-% verified: https://api.crossref.org/works/10.6028/NIST.CSWP.39
-% Note: the white paper is dated December 2025 (not 2023, as an earlier key
-% name suggested).  NIST approved CSWP 39-upd1 on 2026-06-24 (DOI
-% 10.6028/NIST.CSWP.39-upd1) and Crossref records the 2025 DOI as superseded;
-% cite upd1 instead if the current version is wanted.
-@techreport{nist2025cswp39,
+% verified: https://api.crossref.org/works/10.6028/NIST.CSWP.39-upd1
+% Update 1 is the current version: NIST approved CSWP 39-upd1 on 2026-06-24 and
+% Crossref records the 2025 DOI (10.6028/NIST.CSWP.39) as superseded by it.
+@techreport{nist2025cswp39upd1,
   author      = {Elaine Barker and Lidong Chen and Andrew Regenscheid and Dustin Moody
                  and William Newhouse and Karen Kent and William Barker and David Cooper
                  and Murugiah Souppaya and Russell Housley and Sean Turner},
   title       = {Considerations for Achieving Crypto Agility: Strategies and Practices},
   institution = {National Institute of Standards and Technology},
   type        = {NIST Cybersecurity White Paper},
-  number      = {CSWP 39},
-  year        = {2025},
-  month       = dec,
-  doi         = {10.6028/NIST.CSWP.39},
-  url         = {https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39.pdf}
+  number      = {CSWP 39-upd1},
+  year        = {2026},
+  month       = jun,
+  doi         = {10.6028/NIST.CSWP.39-upd1},
+  url         = {https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39-upd1.pdf}
 }
 
 % verified: https://www.rfc-editor.org/info/rfc7696
@@ -232,16 +240,17 @@
   url          = {https://www.rfc-editor.org/rfc/rfc7696}
 }
 
-% verified: https://eprint.iacr.org/2020/379
-% published version verified: https://api.crossref.org/works/10.1109/SP40001.2021.00030
-@misc{pqwireguard2020,
-  author       = {Andreas H{\"u}lsing and Kai-Chun Ning and Peter Schwabe
-                  and Fiona Johanna Weber and Philip R. Zimmermann},
-  title        = {Post-quantum {WireGuard}},
-  howpublished = {Cryptology ePrint Archive, Paper 2020/379},
-  year         = {2020},
-  url          = {https://eprint.iacr.org/2020/379},
-  note         = {Major revision published in Proc. {IEEE} {S\&P} 2021, pp. 304--321}
+% verified: https://api.crossref.org/works/10.1109/SP40001.2021.00030
+% preprint: https://eprint.iacr.org/2020/379
+@inproceedings{pqwireguard2020,
+  author    = {Andreas H{\"u}lsing and Kai-Chun Ning and Peter Schwabe
+               and Fiona Johanna Weber and Philip R. Zimmermann},
+  title     = {Post-quantum {WireGuard}},
+  booktitle = {2021 IEEE Symposium on Security and Privacy (S\&P)},
+  pages     = {304--321},
+  year      = {2021},
+  publisher = {IEEE},
+  doi       = {10.1109/SP40001.2021.00030}
 }
 
 % verified: https://www.usenix.org/conference/usenixsecurity25/presentation/lafourcade
@@ -289,7 +298,8 @@
   howpublished = {WireGuard project website},
   year         = {2026},
   url          = {https://www.wireguard.com/protocol/},
-  note         = {Accessed 13 December 2026}
+  note         = {No byline and no publication date on the page; the year is the
+                  access year. Accessed 13 December 2026}
 }
 
 % verified: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/net/wireguard/netlink.c
@@ -307,4 +317,21 @@
   url          = {https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/net/wireguard/netlink.c},
   note         = {Master branch, blob 1da7e98d0d5094331dadb73fd61852c9d7ea681b;
                   accessed 13 December 2026}
+}
+
+% verified: https://github.com/rosenpass/rosenpass/tree/512fe426be9281366d92a910d391fe8ddd72bd10/analysis
+% The pinned commit ships analyze.sh (a cpp + marzipan + `proverif -test`
+% pipeline) and the entry models 01_secrecy.entry.mpv and
+% 02_availability.entry.mpv; readme.md documents `./analyze.sh`.  Evidence for
+% the claim in Section IV-C that the protocol has a symbolic analysis upstream.
+@misc{rosenpass2026analysis,
+  author       = {{Rosenpass Team}},
+  title        = {Symbolic Analysis of the {Rosenpass} Handshake and Refresh
+                  Protocol ({ProVerif} entry models)},
+  howpublished = {Files \code{analyze.sh}, \code{analysis/01\_secrecy.entry.mpv}
+                  and \code{analysis/02\_availability.entry.mpv} in the
+                  Rosenpass repository},
+  year         = {2026},
+  url          = {https://github.com/rosenpass/rosenpass/tree/512fe426be9281366d92a910d391fe8ddd72bd10/analysis},
+  note         = {Commit \code{512fe42}; accessed 13 December 2026}
 }

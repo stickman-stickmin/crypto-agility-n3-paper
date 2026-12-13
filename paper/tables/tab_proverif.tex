@@ -1,13 +1,13 @@
-\begin{table*}[t]
+\begin{table*}[!tp]
 \caption{Upper block: ProVerif 2.05 results for the five queries of
 Section~\ref{s:models} against the base model and the five mutants.
 \checkmark{} = the query holds on every trace of the model; $\dagger$ = it
 holds because no rule emits the goal event, i.e.\ the deadline is enforced by
-construction rather than by a modelled timer (Q2, Section~\ref{s:symbolic});
+construction rather than by a modelled timer (Q2, Section~\ref{s:models});
 \textbf{\textsf{x}} = a counterexample was found. The diagonal shows that the
 five queries are falsifiable and mutually discriminating \emph{with respect to
 the abstraction}; it is not a statement about the Rust implementation and does
-not identify a guard in it (Section~\ref{s:symbolic}). Q2 is the restated
+not identify a guard in it (Section~\ref{s:models}). Q2 is the restated
 fail-closed query: the model now carries a keypair object, so it can say
 ``no packet on a keypair past its deadline'' instead of the unstatable ``no
 forwarding after an erasure''. Lower block: the status of each formal artefact
