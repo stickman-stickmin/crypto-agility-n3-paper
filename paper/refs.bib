@@ -194,3 +194,119 @@
                   Cryptographic protocol verifier, by Bruno Blanchet, Vincent
                   Cheval, and Marc Sylvestre''}
 }
+
+% ---------------------------------------------------------------------------
+% Added in the post-review revision.  Each entry below was checked against a
+% first-party page on 2026-12-13; the "% verified:" comment names it.  csrc
+% and nvlpubs timed out from the preparation machine, so the two NIST entries
+% were verified against NIST's own publisher-deposited Crossref metadata.
+% ---------------------------------------------------------------------------
+
+% verified: https://api.crossref.org/works/10.6028/NIST.CSWP.39
+% Note: the white paper is dated December 2025 (not 2023, as an earlier key
+% name suggested).  NIST approved CSWP 39-upd1 on 2026-06-24 (DOI
+% 10.6028/NIST.CSWP.39-upd1) and Crossref records the 2025 DOI as superseded;
+% cite upd1 instead if the current version is wanted.
+@techreport{nist2025cswp39,
+  author      = {Elaine Barker and Lidong Chen and Andrew Regenscheid and Dustin Moody
+                 and William Newhouse and Karen Kent and William Barker and David Cooper
+                 and Murugiah Souppaya and Russell Housley and Sean Turner},
+  title       = {Considerations for Achieving Crypto Agility: Strategies and Practices},
+  institution = {National Institute of Standards and Technology},
+  type        = {NIST Cybersecurity White Paper},
+  number      = {CSWP 39},
+  year        = {2025},
+  month       = dec,
+  doi         = {10.6028/NIST.CSWP.39},
+  url         = {https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39.pdf}
+}
+
+% verified: https://www.rfc-editor.org/info/rfc7696
+% doi verified: https://api.crossref.org/works/10.17487/RFC7696
+@misc{rfc7696,
+  author       = {R. Housley},
+  title        = {Guidelines for Cryptographic Algorithm Agility and Selecting
+                  Mandatory-to-Implement Algorithms},
+  howpublished = {RFC 7696, Best Current Practice 201},
+  year         = {2015},
+  month        = nov,
+  doi          = {10.17487/RFC7696},
+  url          = {https://www.rfc-editor.org/rfc/rfc7696}
+}
+
+% verified: https://eprint.iacr.org/2020/379
+% published version verified: https://api.crossref.org/works/10.1109/SP40001.2021.00030
+@misc{pqwireguard2020,
+  author       = {Andreas H{\"u}lsing and Kai-Chun Ning and Peter Schwabe
+                  and Fiona Johanna Weber and Philip R. Zimmermann},
+  title        = {Post-quantum {WireGuard}},
+  howpublished = {Cryptology ePrint Archive, Paper 2020/379},
+  year         = {2020},
+  url          = {https://eprint.iacr.org/2020/379},
+  note         = {Major revision published in Proc. {IEEE} {S\&P} 2021, pp. 304--321}
+}
+
+% verified: https://www.usenix.org/conference/usenixsecurity25/presentation/lafourcade
+% preprint: https://eprint.iacr.org/2025/1179
+@inproceedings{wireguard2025hybrid,
+  author    = {Pascal Lafourcade and Dhekra Mahmoud and Sylvain Ruhault
+               and Abdul Rahman Taleb},
+  title     = {A Tale of Two Worlds, a Formal Story of {WireGuard} Hybridization},
+  booktitle = {34th {USENIX} Security Symposium ({USENIX} Security 25)},
+  address   = {Seattle, WA},
+  pages     = {4937--4956},
+  year      = {2025},
+  month     = aug,
+  publisher = {{USENIX} Association},
+  url       = {https://www.usenix.org/conference/usenixsecurity25/presentation/lafourcade},
+  note      = {Also Cryptology ePrint Archive, Paper 2025/1179}
+}
+
+% verified: https://api.crossref.org/works/10.6028/NIST.IR.8545
+% Scope note: this is the fourth-round *KEM* status report; it records Classic
+% McEliece as not selected and HQC as the only fourth-round KEM selected.
+@techreport{nist2025ir8545,
+  author      = {Gorjan Alagic and Maxime Bros and Pierre Ciadoux and David Cooper
+                 and Quynh Dang and Thinh Dang and John Kelsey and Jacob Lichtinger
+                 and Yi-Kai Liu and Carl Miller and Dustin Moody and Rene Peralta
+                 and Ray Perlner and Angela Robinson and Hamilton Silberg
+                 and Daniel Smith-Tone and Noah Waller},
+  title       = {Status Report on the Fourth Round of the {NIST} Post-Quantum
+                 Cryptography Standardization Process},
+  institution = {National Institute of Standards and Technology},
+  type        = {NIST Internal Report},
+  number      = {NIST IR 8545},
+  year        = {2025},
+  month       = mar,
+  doi         = {10.6028/NIST.IR.8545},
+  url         = {https://nvlpubs.nist.gov/nistpubs/ir/2025/NIST.IR.8545.pdf}
+}
+
+% verified: https://www.wireguard.com/protocol/
+% The page has no byline and no publication date; the year below is the access
+% year, and sole authorship is attributed from the site's copyright notice.
+@misc{wireguardprotocol,
+  author       = {Jason A. Donenfeld},
+  title        = {Protocol \& Cryptography},
+  howpublished = {WireGuard project website},
+  year         = {2026},
+  url          = {https://www.wireguard.com/protocol/},
+  note         = {Accessed 13 December 2026}
+}
+
+% verified: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/net/wireguard/netlink.c
+% Relevance: in set_peer() a new WGPEER_A_PRESHARED_KEY is copied into
+% peer->handshake.preshared_key and nothing else happens -- the peer's current
+% keypairs are not expired.  By contrast, changing the device private key calls
+% wg_noise_expire_current_peer_keypairs() for every peer.  This is the source
+% evidence for the claim that a PSK change does not clear existing keypairs.
+@misc{linuxwireguardnetlink,
+  author       = {Jason A. Donenfeld},
+  title        = {{WireGuard} Netlink Configuration Interface in the {Linux} Kernel},
+  howpublished = {Linux kernel source tree (torvalds/linux), file
+                  drivers/net/wireguard/netlink.c},
+  year         = {2026},
+  url          = {https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/net/wireguard/netlink.c},
+  note         = {Master branch, blob 1da7e98d0d5094331dadb73fd61852c9d7ea681b;
+                  accessed 13 December 2026}
+}

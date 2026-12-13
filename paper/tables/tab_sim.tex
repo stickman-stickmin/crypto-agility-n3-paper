@@ -1,38 +1,48 @@
 \begin{table*}[t]
-\caption{Scenario~A (upper block): $1000$ one-hour runs per loss level,
-$28{,}000$ cycles per row, seed $20261213$. ``Silent'' is the interval
-between the rekey deadline and the next successful handshake, capped by the
-erasure at $\Trej$. Scenario~B (lower block): $400$ runs of $24$\,h per
-configuration; hours are per $24$\,h and averaged over runs. Every number in
-this table is emitted from \code{data/*.csv} by \code{tables/make\_tables.py};
-none is transcribed by hand.}
+\caption{Upper block: scenario~A, $1000$ one-hour runs per loss level, seed
+$20261213$. $W$ is the unsignalled stale interval, in seconds, under the
+three-message model; the last two columns repeat the erasure count and rate
+under the two-message convention of our earlier analysis, because the
+difference between them is one of the results. ``Rate'' is a raw count over a
+denominator with a Wilson $95\%$ interval; a zero count is printed as $0/n$
+rather than as $0.00\%$. Lower block: scenario~B, $400$ runs of $24$\,h per
+configuration, hours per $24$\,h averaged over runs. The ``kp $>180$'' column
+is identically zero: \WG{} bounds the data-plane key age itself, which is why
+the unbounded quantity is the composition age and not the key age. Every cell
+is emitted from \code{data/sim\_v2\_summary.json} by
+\code{tables/make\_tables.py}.}
 \label{tab:sim}
 \centering
 \footnotesize
-\begin{tabular}{@{}rrrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-\multicolumn{8}{@{}l}{\emph{Scenario A: per-cycle silent window and key age
-(seconds)}}\\
-loss & cycles & mean & $p_{95}$ & max & mean age & max age & erased \\
+\multicolumn{8}{@{}l}{\emph{Scenario A: silent window and erasure, three
+messages per attempt compared with two}}\\
+loss & cycles & mean $W$ & $p_{95}$ & max $W$ & erased (3 msg) &
+rate $[95\%]$ & erased (2 msg) \\
 \midrule
-0\% & 28000 & 0.00 & 0.00 & 0.00 & 125.0 & 130.0 & 0.00\% \\
-5\% & 28000 & 0.05 & 0.38 & 12.64 & 125.0 & 142.6 & 0.00\% \\
-10\% & 28000 & 0.11 & 0.48 & 28.92 & 125.1 & 148.9 & 0.00\% \\
-20\% & 28000 & 0.40 & 1.37 & 50.00 & 125.4 & 180.0 & 0.00\% \\
-30\% & 27988 & 1.26 & 5.70 & 60.00 & 126.3 & 180.0 & 0.06\% \\
+0\% & 28{,}000 & 0.00 & 0.00 & 0.00 & $0/28{,}000$ & $[0, 0.014]$ & $0/28{,}000$ \\
+5\% & 28{,}000 & 0.07 & 0.44 & 12.29 & $0/28{,}000$ & $[0, 0.014]$ & $0/28{,}000$ \\
+10\% & 28{,}000 & 0.21 & 1.07 & 48.77 & $0/28{,}000$ & $[0, 0.014]$ & $0/28{,}000$ \\
+20\% & 27{,}994 & 1.09 & 5.22 & 60.00 & $11/27{,}994$ & $[0.022, 0.070]$ & $1/28{,}000$ \\
+30\% & 27{,}449 & 3.90 & 24.19 & 60.00 & $243/27{,}449$ & $[0.781, 1.003]$ & $24/27{,}986$ \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{Scenario B: hours per $24$\,h by
+\multicolumn{8}{@{}l}{\emph{Scenario B: hours per $24$\,h, by
 configuration}}\\
-config & never & silent & key$>$180\,s & erasures & outage & & \\
+configuration & never & no PQ key & $\kappa>180$\,s & kp $>180$\,s &
+PSK mismatch & down & \\
 \midrule
-baseline & 0.0\% & 0.01 & 0.00 & 0.00 & 0.00 \\
-never negotiated, 5\% & 5.5\% & 1.33 & 0.00 & 0.00 & 0.00 \\
-never negotiated, 25\% & 25.8\% & 6.19 & 0.00 & 0.00 & 0.00 \\
-crash $0.05$\,h$^{-1}$ & 0.0\% & 0.07 & 0.06 & 0.00 & 0.00 \\
-crash $0.20$\,h$^{-1}$ & 0.0\% & 0.23 & 0.20 & 0.00 & 0.00 \\
-crash $1.00$\,h$^{-1}$ & 0.0\% & 1.14 & 1.06 & 0.00 & 0.00 \\
-port blocked after 1\,h & 0.0\% & 0.01 & 0.00 & 1.00 & 22.94 \\
-mixed & 9.2\% & 2.70 & 0.44 & 0.00 & 0.00 \\
+baseline                                       & 0.0\% & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & \\
+never negotiated, $5\%$, persistent            & 5.2\% & 1.26 & 0.00 & 0.00 & 0.00 & 0.00 & \\
+never negotiated, $29\%$, persistent           & 29.0\% & 6.96 & 0.00 & 0.00 & 0.00 & 0.00 & \\
+never negotiated, $5\%$, transient             & 5.0\% & 0.04 & 0.00 & 0.00 & 0.00 & 0.00 & \\
+never negotiated, $27\%$, transient            & 26.8\% & 0.24 & 0.00 & 0.00 & 0.00 & 0.00 & \\
+crash $0.05$\,h$^{-1}$                         & 0.0\% & 0.00 & 0.11 & 0.00 & 0.00 & 0.00 & \\
+crash $0.20$\,h$^{-1}$                         & 0.0\% & 0.00 & 0.40 & 0.00 & 0.00 & 0.00 & \\
+crash $1.00$\,h$^{-1}$                         & 0.0\% & 0.00 & 1.79 & 0.00 & 0.00 & 0.00 & \\
+port blocked, permanent                        & 0.0\% & 0.00 & 0.03 & 0.00 & 22.98 & 22.95 & \\
+port blocked, transient                        & 0.0\% & 0.00 & 0.03 & 0.00 & 0.92 & 0.89 & \\
+mixed                                          & 9.2\% & 0.11 & 0.40 & 0.00 & 0.00 & 0.00 & \\
 \bottomrule
 \end{tabular}
 \end{table*}

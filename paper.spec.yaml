@@ -3,6 +3,10 @@
 # 人类关卡 1：spec_validate 通过后必须由用户确认，才可进入逐节写作。
 # 事实来源：Rosenpass v0.2.3 (commit 512fe426be9281366d92a910d391fe8ddd72bd10) 源码；
 #           参考文献经一手来源核实（见 论文生成流程报告.md 第 5 节）。
+#
+# v2（2026-12-13，依审查报告修订）：C1 已撤回并改写为带条件的负结果；C2/C3 按
+# “PSK ≠ transport keypair”重述；新增 C4（联合状态模型）与 C5（v2 仿真工件）。
+# 正文由 15 页增至 19 页，budget 段保留为历史记录，不再作为页数约束。
 meta:
   venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)（课程硬要求 IEEE Trans 双栏；目标期刊待老师确认）"
   template: IEEEtran
@@ -27,20 +31,33 @@ budget:
 
 claims:
   - id: C1
-    statement: "Rosenpass 的 HMAC-BLAKE2b-256 链式组合器（Classic McEliece-460896 ×2 + Kyber-512 ×1，可选 PSK 参与 mix）在任一组件 KEM IND-CCA 时即 IND-CCA（GHP18 引导式重推，明确标注出处，不声称新密码学贡献）；其归约的概率引理链在 Lean4/VCVio 中机器验证到档位 B"
-    evidence: [theorem, "eprint 2018/024", "lean/build.log"]
-    verification: "纸面 game-based 归约（L1/L2 分别归约到组件 KEM，L3 望远镜求和 eps1+eps2+delta）+ VCVio 机器验证 + sorry 清单如实报告"
+    statement: "组合器：忠实密钥编排已按源码写出（mix(ck,x)=H(H(ck,L),x)，ck_init=H(H(0^32,D),L_ckinit)，13 个混合点见 Table III）。原“任一组件 IND-CCA 即整体 IND-CCA”结论撤回：在 (Ext)/dual-PRF + PRF 下可给出加性界与单组件界两个不等价命题，后者所需的逐组件归约未给出，故不声称 IND-CCA"
+    evidence: ["paper/main.tex §IV", "paper/tables/tab_proverif.tex", "lean/Combiner.lean", "lean/build.txt"]
+    verification: "源码逐行复核（protocol.rs L1228-1231/1397/1412/1426-1508；labeled_prf.rs L9-29）；Lean 4.36 编译且 #print axioms 仅 propext/Quot.sound；GHP18 与 X-Wing 原文核对"
     risk: high
+    gap_note: "Lean 只检查两跳计数算术（adv 为计数、引理单侧、combiner_bound 未实例化 hop_le、无 PRF 项）；(Ext) 对 HMAC-BLAKE2b 未经分析；归约仅在文中描述"
   - id: C2
-    statement: "PSK 刷新具有三态语义：正常刷新；停滞 ≤180 s 时 WireGuard 沿用最后一次成功下发的 PSK，且 wg 集成模式 + 默认 Quiet 下无告警（standalone/outfile 模式会输出 output-key 行）；满 180 s 由随机 PSK 覆盖造成 fail-closed 擦除。唯一无告警的风险面是擦除前的静默窗口，可给出可验证的告警充分条件"
-    evidence: [source_analysis, proverif_model, "data/refresh_sim.csv"]
-    verification: "源码行号证据（protocol.rs L106–110、app_server.rs L539–540）+ ProVerif 事件序引理 + 离散事件仿真"
+    statement: "刷新语义：擦除 fail-closed（180 s 写入随机 PSK，无回退、无经典回退）；擦除只改配置 PSK，已装 keypair 不受影响，数据面在 keypair 自身 reject 时限（≤180 s）才中断；进程停止时冻结，组合年龄 κ 无界且无接口报告；分区≠冻结"
+    evidence: [source_analysis, proverif_model, "data/sim_v2.py", "data/sim_v2_summary.json"]
+    verification: "源码行号复核 + ProVerif 四查询/四变异（Q2 标注 vacuous）+ v2 离散事件仿真（三报文、双时钟、置信区间）；transport_key_age_gt_180 全场景为 0"
     risk: medium
+    gap_note: "无真机实测；“PSK 写入不清除 keypair”为承重假设（WG 协议页 + netlink.c），E1/E2 未执行（Table VII）"
   - id: C3
-    statement: "混合车队存在两条降级路径：从未协商 Rosenpass 时以无 PSK 的经典 WireGuard 静默运行并周期重试；会话中失效时约 180 s 后 fail-closed 中断且不自动恢复经典模式。不存在“静默降级到经典 WireGuard”的实现路径"
-    evidence: [source_analysis, proverif_model, "data/downgrade_sim.csv"]
-    verification: "源码行号证据（app_server.rs L539–540、config.rs L135）+ ProVerif 降级抵抗引理 + 仿真"
+    statement: "降级与覆盖性：两条静默路径——从未协商（持久误配为 q×24 h 的输入量；瞬态不可达恢复后中位数 3.8 s 自愈）与控制平面死亡（0.105/0.397/1.791 h per 24 h，几乎全为 frozen）。会话内不存在静默回退到经典；阻断 Rosenpass 端口是唯一转成中断的失效模式"
+    evidence: [source_analysis, proverif_model, "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
+    verification: "源码行号复核 + ProVerif Q3/fallback 变异 + 场景 B（11 配置 × 400 次 24 h，均值带 95% 区间）"
     risk: medium
+    gap_note: "阻断端口→中断结构上界 360 s（180 到擦除 + 180 残余 keypair）；permanent 变体的 180 s 为相位对齐产物"
+  - id: C4
+    statement: "联合状态模型：Rosenpass 会话（young/stale/erased）× WireGuard keypair（created/rekeying/destroyed），三个年龄——OSK 年龄、keypair 年龄、组合年龄 κ；只有 κ 无界且不被任何接口报告"
+    evidence: [source_analysis, "paper/main.tex Table II"]
+    verification: "源码逐行复核（protocol.rs L663-682, L1069-1094；app_server.rs L539-540, L628-638）+ WG 规范常量对齐"
+    risk: low
+  - id: C5
+    statement: "仿真工件：sim_v2.py 实现联合状态机，输出 refresh_v2.csv（279,429 行）、downgrade_v2.csv（4,400 行）与 sim_v2_summary.json；seed 20261213，两次运行字节一致；v1 工件原样保留作双臂对照"
+    evidence: ["data/sim_v2.py", "data/refresh_v2.csv", "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
+    verification: "两次运行 SHA-256 一致 + 不变量断言（kp>180 恒 0、q×24h 误差 0 等）"
+    risk: low
 
 motivation:
   id: M1
@@ -58,6 +75,12 @@ data:
   files:
     - {path: "data/refresh_sim.csv", claim_ids: [C2]}
     - {path: "data/downgrade_sim.csv", claim_ids: [C3]}
+    - {path: "data/sim_v2.py", claim_ids: [C2, C3, C5]}
+    - {path: "data/refresh_v2.csv", claim_ids: [C5]}
+    - {path: "data/downgrade_v2.csv", claim_ids: [C3, C5]}
+    - {path: "data/sim_v2_summary.json", claim_ids: [C2, C3, C5]}
+    - {path: "proverif/out/results.json", claim_ids: [C2, C3]}
+    - {path: "lean/Combiner.lean", claim_ids: [C1]}
 
 figures_tables:
   - {id: fig1, claim_id: C2, source: "data/refresh_sim.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
