@@ -81,7 +81,7 @@ formalization:
 
 evidence_package:
   repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（当前为空仓，待首次提交与推送授权）"
-  commit_hash: TODO
+  commit_hash: f89b459  # 正文+证据+形式化学术产物的提交；manifest.json 由 pack_evidence.py 生成
   repro_command: "见 REPRO.md"
 
 human_review:
