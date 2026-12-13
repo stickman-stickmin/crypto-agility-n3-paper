@@ -26,7 +26,7 @@
 
 ## 3. 引用与排版
 
-- [x] 全部 19 条 `\cite` 可解析；`bibtex` 无未定义引用。
+- [x] 全部 18 条 `\cite` 可解析；`bibtex` 无未定义引用。
 - [x] 每条参考文献经一手来源核实（IACR ePrint / arXiv abs / NIST CSRC / IETF archive / Crossref DOI / 项目仓库）；**纠正了交接报告中的三处错误**：
   - CIRG 全称是 *Cryptography Incident Review Group*（原报告写 Cyber Innovation Research Group）；
   - NIST SP 800-227 标题是 *Recommendations for Key-Encapsulation Mechanisms*（不是 "KEM Combiners"）；
@@ -67,7 +67,7 @@
 
 ### 6.3 已知的、可接受的偏差
 
-6. **分块页数 2/6/4/3 vs 计划 3/5/4/3**：块 4 需容纳 19 条参考文献（实测约 1.2 页）+ Discussion + Related Work + Conclusion，原计划的 2 页物理上不可达；已把 spec 的块边界修订为 3/5/4/3 并在注释说明。实际块 1/块 2 各偏 1 页，净差 0，总量 15 不变。
+6. **分块页数 2/6/4/3 vs 计划 3/5/4/3**：块 4 需容纳 18 条参考文献（实测约 1.2 页）+ Discussion + Related Work + Conclusion，原计划的 2 页物理上不可达；已把 spec 的块边界修订为 3/5/4/3 并在注释说明。实际块 1/块 2 各偏 1 页，净差 0，总量 15 不变。
 7. **符号模型有界**：重试循环只展开一次。覆盖全部状态与全部迁移，但不覆盖任意多轮；正文 §V-B 与 §VIII-D 均已声明。
 8. **biscuit 重放未建模**：正文 §III-D 明确写出该机制与本模型的边界，未把模型结论推广到重放属性。
 9. **四条文献的一手站点在本机被网络层拒绝**（csrc.nist.gov、classic.mceliece.org、cirg.org）：改用 web.archive.org 同址快照 + Crossref DOI 元数据交叉核对。字段全部一致，但"直连抓取"这一项未达成，已在核验记录中标注。
