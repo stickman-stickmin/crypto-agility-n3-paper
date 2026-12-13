@@ -154,12 +154,28 @@ def fig1():
         ax2.fill_between(grid, lo, hi, color=col, alpha=0.18, lw=0)
         ax2.step(grid, surv, where="post", color=col,
                  label=f"{int(round(p * 100))}% loss")
+    # Annotate the proportion of cycles with a ZERO window at the highest loss
+    # level, computed from the sample rather than written down: the caption of
+    # the earlier version stated the complement and got the direction backwards
+    # (review v2, S5.1), so the figure now carries the number itself.
+    p_top = losses[-1]
+    d_top = by_loss[p_top]
+    n_top = len(d_top)
+    zero_frac = bisect.bisect_right(d_top, 0.0) / n_top
+    ax2.axhline(1 - zero_frac, color="#6b6b6b", lw=0.55, ls=":")
+    ax2.annotate(
+        "%.1f%% have $W=0$\n(%d%% loss)"
+        % (100 * zero_frac, round(100 * p_top)),
+        xy=(0.5, 1 - zero_frac), xytext=(13.0, 0.50), fontsize=6.4,
+        color="#4d4d4d", va="center",
+        arrowprops=dict(arrowstyle="-", lw=0.5, color="#6b6b6b"))
+
     ax2.set_xlim(-0.5, 62)
     ax2.set_ylim(-0.03, 1.05)
     ax2.set_xlabel("stale-window duration (s)")
     ax2.set_ylabel(r"$\Pr[W > x]$")
-    ax2.legend(frameon=False, loc="upper right", handlelength=1.2,
-               borderaxespad=0.2, labelspacing=0.22)
+    ax2.legend(frameon=False, loc="upper right", handlelength=1.05,
+               borderaxespad=0.15, labelspacing=0.15, fontsize=6.2)
     ax2.grid(alpha=0.22, lw=0.4)
 
     _save(fig, "refresh_timeline.pdf")
@@ -171,14 +187,26 @@ def fig2():
     summary = json.loads((DATA / "sim_v2_summary.json").read_text(encoding="utf-8"))
     configs = summary["scenario_b"]["configs"]
 
+    # Every configuration of Table V must appear (review v2, S5.6 item 14: the
+    # earlier version dropped never-transient-5pct while the caption claimed
+    # coverage of the whole table).  Labels are built from the JSON so that the
+    # nominal q and the realised fraction cannot drift apart again (S5.4).
     order = ["baseline", "never-persistent-5pct", "never-persistent-25pct",
-             "never-transient-25pct", "crash-0.05/h", "crash-0.20/h",
+             "never-transient-5pct", "never-transient-25pct",
+             "crash-0.05/h", "crash-0.20/h",
              "crash-1.00/h", "rpblocked-perm", "rpblocked-transient", "mixed"]
+    NOMINAL_Q = {
+        "never-persistent-5pct": "5%", "never-persistent-25pct": "25%",
+        "never-transient-5pct": "5%", "never-transient-25pct": "25%",
+    }
+    KIND = {
+        "never-persistent-5pct": "persistent",
+        "never-persistent-25pct": "persistent",
+        "never-transient-5pct": "transient",
+        "never-transient-25pct": "transient",
+    }
     lab = {
         "baseline": "baseline",
-        "never-persistent-5pct": "never negotiated, 5% (persistent)",
-        "never-persistent-25pct": "never negotiated, 29% (persistent)",
-        "never-transient-25pct": "never negotiated, 27% (transient)",
         "crash-0.05/h": "crash 0.05 h$^{-1}$",
         "crash-0.20/h": "crash 0.20 h$^{-1}$",
         "crash-1.00/h": "crash 1.00 h$^{-1}$",
@@ -186,6 +214,10 @@ def fig2():
         "rpblocked-transient": "port blocked (transient)",
         "mixed": "mixed",
     }
+    for key, q_text in NOMINAL_Q.items():
+        frac = 100.0 * configs[key]["realized_never_negotiated_fraction"]
+        lab[key] = ("never negotiated, q=%s, %s (%.1f%%)"
+                    % (q_text, KIND[key], frac))
     order = [o for o in order if o in configs]
 
     def hours(c, key):
@@ -197,7 +229,7 @@ def fig2():
     healthy = [max(0.0, 24.0 - a - b - c)
                for a, b, c in zip(classic, over, down)]
 
-    fig, ax = plt.subplots(figsize=(W, 2.05))
+    fig, ax = plt.subplots(figsize=(W, 2.35))
     y = list(range(len(order)))
     h = 0.64
     ax.barh(y, healthy, height=h, color="#d8e8d4", ec=OK, lw=0.4,
@@ -211,7 +243,7 @@ def fig2():
             left=[a + b + c for a, b, c in zip(healthy, classic, over)],
             height=h, color="#e7c6c2", ec=WARN, lw=0.4, label="tunnel down")
     ax.set_yticks(y)
-    ax.set_yticklabels([lab[o] for o in order], fontsize=7.0)
+    ax.set_yticklabels([lab[o] for o in order], fontsize=6.4)
     ax.invert_yaxis()
     ax.set_xlim(0, 24)
     ax.set_xlabel("hours per 24 h")

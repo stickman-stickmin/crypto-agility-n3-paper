@@ -5,15 +5,19 @@
       "result": true
     },
     "Q1": {
-      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
       "result": true
     },
     "Q2": {
-      "query": "not event(UseAfterErase)",
+      "query": "not event(ForwardAfterExpiry)",
       "result": true
     },
     "Q3": {
       "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
       "result": true
     }
   },
@@ -23,15 +27,19 @@
       "result": false
     },
     "Q1": {
-      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
       "result": true
     },
     "Q2": {
-      "query": "not event(UseAfterErase)",
+      "query": "not event(ForwardAfterExpiry)",
       "result": true
     },
     "Q3": {
       "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
       "result": true
     }
   },
@@ -41,33 +49,41 @@
       "result": true
     },
     "Q1": {
-      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
       "result": false
     },
     "Q2": {
-      "query": "not event(UseAfterErase)",
+      "query": "not event(ForwardAfterExpiry)",
       "result": true
     },
     "Q3": {
       "query": "event(ClassicMode) ==> event(NeverNegotiated)",
       "result": true
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
+      "result": true
     }
   },
-  "mut_keep": {
+  "mut_kp_keep": {
     "Q0": {
       "query": "not attacker(psk0[])",
       "result": true
     },
     "Q1": {
-      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
       "result": true
     },
     "Q2": {
-      "query": "not event(UseAfterErase)",
+      "query": "not event(ForwardAfterExpiry)",
       "result": false
     },
     "Q3": {
       "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
       "result": true
     }
   },
@@ -77,15 +93,41 @@
       "result": true
     },
     "Q1": {
-      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
       "result": true
     },
     "Q2": {
-      "query": "not event(UseAfterErase)",
+      "query": "not event(ForwardAfterExpiry)",
       "result": true
     },
     "Q3": {
       "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": false
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
+      "result": true
+    }
+  },
+  "mut_kp_ghost": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": true
+    },
+    "Q1": {
+      "query": "event(UsingStale(k)) ==> event(Delivered(k))",
+      "result": true
+    },
+    "Q2": {
+      "query": "not event(ForwardAfterExpiry)",
+      "result": true
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    },
+    "Q4": {
+      "query": "event(Forward(kp_1)) ==> event(Keypair(kp_1))",
       "result": false
     }
   }

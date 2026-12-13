@@ -1,8 +1,10 @@
 # Lean development: the combinatorial core of the combiner reduction
 
 This directory contains the machine-checked part of claim **C1**: the
-combinatorics that turns per-component loss terms into the combined bound
-`Adv_comb <= 2*eps_M + eps_K + eps_PRF`.  The cryptographic reductions
+combinatorics that turns per-hop loss terms into the additive bound
+`a 2 <= d 0 + d 1` (two terms).  It is **not** the paper's three-term
+bound `Adv_comb <= 2*eps_M + eps_K + eps_PRF`: the checked statement has two
+loss terms and no PRF term, and Section IV-C of the paper says so.  The cryptographic reductions
 themselves (i.e. that the hop losses *equal* the component advantages) are
 argued on paper and are **not** formalised here; see Section IV-C of the
 paper.

@@ -6,13 +6,17 @@
 #
 # v2（2026-12-13，依审查报告修订）：C1 已撤回并改写为带条件的负结果；C2/C3 按
 # “PSK ≠ transport keypair”重述；新增 C4（联合状态模型）与 C5（v2 仿真工件）。
-# 正文由 15 页增至 19 页，budget 段保留为历史记录，不再作为页数约束。
+# v3（2026-12-13，依 review-v2 修订）：图注/表格数字改为由 make_numbers.py 生成；
+# ProVerif 模型明示“无 keypair 词汇”并按此重述 Q2；mix_1/mix_2 区分；Table III 收窄范围；
+# 新增 biscuit-ck 段落、遮挡敏感度表（40%/50%）、相关工作对比表；车队比例改为名义 q。
+# 正文页数 19 → 21 → 22（敏感度表、相关工作对比表、keypair 段与第五查询），budget 段仍为历史记录。
+# 实测块边界见下方 pages，已按 21 页重排。
 meta:
   venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)（课程硬要求 IEEE Trans 双栏；目标期刊待老师确认）"
   template: IEEEtran
   language: en
   twocolumn: true
-  total_pages: 15          # 含参考文献（课程规则）
+  total_pages: 22          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
   deadline: "2026-12-25"
   direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
   quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"
@@ -26,14 +30,14 @@ budget:
   sections:
     - {name: 问题与主张, label: sec:problem, pages: [1, 3]}
     - {name: 设计与形式化, label: sec:design, pages: [4, 8]}
-    - {name: 实验与分析, label: sec:eval, pages: [9, 12]}
-    - {name: 讨论与文献, label: sec:discussion, pages: [13, 15]}
+    - {name: 实验与分析, label: sec:eval, pages: [9, 13]}
+    - {name: 讨论与文献, label: sec:discussion, pages: [14, 22]}
 
 claims:
   - id: C1
     statement: "组合器：忠实密钥编排已按源码写出（mix(ck,x)=H(H(ck,L),x)，ck_init=H(H(0^32,D),L_ckinit)，13 个混合点见 Table III）。原“任一组件 IND-CCA 即整体 IND-CCA”结论撤回：在 (Ext)/dual-PRF + PRF 下可给出加性界与单组件界两个不等价命题，后者所需的逐组件归约未给出，故不声称 IND-CCA"
     evidence: ["paper/main.tex §IV", "paper/tables/tab_proverif.tex", "lean/Combiner.lean", "lean/build.txt"]
-    verification: "源码逐行复核（protocol.rs L1228-1231/1397/1412/1426-1508；labeled_prf.rs L9-29）；Lean 4.36 编译且 #print axioms 仅 propext/Quot.sound；GHP18 与 X-Wing 原文核对"
+    verification: "源码逐行复核（protocol.rs L1228-1231/1397/1412/1426-1508；labeled_prf.rs L9-11/L41；prftree.rs L76-78）；Lean 4.36 编译且 #print axioms 仅 propext/Quot.sound；GHP18 与 X-Wing 原文核对"
     risk: high
     gap_note: "Lean 只检查两跳计数算术（adv 为计数、引理单侧、combiner_bound 未实例化 hop_le、无 PRF 项）；(Ext) 对 HMAC-BLAKE2b 未经分析；归约仅在文中描述"
   - id: C2
@@ -73,8 +77,10 @@ data:
   failure_samples: "必须如实报告：刷新停滞、wg set 失败、对端从未协商 三类失败样本，不得隐藏"
   unseen_conditions: "丢包/高延迟/时钟漂移未做真机复验 → 写入 Limitations（仿真仅覆盖参数化模型）"
   files:
-    - {path: "data/refresh_sim.csv", claim_ids: [C2]}
-    - {path: "data/downgrade_sim.csv", claim_ids: [C3]}
+    - {path: "data/refresh_sim.csv", claim_ids: [C2], note: "v1 两报文家族，仅历史对照，无表图读取"}
+    - {path: "data/downgrade_sim.csv", claim_ids: [C3], note: "同上"}
+    - {path: "data/sensitivity_v2/refresh_v2_ext.csv", claim_ids: [C5], note: "p=40%/50% 扩展网格"}
+    - {path: "paper/generated/numbers.tex", claim_ids: [C2, C3, C5], note: "正文/图注数字的宏源"}
     - {path: "data/sim_v2.py", claim_ids: [C2, C3, C5]}
     - {path: "data/refresh_v2.csv", claim_ids: [C5]}
     - {path: "data/downgrade_v2.csv", claim_ids: [C3, C5]}
@@ -83,8 +89,8 @@ data:
     - {path: "lean/Combiner.lean", claim_ids: [C1]}
 
 figures_tables:
-  - {id: fig1, claim_id: C2, source: "data/refresh_sim.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
-  - {id: fig2, claim_id: C3, source: "data/downgrade_sim.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
+  - {id: fig1, claim_id: C2, source: "data/refresh_v2.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
+  - {id: fig2, claim_id: C3, source: "data/sim_v2_summary.json", vector: true, readability: "双栏缩小后字号≥7pt"}
   - {id: fig3, claim_id: C1, source: "源码结构 + 归约链", vector: true, readability: "双栏缩小后字号≥7pt"}
   - {id: tab1, claim_id: C2, source: "源码证据映射表", vector: true, readability: "booktabs，10pt"}
   - {id: tab2, claim_id: C3, source: "仿真场景与结果", vector: true, readability: "booktabs，10pt"}
@@ -98,13 +104,13 @@ formalization:
   proverif_models:
     - {path: "proverif/rosenpass_refresh.pv", status: TODO, properties: [refresh_freshness, stale_window_bound, no_silent_downgrade]}
   lean_lemmas:
-    - {path: "lean/Combiner.lean", statement: "combiner_adv <= eps1 + eps2 + delta", status: TODO}
+    - {path: "lean/Combiner.lean", statement: "a 2 <= d 0 + d 1（两项；不是论文的三项界）", status: done_partial}
   retry_policy: {max_rounds_per_prop: 3, max_days_per_prop: 1, on_limit: "冻结+sorry/断点清单进证据包+受影响主张降级标注+人工决策"}
   coverage_boundary: "报告达到档位+覆盖边界+sorry清单；ProVerif 不含实时时序；无真机实测；禁止笼统写“已形式化”"
 
 evidence_package:
-  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（已推送；main 分支，首次提交 b1bd15a）"
-  commit_hash: a53751c  # 正文+证据+形式化学术产物的提交；manifest.json 由 pack_evidence.py 生成
+  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（已推送；main 分支，首个提交 183bfc6，v2 修订 c0a7f57，v3 修订为工作区当前改动）"
+  commit_hash: "3584aab  # v2（review-v2 所审版本）；v3 尚未提交，改动清单见 REVISION-RESPONSE-v3.md"
   repro_command: "见 REPRO.md"
 
 human_review:

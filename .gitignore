@@ -28,15 +28,15 @@ __pycache__/
 *.fdb_latexmk
 *.fls
 
-# 证据包产物（按需提交 manifest.json）
+# 证据包产物（manifest.json 需要随仓库提交）
 evidence.zip
-manifest.json
 
 # 系统
 Thumbs.db
 desktop.ini
 
-# Ԥ��ͼ��֤�ݰ�
+# 预览图与证据包
 preview/
 figures/preview/
 *.zip
+!manifest.json

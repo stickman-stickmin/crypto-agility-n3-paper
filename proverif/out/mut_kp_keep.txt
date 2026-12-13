@@ -1,0 +1,345 @@
+Process 0 (that is, the initial process):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}let k1: psk = mix(ss1,psk0) in
+        {13}let kp1: kp = mk_kp(k1) in
+        {14}event Delivered(k1);
+        {15}event Keypair(kp1);
+        {16}event Forward(kp1);
+        {17}event RekeyDue;
+        {18}new ss2: key;
+        {19}out(c, encap(ss2,pk(skR)));
+        {20}in(c, m2: bitstring);
+        {21}if (m2 = timeout) then
+        (
+            {22}event UsingStale(k1);
+            {23}event RekeyDue;
+            {24}new ss3: key;
+            {25}out(c, encap(ss3,pk(skR)));
+            {26}in(c, m3: bitstring);
+            {27}if (m3 = timeout) then
+                {28}event Expire;
+                {29}new kr: psk;
+                {30}event Erased;
+                {31}event Forward(kp1);
+                {32}event KeypairExpired(kp1);
+                {33}event Forward(kp1);
+                {34}event ForwardAfterExpiry
+            else
+                {35}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {36}if (kk3 = ok) then
+                {37}let k3: psk = mix(ss3,psk0) in
+                {38}let kp3: kp = mk_kp(k3) in
+                {39}event Delivered(k3);
+                {40}event Keypair(kp3);
+                {41}event Forward(kp3)
+        )
+        else
+            {42}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {43}if (kk2 = ok) then
+            {44}let k2: psk = mix(ss2,psk0) in
+            {45}let kp2: kp = mk_kp(k2) in
+            {46}event Delivered(k2);
+            {47}event Keypair(kp2);
+            {48}event Forward(kp2);
+            {49}event RekeyDue;
+            {50}new ss4: key;
+            {51}out(c, encap(ss4,pk(skR)));
+            {52}in(c, m4: bitstring);
+            {53}if (m4 = timeout) then
+            (
+                {54}event UsingStale(k2);
+                {55}event RekeyDue;
+                {56}new ss3_1: key;
+                {57}out(c, encap(ss3_1,pk(skR)));
+                {58}in(c, m3_1: bitstring);
+                {59}if (m3_1 = timeout) then
+                    {60}event Expire;
+                    {61}new kr_1: psk;
+                    {62}event Erased;
+                    {63}event Forward(kp2);
+                    {64}event KeypairExpired(kp2);
+                    {65}event Forward(kp2);
+                    {66}event ForwardAfterExpiry
+                else
+                    {67}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {68}if (kk3_1 = ok) then
+                    {69}let k3_1: psk = mix(ss3_1,psk0) in
+                    {70}let kp3_1: kp = mk_kp(k3_1) in
+                    {71}event Delivered(k3_1);
+                    {72}event Keypair(kp3_1);
+                    {73}event Forward(kp3_1)
+            )
+            else
+                {74}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {75}if (kk4 = ok) then
+                {76}let k4: psk = mix(ss4,psk0) in
+                {77}let kp4: kp = mk_kp(k4) in
+                {78}event Delivered(k4);
+                {79}event Keypair(kp4);
+                {80}event Forward(kp4)
+) | (
+    {81}!
+    {82}in(c, ct: bitstring);
+    {83}let ss: key = decap(ct,skR) in
+    {84}out(c, senc(ok,mix(ss,psk0)))
+)
+
+File "C:\Users\33768\WorkBuddy\spaces\2026_12_13_13-26-54\crypto-agility-n3-paper\proverif\mutants\mut_kp_keep.pv", line 93, characters 7-8:
+Warning: identifier kp rebound.
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}let k1: psk = mix(ss1,psk0) in
+        {14}event Delivered(k1);
+        {13}let kp1: kp = mk_kp(k1) in
+        {15}event Keypair(kp1);
+        {16}event Forward(kp1);
+        {17}event RekeyDue;
+        {18}new ss2: key;
+        {19}out(c, encap(ss2,pk(skR)));
+        {20}in(c, m2: bitstring);
+        {21}if (m2 = timeout) then
+        (
+            {22}event UsingStale(k1);
+            {23}event RekeyDue;
+            {24}new ss3: key;
+            {25}out(c, encap(ss3,pk(skR)));
+            {26}in(c, m3: bitstring);
+            {27}if (m3 = timeout) then
+                {28}event Expire;
+                {29}new kr: psk;
+                {30}event Erased;
+                {31}event Forward(kp1);
+                {32}event KeypairExpired(kp1);
+                {33}event Forward(kp1);
+                {34}event ForwardAfterExpiry
+            else
+                {35}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {36}if (kk3 = ok) then
+                {37}let k3: psk = mix(ss3,psk0) in
+                {39}event Delivered(k3);
+                {38}let kp3: kp = mk_kp(k3) in
+                {40}event Keypair(kp3);
+                {41}event Forward(kp3)
+        )
+        else
+            {42}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {43}if (kk2 = ok) then
+            {44}let k2: psk = mix(ss2,psk0) in
+            {46}event Delivered(k2);
+            {45}let kp2: kp = mk_kp(k2) in
+            {47}event Keypair(kp2);
+            {48}event Forward(kp2);
+            {49}event RekeyDue;
+            {50}new ss4: key;
+            {51}out(c, encap(ss4,pk(skR)));
+            {52}in(c, m4: bitstring);
+            {53}if (m4 = timeout) then
+            (
+                {54}event UsingStale(k2);
+                {55}event RekeyDue;
+                {56}new ss3_1: key;
+                {57}out(c, encap(ss3_1,pk(skR)));
+                {58}in(c, m3_1: bitstring);
+                {59}if (m3_1 = timeout) then
+                    {60}event Expire;
+                    {61}new kr_1: psk;
+                    {62}event Erased;
+                    {63}event Forward(kp2);
+                    {64}event KeypairExpired(kp2);
+                    {65}event Forward(kp2);
+                    {66}event ForwardAfterExpiry
+                else
+                    {67}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {68}if (kk3_1 = ok) then
+                    {69}let k3_1: psk = mix(ss3_1,psk0) in
+                    {71}event Delivered(k3_1);
+                    {70}let kp3_1: kp = mk_kp(k3_1) in
+                    {72}event Keypair(kp3_1);
+                    {73}event Forward(kp3_1)
+            )
+            else
+                {74}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {75}if (kk4 = ok) then
+                {76}let k4: psk = mix(ss4,psk0) in
+                {78}event Delivered(k4);
+                {77}let kp4: kp = mk_kp(k4) in
+                {79}event Keypair(kp4);
+                {80}event Forward(kp4)
+) | (
+    {81}!
+    {82}in(c, ct: bitstring);
+    {83}let ss: key = decap(ct,skR) in
+    {84}out(c, senc(ok,mix(ss,psk0)))
+)
+
+-- Query not attacker(psk0[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(psk0[])
+RESULT not attacker(psk0[]) is true.
+-- Query event(UsingStale(k)) ==> event(Delivered(k)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(UsingStale(k)) ==> event(Delivered(k))
+goal reachable: b-event(Delivered(mix(ss2_1,psk0[]))) && b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(mix(ss2_1,psk0[])))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(mix(ss1[],psk0[])))
+RESULT event(UsingStale(k)) ==> event(Delivered(k)) is true.
+-- Query not event(ForwardAfterExpiry) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not event(ForwardAfterExpiry)
+goal reachable: event(ForwardAfterExpiry)
+
+Derivation:
+
+1. The message encap(ss1[],pk(skR[])) may be sent to the attacker at output {5}.
+attacker(encap(ss1[],pk(skR[]))).
+
+2. The message encap(ss1[],pk(skR[])) that the attacker may have by 1 may be received at input {82}.
+So the message senc(ok,mix(ss1[],psk0[])) may be sent to the attacker at output {84}.
+attacker(senc(ok,mix(ss1[],psk0[]))).
+
+3. Using the function timeout the attacker may obtain timeout.
+attacker(timeout).
+
+4. The message senc(ok,mix(ss1[],psk0[])) that the attacker may have by 2 may be received at input {6}.
+The message timeout that the attacker may have by 3 may be received at input {20}.
+The message timeout that the attacker may have by 3 may be received at input {26}.
+So event ForwardAfterExpiry may be executed at {34}.
+event(ForwardAfterExpiry).
+
+5. By 4, event(ForwardAfterExpiry).
+The goal is reached, represented in the following fact:
+event(ForwardAfterExpiry).
+
+
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+event RekeyDue at {3}
+
+new ss1: key creating ss1_1 at {4}
+
+out(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {5}
+
+event NeverNegotiated at {1}
+
+event ClassicMode at {2}
+
+in(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {82} in copy a
+
+out(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {84} in copy a
+
+in(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {6}
+
+event Delivered(mix(ss1_1,psk0)) at {14}
+
+event Keypair(mk_kp(mix(ss1_1,psk0))) at {15}
+
+event Forward(mk_kp(mix(ss1_1,psk0))) at {16}
+
+event RekeyDue at {17}
+
+new ss2: key creating ss2_1 at {18}
+
+out(c, ~M_2) with ~M_2 = encap(ss2_1,pk(skR)) at {19}
+
+in(c, timeout) at {20}
+
+event UsingStale(mix(ss1_1,psk0)) at {22}
+
+event RekeyDue at {23}
+
+new ss3: key creating ss3_2 at {24}
+
+out(c, ~M_3) with ~M_3 = encap(ss3_2,pk(skR)) at {25}
+
+in(c, timeout) at {26}
+
+event Expire at {28}
+
+new kr: psk creating kr_2 at {29}
+
+event Erased at {30}
+
+event Forward(mk_kp(mix(ss1_1,psk0))) at {31}
+
+event KeypairExpired(mk_kp(mix(ss1_1,psk0))) at {32}
+
+event Forward(mk_kp(mix(ss1_1,psk0))) at {33}
+
+event ForwardAfterExpiry at {34} (goal)
+
+The event ForwardAfterExpiry is executed at {34}.
+A trace has been found.
+RESULT not event(ForwardAfterExpiry) is false.
+-- Query event(ClassicMode) ==> event(NeverNegotiated) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ClassicMode) ==> event(NeverNegotiated)
+goal reachable: b-event(NeverNegotiated) -> event(ClassicMode)
+RESULT event(ClassicMode) ==> event(NeverNegotiated) is true.
+-- Query event(Forward(kp_1)) ==> event(Keypair(kp_1)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(Forward(kp_1)) ==> event(Keypair(kp_1))
+goal reachable: b-event(Keypair(mk_kp(mix(ss3_2,psk0[])))) && b-event(Keypair(mk_kp(mix(ss2_1,psk0[])))) && b-event(Keypair(mk_kp(mix(ss1[],psk0[])))) -> event(Forward(mk_kp(mix(ss3_2,psk0[]))))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+ss3_2 = ss3_1[m4 = timeout,m2 = senc(ok,mix(ss2_1,psk0[])),m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Keypair(mk_kp(mix(ss4_1,psk0[])))) && b-event(Keypair(mk_kp(mix(ss2_1,psk0[])))) && b-event(Keypair(mk_kp(mix(ss1[],psk0[])))) -> event(Forward(mk_kp(mix(ss4_1,psk0[]))))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+ss4_1 = ss4[m2 = senc(ok,mix(ss2_1,psk0[])),m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Keypair(mk_kp(mix(ss3_2,psk0[])))) && b-event(Keypair(mk_kp(mix(ss1[],psk0[])))) -> event(Forward(mk_kp(mix(ss3_2,psk0[]))))
+Abbreviations:
+ss3_2 = ss3[m2 = timeout,m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Keypair(mk_kp(mix(ss2_1,psk0[])))) && b-event(Keypair(mk_kp(mix(ss1[],psk0[])))) -> event(Forward(mk_kp(mix(ss2_1,psk0[]))))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Keypair(mk_kp(mix(ss1[],psk0[])))) -> event(Forward(mk_kp(mix(ss1[],psk0[]))))
+RESULT event(Forward(kp_1)) ==> event(Keypair(kp_1)) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(psk0[]) is true.
+
+Query event(UsingStale(k)) ==> event(Delivered(k)) is true.
+
+Query not event(ForwardAfterExpiry) is false.
+
+Query event(ClassicMode) ==> event(NeverNegotiated) is true.
+
+Query event(Forward(kp_1)) ==> event(Keypair(kp_1)) is true.
+
+--------------------------------------------------------------
+

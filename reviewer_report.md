@@ -1,3 +1,8 @@
+> **历史文档（2026-12-13，自动审查）**：本报告对应修订前版本（15 页、C1 标为
+> PARTIAL）。此后稿件经 v2（c0a7f57）与 v3（本轮，依 review-v2 修订）两轮修改，
+> C1 已撤回为负结果，页数为 21 页。请读 `../crypto-agility-review-v2.md` 与
+> `REVISION-RESPONSE-v3.md`；本文件仅保留为过程记录，其结论不再代表当前稿件。
+
 # 自审报告（reviewer_report）
 
 > 生成：2026-12-13，DeepSeek V4.1 Flash（DSH）｜对应 `paper/main.pdf`（15 页，含参考文献）

@@ -13,6 +13,26 @@ All differences between the base model and a mutant are local and visible in
 `diff` -- the mutation is a textual replacement of one stage body, not a flag
 that the solver could branch on.
 
+v3 (after review v2, S5.2): the model now carries a *keypair* object.
+
+    type kp,  fun mk_kp(psk): kp        the transport keypair a WireGuard
+                                        handshake installs from OSK k
+
+Before this change the model had no term for the data-plane key, so the only
+property it could state about erasure was "no forwarding after the erasure" --
+which is false of the real code, where forwarding continues on the installed
+keypair until that keypair's own REJECT_AFTER_TIME.  Q2 is therefore restated
+as "no forwarding on a keypair past its deadline", and the base model now
+*does* forward after the erasure (event Forward(kp) in StageDEAD), so the
+restated query is about a behaviour the model actually exhibits.
+
+Because a query whose goal no rule can emit is only as good as its mutant, a
+fifth query (Q4) checks the provenance of the new vocabulary -- every Forward
+event is preceded by the Keypair event that installed that keypair -- and a
+fifth mutant (kp_ghost) forwards on a keypair no handshake ever installed.  Q4
+is true in the base model for a substantive reason, which is what Q2 alone
+could not demonstrate.
+
 Usage:  python gen_model.py [--outdir DIR]
 """
 
@@ -56,6 +76,7 @@ type psk.
 type key.
 type pkey.
 type skey.
+type kp.                            (* a WireGuard transport keypair        *)
 
 (* ------------------------------------------------------ KEM abstraction *)
 fun pk(skey): pkey.
@@ -64,6 +85,9 @@ reduc forall k: key, sk: skey; decap(encap(k, pk(sk)), sk) = k.
 
 (* ------------------------- combiner: one-way chained key derivation ---- *)
 fun mix(key, psk): psk.
+
+(* ------------- the keypair installed by a handshake that used this OSK -- *)
+fun mk_kp(psk): kp.
 
 (* ---------------- key confirmation on the wire (AEAD stand-in) --------- *)
 fun senc(bitstring, psk): bitstring.
@@ -86,19 +110,29 @@ event UsingStale(psk).    (* WireGuard still forwards with an old OSK      *)
 event RekeyDue().         (* the 120/130 s rekey timer fired               *)
 event Expire().           (* die_at = created_at + 180 s reached           *)
 event Erased().           (* a random PSK was written (fail-closed)        *)
-event UseAfterErase().    (* BAD: traffic after the erasure                *)
 event ClassicMode().      (* tunnel forwards with no PSK at all            *)
 event NeverNegotiated().  (* the peer never completed a Rosenpass exchange *)
+event Keypair(kp).        (* a WireGuard handshake installed this keypair  *)
+event Forward(kp).        (* a data packet carried on this keypair         *)
+event KeypairExpired(kp). (* the keypair reached its own 180 s deadline    *)
+event ForwardAfterExpiry(). (* BAD: a packet on a keypair past its deadline *)
 
 (* -------------------------------------------------------------- queries *)
 (* Q0  negative control: the static PSK never appears on the wire.        *)
 query attacker(psk0).
 (* Q1  provenance of the key used inside the silent window (C2).          *)
 query k: psk; event(UsingStale(k)) ==> event(Delivered(k)).
-(* Q2  no traffic once the session has been erased (C2, fail-closed).     *)
-query event(UseAfterErase()).
+(* Q2  RESTATED (review v2, S5.2): no packet on a keypair after its own
+   deadline.  The base model *does* forward after the erasure -- that is the
+   corrected semantics -- so this query is about a live behaviour, not about
+   a state the encoding cannot reach.                                     *)
+query event(ForwardAfterExpiry()).
 (* Q3  no silent downgrade to classic WireGuard (C3).                     *)
 query event(ClassicMode()) ==> event(NeverNegotiated()).
+(* Q4  provenance of the new vocabulary: every packet rides a keypair that
+   some handshake installed.  Unlike Q2 this one is non-vacuously true in
+   the base model, because Forward is reachable.                          *)
+query kp: kp; event(Forward(kp)) ==> event(Keypair(kp)).
 """
 
 RESPONDER = """
@@ -114,37 +148,51 @@ let Responder =
 """
 
 
-def stage_dead(flag_keep: bool) -> str:
-    """The >180 s branch: DeleteKey then a random PSK is written.
+def stage_dead(flag_kp_keep: bool) -> str:
+    """The >180 s branch: DeleteKey, a random PSK, and the data plane.
 
     protocol.rs L1074-L1077 : die_at -> DeleteKey
     app_server.rs L539-L540 : output_key(peer, Stale, &SymKey::random())
+    netlink.c               : WGPEER_A_PRESHARED_KEY is a locked memcpy, so
+                              the installed keypair survives the write
 
-    Mutant `keep` (fail-open) keeps forwarding with the erased key.
+    The base body forwards on `kp` AFTER the erasure and then expires it: the
+    data plane outlives the configuration value that produced it, which is
+    exactly what the previous model could not say.
+
+    Mutant `kp_keep` keeps forwarding after the keypair's own deadline -- the
+    fail-open variant the real code avoids by refusing a keypair older than
+    REJECT_AFTER_TIME.
     """
-    if flag_keep:
+    if flag_kp_keep:
         body = """\
-  (* MUTANT keep: the implementation keeps forwarding with the old key
-     after the session has been deleted -- the fail-open variant that the
-     source does not implement.  Source reference that rules it out:
-     app_server.rs L539-L540 overwrites the PSK with SymKey::random().   *)
   event Expire();
   new kr: psk;
   event Erased();
-  out(c, senc(payload, k));
-  event UsingStale(k);
-  event UseAfterErase()"""
+  (* MUTANT kp_keep: the deadline is not enforced, so the erased keypair
+     keeps carrying traffic.  This is what a data plane ignoring its own
+     REJECT_AFTER_TIME would do; Q2 must fail.                           *)
+  event Forward(kp);
+  event KeypairExpired(kp);
+  event Forward(kp);
+  event ForwardAfterExpiry()"""
     else:
         body = """\
   event Expire();
   new kr: psk;
-  event Erased()"""
+  event Erased();
+  (* the correction: the installed keypair is untouched by the PSK write and
+     keeps forwarding -- 0 to 180 s in real time, one event here          *)
+  event Forward(kp);
+  event KeypairExpired(kp)"""
     return f"""
 (* ------------------------------------------------------- stage DEAD ----- *
    After REJECT_AFTER_TIME the session is deleted and a *random* PSK is
-   written, so both ends disagree and the tunnel stops.  There is no rule
-   that re-installs the previous key, which is exactly what Q2 checks.    *)
-let StageDEAD(k: psk) =
+   written, so the two ends no longer share a PSK and the NEXT WireGuard
+   handshake cannot complete.  No rule re-installs the previous PSK.
+   The keypair installed by the last successful handshake is a different
+   object: it survives the write and is bounded only by its own deadline. *)
+let StageDEAD(k: psk, kp: kp) =
 {body}.
 """
 
@@ -158,15 +206,16 @@ def stage_stale(flag_static: bool) -> str:
       ( event UsingStale(psk0) )"""
     else:
         timeout_body = """\
-      (* 180 s reached with no rekey: erase (fail-closed). *)
-      ( StageDEAD(k) )"""
+      (* 180 s reached with no rekey: erase (fail-closed).  The installed
+         keypair is passed along; it is not the object being erased.       *)
+      ( StageDEAD(k, kp) )"""
     return f"""
 (* ------------------------------------------------------ stage STALE ----- *
    REKEY_AFTER_TIME expired but REJECT_AFTER_TIME has not: WireGuard keeps
    using the last successfully delivered OSK.  In wg-integration mode with
    the default `Quiet` verbosity (config.rs L135) this emits no warning --
    this is the silent window.                                            *)
-let StageSTALE(k: psk) =
+let StageSTALE(k: psk, kp: kp) =
   event UsingStale(k);
   event RekeyDue();
   new ss3: key;
@@ -177,23 +226,31 @@ let StageSTALE(k: psk) =
   else
     ( let kk3 = sdec(m3, mix(ss3, psk0)) in
       if kk3 = ok then
-        ( event Delivered(mix(ss3, psk0)) ) ).
+        ( let k3 = mix(ss3, psk0) in
+          let kp3 = mk_kp(k3) in
+          ( event Delivered(k3);
+            event Keypair(kp3);
+            event Forward(kp3) ) ) ).
 
 
 (* ---------------------------------------------- stage ACTIVE (second) ---
    A second successful rekey, so that the model also covers the case in
    which the window closes again by a late but successful handshake.      *)
-let StageACTIVE2(k: psk) =
+let StageACTIVE2(k: psk, kp: kp) =
   event RekeyDue();
   new ss4: key;
   out(c, encap(ss4, pk(skR)));
   in(c, m4: bitstring);
   if m4 = timeout then
-    ( StageSTALE(k) )
+    ( StageSTALE(k, kp) )
   else
     ( let kk4 = sdec(m4, mix(ss4, psk0)) in
       if kk4 = ok then
-        ( event Delivered(mix(ss4, psk0)) ) ).
+        ( let k4 = mix(ss4, psk0) in
+          let kp4 = mk_kp(k4) in
+          ( event Delivered(k4);
+            event Keypair(kp4);
+            event Forward(kp4) ) ) ).
 """
 
 
@@ -208,12 +265,12 @@ def stage_active(flag_fallback: bool) -> str:
     else:
         timeout_body = """\
       (* no new OSK within REKEY_AFTER_TIME: enter the silent window. *)
-      ( StageSTALE(k) )"""
+      ( StageSTALE(k, kp) )"""
     return f"""
 (* ----------------------------------------------------- stage ACTIVE ----- *
    A session exists and holds the OSK `k`.  The rekey timer fires
    (protocol.rs L108-L109) and a refresh is attempted.                   *)
-let StageACTIVE(k: psk) =
+let StageACTIVE(k: psk, kp: kp) =
   event RekeyDue();
   new ss2: key;
   out(c, encap(ss2, pk(skR)));
@@ -223,8 +280,12 @@ let StageACTIVE(k: psk) =
   else
     ( let kk2 = sdec(m2, mix(ss2, psk0)) in
       if kk2 = ok then
-        ( event Delivered(mix(ss2, psk0));
-          StageACTIVE2(mix(ss2, psk0)) ) ).
+        ( let k2 = mix(ss2, psk0) in
+          let kp2 = mk_kp(k2) in
+          ( event Delivered(k2);
+            event Keypair(kp2);
+            event Forward(kp2);
+            StageACTIVE2(k2, kp2) ) ) ).
 """
 
 
@@ -259,27 +320,41 @@ let StageNEVER =
     else
       ( let kk1 = sdec(m1, mix(ss1, psk0)) in
         if kk1 = ok then
-          ( event Delivered(mix(ss1, psk0));
-            StageACTIVE(mix(ss1, psk0)) ) )
+          ( let k1 = mix(ss1, psk0) in
+            let kp1 = mk_kp(k1) in
+            ( event Delivered(k1);
+              event Keypair(kp1);
+              event Forward(kp1);
+              StageACTIVE(k1, kp1) ) ) )
   ).
 """
 
 
-def build(flag_leak=False, flag_static=False, flag_fallback=False, flag_keep=False) -> str:
-    parts = [HEADER, RESPONDER, stage_dead(flag_keep), stage_stale(flag_static),
-             stage_active(flag_fallback), stage_never()]
-    leak = ""
+def build(flag_leak=False, flag_static=False, flag_fallback=False,
+          flag_kp_keep=False, flag_kp_ghost=False) -> str:
+    parts = [HEADER, RESPONDER, stage_dead(flag_kp_keep),
+             stage_stale(flag_static), stage_active(flag_fallback),
+             stage_never()]
+    extra = ""
     if flag_leak:
-        leak = """
+        extra += """
   (* MUTANT leak: the static PSK is put on the wire.  Q0 must fail. *)
   |
   ( out(c, psk0) )
+"""
+    if flag_kp_ghost:
+        extra += """
+  (* MUTANT kp_ghost: a packet rides a keypair that no handshake installed.
+     Q4 must fail.  The mutant exists to show Q4 is sensitive; without it Q4
+     would be the same kind of unchecked green cell Q2 used to be.        *)
+  |
+  ( event Forward(mk_kp(psk0)) )
 """
     parts.append(f"""
 (* ============================================================ process === *)
 process
   ( StageNEVER
-  | Responder{leak} )
+  | Responder{extra} )
 """)
     return "".join(parts)
 
@@ -288,14 +363,16 @@ MUTANTS = {
     "leak": dict(flag_leak=True),
     "static": dict(flag_static=True),
     "fallback": dict(flag_fallback=True),
-    "keep": dict(flag_keep=True),
+    "kp_keep": dict(flag_kp_keep=True),
+    "kp_ghost": dict(flag_kp_ghost=True),
 }
 
 EXPECTED = {
     "leak": "Q0",
     "static": "Q1",
+    "kp_keep": "Q2",
     "fallback": "Q3",
-    "keep": "Q2",
+    "kp_ghost": "Q4",
 }
 
 

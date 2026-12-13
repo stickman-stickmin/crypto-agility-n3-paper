@@ -39,48 +39,24 @@ def fmt_int(n):
     return "{:,}".format(n).replace(",", "{,}")
 
 
-# --------------------------------------------------------------- scenario A
-def scenario_a_rows():
-    summary = json.loads((DATA / "sim_v2_summary.json").read_text(encoding="utf-8"))
-    cells = summary["scenario_a"]["cells"]
-
-    def cell(msgs, loss):
-        return cells[f"msgs={msgs}|loss={loss:.2f}"]
-
-    losses = [0.0, 0.05, 0.10, 0.20, 0.30]
-    out = []
-    for p in losses:
-        c3 = cell(3, p)
-        c2 = cell(2, p)
-        m = c3["metrics"]
-        er = c3["erasure_rate"]
-        er2 = c2["erasure_rate"]
-        if er["raw_numerator"] == 0:
-            rate = "$0/%s$" % fmt_int(er["raw_denominator"])
-        else:
-            rate = r"$%s/%s$" % (fmt_int(er["raw_numerator"]),
-                                 fmt_int(er["raw_denominator"]))
-        if er["raw_numerator"] == 0:
-            ci = "$[0, %.3f]$" % (100 * er["wilson95_high"])
-        else:
-            ci = r"$[%.3f, %.3f]$" % (100 * er["wilson95_low"],
-                                      100 * er["wilson95_high"])
-        rate2 = r"$%s/%s$" % (fmt_int(er2["raw_numerator"]),
-                              fmt_int(er2["raw_denominator"]))
-        out.append(
-            r"%d\%% & %s & %.2f & %.2f & %.2f & %s & %s & %s \\"
-            % (int(round(p * 100)), fmt_int(c3["n_cycles"]),
-               m["silent_window_s"]["mean"], m["silent_window_s"]["p95"],
-               m["silent_window_s"]["max"], rate, ci, rate2))
-    return out
-
-
+# Scenario A (the loss scan) is emitted by make_numbers.py as tab_sens.tex,
+# together with the generated macros of generated/numbers.tex.  It moved there
+# because the scan is the sensitivity analysis of the loss parameter and the
+# effective-attempt column had to be computed from the rate itself (review v2,
+# S3.5 and S5.6 item 12); keeping it in two floats was duplication.
+#
+# Row labels carry the NOMINAL fleet fraction q that the model is run with, not
+# the realised fraction the sampler produced.  The realised value is a sampled
+# statistic (q=0.25 gave 29.0% and 26.8% in the two arms, a +-1.9 sigma draw) and
+# belongs in the "never" column, where it is read from the summary JSON.  The
+# earlier version printed the realised value in the label and the nominal one in
+# the text, which is what review v2 S5.4 objected to.
 LABELS = [
     ("baseline", "baseline"),
-    ("never-persistent-5pct", "never negotiated, $5\\%$, persistent"),
-    ("never-persistent-25pct", "never negotiated, $29\\%$, persistent"),
-    ("never-transient-5pct", "never negotiated, $5\\%$, transient"),
-    ("never-transient-25pct", "never negotiated, $27\\%$, transient"),
+    ("never-persistent-5pct", "never negotiated, $q=5\\%$, persistent"),
+    ("never-persistent-25pct", "never negotiated, $q=25\\%$, persistent"),
+    ("never-transient-5pct", "never negotiated, $q=5\\%$, transient"),
+    ("never-transient-25pct", "never negotiated, $q=25\\%$, transient"),
     ("crash-0.05/h", "crash $0.05$\\,h$^{-1}$"),
     ("crash-0.20/h", "crash $0.20$\\,h$^{-1}$"),
     ("crash-1.00/h", "crash $1.00$\\,h$^{-1}$"),
@@ -104,7 +80,7 @@ def scenario_b_rows():
             continue
         c = configs[key]
         out.append(
-            "%-46s & %.1f\\%% & %.2f & %.2f & %.2f & %.2f & %.2f & \\\\"
+            "%-46s & %.1f\\%% & %.2f & %.2f & %.2f & %.2f & %.2f \\\\"
             % (label, 100 * c["realized_never_negotiated_fraction"],
                hours(c, "classic_pq_unprotected_s"),
                hours(c, "composition_age_gt_180_s"),
@@ -115,36 +91,31 @@ def scenario_b_rows():
 
 
 SIM_HEAD = r"""\begin{table*}[t]
-\caption{Upper block: scenario~A, $1000$ one-hour runs per loss level, seed
-$20261213$. $W$ is the unsignalled stale interval, in seconds, under the
-three-message model; the last two columns repeat the erasure count and rate
-under the two-message convention of our earlier analysis, because the
-difference between them is one of the results. ``Rate'' is a raw count over a
-denominator with a Wilson $95\%$ interval; a zero count is printed as $0/n$
-rather than as $0.00\%$. Lower block: scenario~B, $400$ runs of $24$\,h per
-configuration, hours per $24$\,h averaged over runs. The ``kp $>180$'' column
-is identically zero: \WG{} bounds the data-plane key age itself, which is why
-the unbounded quantity is the composition age and not the key age. Every cell
-is emitted from \code{data/sim\_v2\_summary.json} by
+\caption{Scenario~B: $400$ runs of $24$\,h per configuration, hours per
+$24$\,h averaged over runs; this is output of the abstract model of
+Section~\ref{s:simulation}, not a measurement of a tunnel. Row labels carry
+the \emph{nominal} fleet fraction $q$ the model is run with; the ``never''
+column is the \emph{realised} fraction of runs in which the peer never
+negotiated, read from \code{sim\_v2\_summary.json}. The two differ because the
+fraction is sampled per run ($q=25\%$ realised $29.0\%$ and $26.8\%$ in the two
+arms), which is a property of the sampler and not of the protocol. The
+``kp $>180$'' column is identically zero: \WG{} bounds the data-plane key age
+itself, which is why the unbounded quantity is the composition age and not the
+key age. Scenario~A, the loss scan, is Table~\ref{tab:sens}. Every cell is
+emitted from \code{data/sim\_v2\_summary.json} by
 \code{tables/make\_tables.py}.}
 \label{tab:sim}
 \centering
 \footnotesize
-\begin{tabular}{@{}lrrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-\multicolumn{8}{@{}l}{\emph{Scenario A: silent window and erasure, three
-messages per attempt compared with two}}\\
-loss & cycles & mean $W$ & $p_{95}$ & max $W$ & erased (3 msg) &
-rate $[95\%]$ & erased (2 msg) \\
+configuration & never & no PQ key & $\kappa>180$\,s & kp $>180$\,s &
+PSK mismatch & down \\
 \midrule
 """
 
 SIM_MID = r"""\midrule
-\multicolumn{8}{@{}l}{\emph{Scenario B: hours per $24$\,h, by
-configuration}}\\
-configuration & never & no PQ key & $\kappa>180$\,s & kp $>180$\,s &
-PSK mismatch & down & \\
-\midrule
+%\multicolumn{7}{@{}l}{\emph{(continued)}}\\
 """
 
 SIM_TAIL = r"""\bottomrule
@@ -157,23 +128,28 @@ ROW = {
     "base": "base model",
     "mut_leak": "mutant: PSK on the wire",
     "mut_static": "mutant: default key on failure",
-    "mut_keep": "mutant: forward after erasure",
+    "mut_kp_keep": "mutant: forward past the deadline",
     "mut_fallback": "mutant: fall back to classic",
+    "mut_kp_ghost": "mutant: packet on an uninstalled keypair",
 }
+
+QUERY_ORDER = ("Q0", "Q1", "Q2", "Q3", "Q4")
 
 
 def proverif_float():
     res = json.loads((PV / "out" / "results.json").read_text(encoding="utf-8"))
     body = []
-    for name in ["base", "mut_leak", "mut_static", "mut_keep", "mut_fallback"]:
+    for name in ["base", "mut_leak", "mut_static", "mut_kp_keep",
+                 "mut_fallback", "mut_kp_ghost"]:
         r = res.get(name, {})
         cells = []
-        for q in ("Q0", "Q1", "Q2", "Q3"):
+        for q in QUERY_ORDER:
             v = r.get(q, {}).get("result")
             if v is None:
                 cells.append("--")
             elif v and name == "base" and q == "Q2":
-                # true, but no rule can emit the goal: vacuous
+                # true because no rule emits the goal: the deadline is
+                # enforced by construction, not by a modelled timer
                 cells.append("$\\dagger$")
             elif v:
                 cells.append("\\checkmark")
@@ -181,28 +157,38 @@ def proverif_float():
                 cells.append("\\textbf{\\textsf{x}}")
         body.append(f"{ROW[name]} & " + " & ".join(cells) + " \\\\")
     return r"""\begin{table*}[t]
-\caption{Upper block: ProVerif 2.05 results for the four queries of
-Section~\ref{s:models} against the base model and the four mutants.
-\checkmark{} = the query holds on every trace of the model, $\dagger$ = it
-holds vacuously because no rule can emit the goal event, \textbf{\textsf{x}}
-= a counterexample was found. The diagonal shows that the four queries are
-falsifiable and mutually discriminating \emph{with respect to the
-abstraction}; it is not a statement about the Rust implementation and does not
-identify a guard in it (Section~\ref{s:symbolic}). Lower block: the status of
-each formal artefact and of the paper-level claims they are sometimes taken to
-support.}
+\caption{Upper block: ProVerif 2.05 results for the five queries of
+Section~\ref{s:models} against the base model and the five mutants.
+\checkmark{} = the query holds on every trace of the model; $\dagger$ = it
+holds because no rule emits the goal event, i.e.\ the deadline is enforced by
+construction rather than by a modelled timer (Q2, Section~\ref{s:symbolic});
+\textbf{\textsf{x}} = a counterexample was found. The diagonal shows that the
+five queries are falsifiable and mutually discriminating \emph{with respect to
+the abstraction}; it is not a statement about the Rust implementation and does
+not identify a guard in it (Section~\ref{s:symbolic}). Q2 is the restated
+fail-closed query: the model now carries a keypair object, so it can say
+``no packet on a keypair past its deadline'' instead of the unstatable ``no
+forwarding after an erasure''. Lower block: the status of each formal artefact
+and of the paper-level claims they are sometimes taken to support.}
 \label{tab:sym}
 \centering
 \footnotesize
-\begin{tabular}{@{}lcccc@{}}
+\begin{minipage}{0.60\linewidth}
+\centering
+\begin{tabular}{@{}l*{5}{c}@{}}
 \toprule
-\multicolumn{5}{@{}l}{\emph{ProVerif: Q0 PSK secrecy, Q1 stale provenance,
-Q2 no forward after erasure, Q3 no silent downgrade}}\\
-model & Q0 & Q1 & Q2 & Q3 \\
+model & Q0 & Q1 & Q2 & Q3 & Q4 \\
 \midrule
 """ + "\n".join(body) + r"""
 \bottomrule
 \end{tabular}
+\end{minipage}
+
+\smallskip
+\noindent\emph{Queries:} Q0 the static PSK never reaches the wire; Q1 a key
+used while stale was delivered by a handshake; Q2 no packet rides a keypair
+past its deadline; Q3 classic mode only for a peer that never negotiated;
+Q4 every packet rides a keypair a handshake installed.
 
 \smallskip
 \begin{tabular}{@{}l p{11.6cm}@{}}
@@ -211,11 +197,15 @@ model & Q0 & Q1 & Q2 & Q3 \\
 establish}}\\
 artefact & establishes / does not establish \\
 \midrule
-\code{proverif/rosenpass\_refresh.pv} & Q0, Q1, Q3 hold structurally; Q2
-vacuous. Bounded: retry loop unrolled once. Establishes nothing about the Rust
-code. \\
-\code{proverif/mutants/*.pv} & each of the four queries is falsifiable by a
-one-rule edit. Does not establish that any code guard is correctly modelled. \\
+\code{proverif/rosenpass\_refresh.pv} & Q0, Q1, Q3, Q4 hold; Q2 holds
+structurally (the post-deadline forwarding rule does not exist). The model
+carries a keypair object, so post-erasure forwarding is now \emph{expressed}:
+\code{Forward} occurs between \code{Erased} and \code{KeypairExpired}.
+Bounded: retry loop unrolled once; no timers. Establishes nothing about the
+Rust code. \\
+\code{proverif/mutants/*.pv} & each of the five queries is falsifiable by a
+one-rule edit, including Q2 and Q4. Does not establish that any code guard is
+correctly modelled. \\
 \code{lean/Combiner.lean} & builds; no \code{sorry}; only \code{propext} and
 \code{Quot.sound}. Two-hop arithmetic over $\mathbb{N}$, counts not
 probabilities; coupling lemma not instantiated. \\
@@ -229,11 +219,11 @@ combiner is \emph{not} proved IND-CCA. \\
 
 
 if __name__ == "__main__":
-    a = scenario_a_rows()
     b = scenario_b_rows()
     (HERE / "tab_sim.tex").write_text(
-        SIM_HEAD + "\n".join(a) + "\n" + SIM_MID + "\n".join(b) + "\n" + SIM_TAIL,
+        SIM_HEAD + "\n".join(b) + "\n" + SIM_TAIL,
         encoding="utf-8", newline="\n")
     (HERE / "tab_proverif.tex").write_text(proverif_float(),
                                            encoding="utf-8", newline="\n")
-    print(f"wrote tab_sim.tex ({len(a)}+{len(b)} rows) and tab_proverif.tex")
+    print(f"wrote tab_sim.tex ({len(b)} rows) and tab_proverif.tex")
+    print("tab_sens.tex and generated/numbers.tex come from make_numbers.py")

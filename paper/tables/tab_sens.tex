@@ -1,0 +1,37 @@
+\begin{table*}[t]
+\caption{The only parameter that enters the model as a continuous variable is
+the per-message loss probability $p$; this table is its scan, and it is the
+sensitivity analysis the earlier version of this paper did not report. Columns
+3--5 are the silent window under the three-message model; columns 6--7 the
+erasure count and its Wilson $95\%$ interval for the same arm; column 8 the
+two-message arm of the earlier analysis; the last column is
+$\ln(\text{rate})/\ln(q)$, i.e.\ the
+effective number of attempts the window admits, where $q=1-(1-p)^{m}$ is the
+per-attempt failure probability. That quantity stays near $11$ across two
+decades of rate and both arms, which is the analytic content of the caption of
+Fig.~\ref{fig:refresh}: the rate moves because $q$ moves, not because the
+schedule changes with loss. Rows at $40\%$ and $50\%$ come from
+\code{data/sim\_v2\_sensitivity.py} (same model, same seeds, extended grid);
+they are outside the range the paper's claims are stated for and are included
+to show the shape, not to support a claim at those levels. Every cell is
+emitted from \code{data/refresh\_v2.csv} and
+\code{data/sensitivity\_v2/refresh\_v2\_ext.csv} by
+\code{tables/make\_numbers.py}.}
+\label{tab:sens}
+\centering
+\footnotesize
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$p$ & cycles & mean $W$ & $p_{95}$ & max $W$ &
+erased (3 msg) & rate $[95\%]$ & erased (2 msg) & attempts $C$ \\
+\midrule
+0\% & 28,000 & 0.00 & 0.00 & 0.00 & $0/28,000$ & $[0, 0.014]$ & $0/28,000$ & --- \\
+5\% & 28,000 & 0.07 & 0.44 & 12.29 & $0/28,000$ & $[0, 0.014]$ & $0/28,000$ & --- \\
+10\% & 28,000 & 0.21 & 1.07 & 48.77 & $0/28,000$ & $[0, 0.014]$ & $0/28,000$ & --- \\
+20\% & 27,994 & 1.09 & 5.22 & 60.00 & $11/27,994$ & $[0.022, 0.070]$ & $1/28,000$ & 10.9 \\
+30\% & 27,449 & 3.90 & 24.19 & 60.00 & $243/27,449$ & $[0.781, 1.003]$ & $24/27,986$ & 11.3 \\
+40\% & 25,829 & 10.32 & 50.00 & 60.00 & $1644/25,829$ & $[6.074, 6.669]$ & $180/27,585$ & 11.3 \\
+50\% & 22,649 & 20.97 & 60.00 & 60.00 & $4949/22,649$ & $[21.317, 22.394]$ & $1005/26,443$ & 11.4 \\
+\bottomrule
+\end{tabular}
+\end{table*}
