@@ -1,0 +1,4 @@
+﻿'Combiner.hop_le' depends on axioms: [propext, Quot.sound]
+'Combiner.telescope' depends on axioms: [propext, Quot.sound]
+'Combiner.combiner_advantage' depends on axioms: [propext, Quot.sound]
+'Combiner.combiner_bound' depends on axioms: [propext, Quot.sound]

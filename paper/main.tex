@@ -1,0 +1,1626 @@
+% =========================================================================
+%  Fail-Closed or Silent? Rethinking Crypto-Agility in Hybrid
+%  WireGuard--Rosenpass VPNs
+%
+%  DRAFT -- evidence: source-level analysis of Rosenpass v0.2.3
+%  (commit 512fe426be9281366d92a910d391fe8ddd72bd10), ProVerif 2.05
+%  models with mutation tests, a parameterised discrete-event simulation,
+%  and a Lean 4 development of the combinatorial core of the combiner
+%  reduction.  There is NO live deployment measurement in this paper and
+%  the text says so explicitly.  Do not add "we measured" claims.
+%
+%  TODO(authors): the author block below is a drafting placeholder.
+%  TODO(refs):    every \cite key resolves to refs.bib (verified entries).
+% =========================================================================
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{array}
+\usepackage{balance}
+\usepackage{CJKutf8}
+
+% --- shorthands -----------------------------------------------------------
+\newcommand{\RP}{\textsc{Rosenpass}}
+\newcommand{\WG}{\textsc{WireGuard}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Treq}{T_{\mathrm{rekey}}}
+\newcommand{\Trej}{T_{\mathrm{reject}}}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newenvironment{proofsketch}{\par\noindent\textit{Proof sketch.}\ }{\hfill$\square$}
+
+\begin{document}
+
+\title{Fail-Closed or Silent? Rethinking Crypto-Agility in\\Hybrid WireGuard--Rosenpass VPNs}
+
+\author{DeepSeek~V4.1~Flash \quad and \quad Qwen~4~Max%
+\thanks{Drafting placeholder for the author block; to be replaced before
+submission. The author line names the models that produced this draft.}}
+
+\markboth{IEEE Transactions on Dependable and Secure Computing, draft}%
+{Draft -- source-level analysis, ProVerif, simulation and Lean; no live measurement}
+
+\maketitle
+
+\begin{abstract}
+Post-quantum migration has made crypto-agility a requirement: a protocol
+should keep working, and be auditable, while its key material is replaced
+underneath it. Hybrid designs that bolt a post-quantum key exchange
+onto an existing VPN are the obvious targets; \WG{} with \RP{} is the most
+widely deployed. We ask a narrower question than whether the key
+exchange is secure: what does the key-lifecycle implementation actually do,
+and can an operator tell when it stops doing it? For \RP{} v0.2.3 we answer
+with source analysis at a pinned commit, a ProVerif model of the refresh
+state machine whose four queries are validated by mutation, a discrete-event
+simulation parameterised by source constants, and a machine-checked
+combinatorial core of the combiner reduction. Three findings correct the
+intuitive picture. The widely assumed silent fallback to the previous
+PSK does not exist: the implementation is fail-closed, overwriting
+the PSK with a random value when a session reaches its rejection deadline.
+The unsignalled interval is not the key lifetime but only the part between
+the rekey and rejection deadlines---at most $60$\,s for the responder role
+and $50$\,s for the initiator, not $180$\,s. And the bound is enforced by a
+user-space poll loop and by nothing else: if the \RP{} process dies, the
+kernel keeps the last PSK and the tunnel forwards with a key of unbounded
+age, silently. The dominant silent failure surface is therefore not the
+refresh timeout but the peer that never negotiated and the control plane that
+is no longer running.
+\end{abstract}
+
+\begin{IEEEkeywords}
+crypto-agility, post-quantum cryptography, WireGuard, Rosenpass, key
+rotation, downgrade resistance, ProVerif, mutation testing, Lean
+\end{IEEEkeywords}
+
+% =========================================================================
+\section{Introduction}
+\label{sec:problem}
+% =========================================================================
+
+Public-key cryptography is being replaced while it is in use. The
+standardisation of ML-KEM~\cite{nist2024fips203} and the hybrid
+constructions built around it~\cite{barbosa2024xwing,connolly2026xwingdraft}
+settle \emph{which} post-quantum primitive to deploy, not \emph{how} to
+retire the classical one without either breaking availability or silently
+losing the protection that was paid for. NIST's guidance on
+key-encapsulation mechanisms~\cite{alagic2025kem} and the hybrid-KEM
+literature make the same point from the design side: the safe move is to
+combine, and to keep the combination replaceable. The operational reading of
+that advice is that a system must be \emph{agile}: it must be able to change
+its key material on a schedule, and it must be possible to tell, from
+outside, whether that change actually happened.
+
+Two recent developments sharpen the incentive without changing the threat.
+In late 2026 a claimed mathematical advance on lattice problems was assessed
+by the Cryptography Incident Review Group~\cite{cirg2026lattice}; the
+assessment is asymptotic and does not break ML-KEM or ML-DSA, and a
+companion industry analysis reached the same
+conclusion~\cite{aumasson2026pq}. Independently, machine learning has
+changed the \emph{rate} at which reduced-round cryptanalysis
+progresses~\cite{gohr2019speck}. Neither result threatens a deployed
+post-quantum KEM today. Both make the cost of being unable to swap one out
+without an outage relevant to people who run networks rather than proofs.
+
+\WG{}~\cite{donenfeld2017wireguard,lipp2019wireguard} with
+\RP{}~\cite{varner2025rosenpass,rosenpass2026code} is the deployment where
+this question has a concrete answer to inspect. \WG{} is a small,
+deliberately unagile protocol: a peer's pre-shared key (PSK) is a static
+configuration value, and the protocol has no mechanism to rotate it.
+\RP{} supplies the missing half. It runs beside \WG{} and, every two
+minutes, negotiates a fresh output session key from a hybrid of two Classic
+McEliece encapsulations and one Kyber-512 encapsulation, then writes that
+key into the \WG{} interface as the PSK. The result is a VPN whose
+post-quantum protection is refreshed on a timer by a second process. That
+architecture is exactly what agile migration looks like in practice, and it
+is exactly where the interesting failure modes live.
+
+\subsection{The Intuition, and What the Code Does}
+
+The natural mental model of such a design has three properties, and we held
+all three before reading the source.
+
+\begin{enumerate}
+\item \emph{On rotation failure the system falls back to the previous key,
+      silently.} The previous key worked, so keeping it is the graceful
+      thing to do; the failure is a refresh failure, not a tunnel failure.
+\item \emph{The stale interval is bounded by the rejection time.} \WG{}'s
+      own paper discards a key that has not been rekeyed within three
+      minutes, and \RP{} advertises the same constants, so a key is used
+      for at most three minutes.
+\item \emph{A failed rotation is invisible, and that is the risk.} If the
+      system degrades quietly, nobody finds out.
+\end{enumerate}
+
+Only the third survives contact with the code, and even it is wrong in a
+more interesting way than we expected. There is no fallback: on expiry the
+session is deleted and a \emph{random} PSK is written, which makes the two
+ends disagree and the tunnel stop. We call this \emph{fail-closed erasure}.
+The interval with no signal is not the key lifetime but the tail of it,
+because rotation is attempted before expiry; the unsignalled window is at
+most $60$\,s (responder) or $50$\,s (initiator), and the $180$\,s figure
+bounds the key, not the silence. And the silence that matters is not the one
+after a failed refresh: it is the one that is there by construction when a
+peer never negotiated \RP{} at all, and the one that appears when the \RP{}
+process stops running, at which point the timer that enforced the bound is
+gone but the key it was supposed to retire is not.
+
+The last of these is the finding we consider most important, because it
+moves the failure from the protocol to the deployment. A \WG{} peer's PSK
+lives in the kernel. The only thing that ever changes it is a user-space
+process issuing a configuration call. Nothing in the data plane records how
+old the key is, and nothing in the process is arranged to hand that
+obligation to anyone else. The staleness bound advertised by the constants
+is therefore a \emph{liveness property of a daemon}, and it holds exactly as
+long as the daemon does---which is not the property an operator believes
+they bought.
+
+\subsection{Contributions}
+
+\begin{enumerate}
+\item A \emph{state model} of \RP{}'s PSK lifecycle with three in-process
+      states (young, stale, erased) and a fourth out-of-process state
+      (frozen), each mapped to the source lines that implement it, and each
+      with the observation surface it does or does not provide
+      (Section~\ref{s:refresh}). The model replaces a folklore story about
+      silent fallback with the fail-closed semantics the code actually has.
+\item A \emph{boundary-correct} reading of the timing constants: the
+      unsignalled window is $\Trej-\Treq$, i.e.\ $60$\,s or $50$\,s, where
+      $\Treq\in\{120,130\}$\,s and $\Trej=180$\,s; the $180$\,s value is a
+      key-lifetime bound, not a silence bound (Section~\ref{s:refresh},
+      Fig.~\ref{fig:refresh}).
+\item A \emph{four-property agility framework} (rotation liveness, staleness
+      bound, downgrade resistance, observability) against which the
+      implementation is scored, with the negative results stated as
+      carefully as the positive ones (Section~\ref{s:background}).
+\item \emph{Evidence of four kinds}, each with its own stated reach: source
+      analysis at a pinned commit, a ProVerif model whose four queries are
+      validated by four mutants that must and do break exactly one query
+      each (Section~\ref{s:symbolic}), a discrete-event simulation
+      parameterised only by source constants (Section~\ref{s:simulation}),
+      and a Lean-checked combinatorial core of the combiner reduction
+      (Section~\ref{s:combiner}).
+\end{enumerate}
+
+\subsection{Evidence Boundary}
+
+We state this early because it constrains every quantitative sentence that
+follows. \textbf{We do not measure a deployed VPN.} There is no packet
+capture, no testbed, no timing trace from a running tunnel. Our evidence is:
+(i) source-level analysis of \RP{} v0.2.3 at commit
+\code{512fe42}, checked line by line; (ii) a ProVerif symbolic model that
+abstracts real time into event ordering, together with mutation tests that
+establish which code guard each property depends on; (iii) a
+discrete-event simulation whose parameters are the source constants and the
+packet-loss / fault rates we choose, and whose output is reproducible from a
+fixed seed; and (iv) machine-checked Lean proofs of the combinatorial part
+of the combiner reduction, with the cryptographic step taken as a stated
+hypothesis. Statements of the form ``the tunnel keeps forwarding'' describe
+the state machine, not a measurement. Statements about seconds come from
+source constants and from the simulation, never from deployment traces.
+
+\subsection{Organisation}
+
+Section~\ref{s:background} fixes notation, the threat model and the four
+agility properties. Section~\ref{s:refresh} gives the lifecycle model and
+the correction of the folklore. Section~\ref{s:combiner} treats the
+combiner and its reduction. Section~\ref{s:models} describes the three
+formal instruments and their boundaries. Sections~\ref{s:analysis},
+\ref{s:simulation} and~\ref{s:symbolic} report the source analysis, the
+simulation and the symbolic results. Section~\ref{sec:discussion} discusses
+what an agility contract should say and lists the limitations;
+Section~\ref{s:related} covers related work.
+
+% =========================================================================
+\section{Background, Threat Model, and Agility Properties}
+\label{s:background}
+% =========================================================================
+
+\subsection{WireGuard and Its Static PSK}
+
+\WG{} is a layer-3 tunnel built on a Noise IK handshake~\cite{donenfeld2017wireguard}.
+Its cryptographic state is deliberately minimal. A peer has a static
+Curve25519 key pair, an optional static PSK, and a handshake session that is
+rekeyed according to fixed constants. The PSK, when configured, is mixed
+into the handshake: it is a \emph{configuration value} with no rotation
+mechanism inside the protocol. An operator who wants the PSK to change must
+change it out of band.
+
+This is the gap that \RP{} fills, and it is also why the \WG{} protocol is a
+useful object of study for agility: the protocol's formal guarantees are
+well understood~\cite{lipp2019wireguard}, but the guarantees say nothing
+about \emph{who} replaces the key, \emph{how often}, or \emph{what happens
+when they stop}. Those are properties of the composition, not of the
+handshake.
+
+\subsection{Rosenpass in One Paragraph}
+
+\RP{}~\cite{varner2025rosenpass} runs next to \WG{} and is not a variant of
+it. Two peers execute a \RP{} handshake that produces an \emph{output
+session key} (OSK); the peer then installs the OSK as the \WG{} peer's PSK
+through the \WG{} control interface. In v0.2.3 the handshake encapsulates to
+two Classic McEliece--460896 keys and one Kyber-512 key
+(\code{pqkem.rs} L70--74 and L139--142), absorbing each public key, shared
+secret and ciphertext into a chained key via HMAC-BLAKE2b-256
+(\code{prftree.rs} \code{mix}; \code{protocol.rs} L1246--1254), and derives
+the OSK from the resulting chain with a labelled PRF tree
+(\code{labeled\_prf.rs} L48). The initial PSK, if configured, enters the same
+chain (\code{protocol.rs} L1439, L1482).
+
+Two timers govern the result. A session becomes \emph{retired} at
+$\Treq$---$120$\,s after creation if the peer played responder, $130$\,s if
+it played initiator---and \emph{dead} at $\Trej=180$\,s
+(\code{protocol.rs} L108--110, L663--682). Retirement is when a new
+handshake is initiated; death is when the session is deleted and the \WG{}
+PSK is overwritten. We return to both in Section~\ref{s:refresh}.
+
+\subsection{A Session's Life, in Numbers}
+
+It helps to follow one session rather than a diagram. A pair of peers
+complete a \RP{} handshake at time $t_0$ and the OSK is installed as the
+\WG{} peer's PSK. Call the peer's role at that handshake $r$. The session is
+\emph{young} until $t_0+\Treq(r)$, where $\Treq(r)=120$\,s for $r=$
+responder and $130$\,s for $r=$ initiator. At that instant the peer starts a
+new handshake. If it completes at $t_0+s$ the old session is replaced, the
+clock restarts at $t_0+s$, and the PSK is rewritten with the new OSK. If it
+has not completed by $t_0+180$ the session is deleted and a random PSK is
+written, which stops the tunnel until some later handshake succeeds.
+
+Three quantities fall out of that description, and they are the ones the
+rest of the paper measures.
+
+\begin{itemize}
+\item $\Treq(r)$ is the \emph{rotation} period: what P1 asks to be respected
+  in the absence of faults.
+\item $\Trej-\Treq(r)$ is the \emph{unsignalled} window: the interval in
+  which the tunnel forwards with a key that \RP{} has already scheduled for
+  replacement, while no interface reports it. It is $60$\,s or $50$\,s, not
+  $180$\,s, and getting this arithmetic wrong is the most common misreading
+  of the constants.
+\item The interval from $t_0+180$ to the next successful handshake is an
+  \emph{outage}, and it is the only part of the failure that an
+  unprivileged observer sees.
+\end{itemize}
+
+Everything else---which integration mode emits a record, which failures are
+logged, and what happens when the process that owns $t_0$ stops
+existing---is the subject of Section~\ref{s:refresh}.
+
+\subsection{Threat Model}
+
+We use three, one per instrument, and we keep them apart on purpose.
+
+\emph{Symbolic (ProVerif).} A Dolev--Yao adversary controls the network
+between the two peers: it can drop, delay, replay and reorder any \RP{}
+message. It cannot read or write a peer's local state. The KEM is an ideal
+IND-CCA black box and the chained HMAC is an opaque one-way function;
+neither is refined to a computational statement here. The adversary's goal
+is to drive the state machine into a state that violates one of the
+properties of Section~\ref{s:props}: force classic operation for a
+peer that has negotiated, make the tunnel forward with a key that no
+handshake delivered, or keep forwarding after erasure.
+
+\emph{Computational (Lean).} Standard game-based IND-CCA for the combiner,
+with the component KEMs as computational objects and the chained HMAC as a
+PRF. Nothing in the Lean development refers to the concrete Rust code; it is
+a statement about the construction.
+
+\emph{Fault (simulation).} A control plane that loses packets, that dies, or
+whose own UDP port is unreachable while the data plane keeps running. This
+is not an adversary in the cryptographic sense---it is what an operator's
+network does to a second process, and it is where the interesting quantities
+come from.
+
+Out of scope throughout: a local attacker with root on either endpoint, side
+channels, traffic analysis, and the security of the \WG{} handshake itself,
+which is covered by prior mechanised work~\cite{lipp2019wireguard}.
+
+\subsection{Four Agility Properties}
+\label{s:props}
+
+We will not use ``agile'' as a synonym for ``uses post-quantum
+cryptography''. We take it to mean four checkable properties of the key
+lifecycle, in the spirit of the safety/liveness split that makes protocol
+properties testable.
+
+\begin{description}
+\item[P1 Rotation liveness.] Every established session is replaced by a
+  fresh one within its retirement interval, in the absence of faults.
+\item[P2 Staleness bound.] The key that the data plane uses is never older
+  than a stated bound $B$; equivalently, the age of the installed key is
+  observable and enforced.
+\item[P3 Downgrade resistance.] No transition takes a peer that has
+  completed a \RP{} handshake to a state in which the data plane runs
+  without post-quantum key material.
+\item[P4 Observability.] Both a successful rotation and a failed one are
+  visible to the operator, at a defined interface, without reading memory.
+\end{description}
+
+The four are not independent---P4 is what makes P2 auditable, and P3 is what
+makes the absence of an alarm meaningful---which is why we evaluate them as
+a set rather than as a checklist. Table~\ref{tab:score} is the summary
+verdict; the rest of the paper is the evidence for it.
+
+\subsection{Why These Four, and What ``Observable'' Means}
+
+The choice of properties is not arbitrary, and the set is minimal in a sense
+worth stating. P1 and P2 are the liveness and safety halves of one
+obligation: the key must change, and it must not outlive a stated bound.
+Separating them is what lets us say precisely that \RP{} satisfies P1 and
+only half of P2, rather than producing a single verdict that hides which half
+failed. P3 is the property a hybrid exists to provide, and it is a
+reachability property of the transition system---which is why it is the one a
+symbolic model can decide. P4 is what makes the other three auditable, and it
+is the one a protocol specification almost never states, because it is a
+property of the deployment interface rather than of the message flow.
+
+P4 needs a definition, because ``you can see it'' is not testable. Write
+$\varphi$ for a state predicate on the key lifecycle---for instance ``the key
+in the data plane is older than $B$''.
+
+\begin{definition}[Observability]\label{def:obs}
+An implementation is \emph{$\varphi$-observable} through interface $I$ if
+there is a computable map $f:I\to\{\textsc{ok},\textsc{degraded}\}$ such that
+(i) $f$ can be evaluated without inspecting the process's memory or its
+internal state, (ii) $f=\textsc{degraded}$ at every instant at which
+$\varphi$ holds, and (iii) each transition of $f$ is accompanied by an
+identifier for the affected peer and for the cause.
+\end{definition}
+
+Definition~\ref{def:obs} is deliberately weaker than a monitoring
+specification: it asks only that the degradation be visible somewhere a
+monitor can read, not that it be visible on the data path. It is still strong
+enough to separate the integration modes of \RP{}. In wg-integration mode
+with the default verbosity, the only predicate for which the implementation
+is observable is ``the tunnel is down'', and clause (iii) fails even there,
+because neither the cause nor the peer is reported. In standalone or outfile
+mode the \code{output-key} record satisfies (i)--(iii) for the stale and
+rejected predicates. The frozen state of Section~\ref{s:refresh} is not
+$\varphi$-observable for any useful $\varphi$ in either mode, because the
+state consists of the absence of an event.
+
+\begin{table*}[t]
+\caption{Agility verdict for \RP{} v0.2.3, with the source location the
+verdict rests on. ``Partial'' means the property holds in some integration
+modes or some states and fails in others; the text names which.}
+\label{tab:score}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{1.0cm}p{6.2cm}p{1.6cm}p{6.4cm}@{}}
+\toprule
+Prop. & Question & Verdict & Rests on \\
+\midrule
+P1 & Is the key rotated on schedule? & yes &
+  \code{protocol.rs} L108--110, L1084--1092 \\
+P2 & Is key age bounded? & partial &
+  L680--682 (bound) vs.\ user-space enforcement \\
+P3 & Can a negotiated peer lose PQ protection? & partial &
+  no fallback path; never-negotiated path \\
+P4 & Is rotation observable? & partial &
+  \code{config.rs} L135; wg vs.\ outfile modes \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% =========================================================================
+\section{Refresh Semantics: Three States and a Fourth}
+\label{sec:design}
+\label{s:refresh}
+% =========================================================================
+
+This section is the core of the paper's descriptive contribution. We read
+the lifecycle code as a state machine, state the transitions it implements,
+and then state the transition that the design leaves to the process
+supervisor.
+
+\subsection{The Lifecycle Objects}
+
+\RP{} models every piece of handshake state that ages as a \code{Mortal}: a
+value with a creation time, a \emph{retirement} deadline (when the owner
+should act) and a \emph{death} deadline (when the value is no longer valid).
+The trait is implemented separately for handshakes, sessions and biscuit
+keys, and the two deadlines are computed from the same creation timestamp:
+
+\begin{quote}\footnotesize
+\code{retire\_at(session)} $=$ \code{created\_at} $+$ (\code{Initiator} ?
+$130$\,s : $120$\,s)\quad(\code{protocol.rs} L663--678)\\
+\code{die\_at(session)} $=$ \code{created\_at} $+$ 180\,s\quad(L680--682)
+\end{quote}
+
+The comment at L664--669 explains the ten-second asymmetry: it keeps the two
+ends from starting a handshake simultaneously, and it makes the peers
+alternate roles. Two consequences follow immediately and both matter for the
+paper's numbers. First, a session is \emph{young} for $\Treq$ seconds,
+\emph{stale} for $\Trej-\Treq$ seconds---$60$\,s or $50$\,s---and then
+\emph{dead}. Second, the interval during which the tunnel uses a key that
+\RP{} itself considers due for replacement is the stale interval, not the
+whole $180$\,s lifetime.
+
+\subsection{The Three In-Process States}
+
+\emph{Young.} A session exists and its key is younger than $\Treq$. Nothing
+to do; the data plane forwards with a PSK \RP{} installed and the security
+level is the one the combiner provides.
+
+\emph{Stale.} The session has passed $\Treq$ but not $\Trej$. The poll loop
+asks for an initiation as soon as the session's youth runs out
+(\code{protocol.rs} L1084--1092), and the handshake that follows retransmits
+with the backoff of Section~\ref{s:models}. Meanwhile the \WG{} interface
+still holds the previous OSK, which keeps forwarding. \emph{This is the
+silent window}: the state is degraded---the key is due for retirement---and
+neither peer emits an indication. Its length is bounded above by
+$\Trej-\Treq$, and the simulation of Section~\ref{s:simulation} shows that
+under packet loss it is usually far shorter, because the retransmission
+schedule is aggressive.
+
+\emph{Dead.} At $\Trej$ the poll loop deletes the session and reports a
+\code{DeleteKey} result (\code{protocol.rs} L1074--1078). The
+application layer handles that result by writing a \emph{randomly
+generated} symmetric key to the peer:
+
+\begin{quote}\footnotesize
+\code{DeleteKey(peer) => \{ \dots\ output\_key(peer, Stale,
+\&SymKey::random())? \}}\quad(\code{app\_server.rs} L539--540)
+\end{quote}
+
+Both ends now hold different PSKs; \WG{} fails to authenticate data packets
+and the tunnel stops. No code path reinstates the previous key, and no code
+path switches to classic operation. We call this \emph{fail-closed
+erasure}. It is the behaviour that matters for P3, and it is the opposite of
+the folklore we started from.
+
+\subsection{Correcting the Folklore}
+
+The assumption that a failed refresh keeps the old PSK alive deserves its
+own paragraph, because it is the assumption an experienced operator would
+make from the outside and because it is wrong in a way that is easy to
+verify. The only path in which the old PSK survives is when the \emph{wg
+set} call itself fails: \code{app\_server.rs} L628--654 spawns the command,
+pipes the key through stdin, and on a non-zero exit emits an \code{error!}
+log line and continues. There is no retry and no rollback, so the interface
+keeps the previous key. That is a single point of residual state, it is
+logged, and it is not the design intent.
+
+The design intent is erasure, and the reason is worth stating: a key that
+has exceeded its rejection time is, in \WG{}'s model, a key whose peer may
+already have deleted it. Keeping it would create a state where the two ends
+disagree about whether the tunnel is protected. Erasing makes the failure
+loud---an outage---rather than quiet. This is the correct trade for a
+security property and the wrong trade for availability, and the rest of the
+paper is about which of the two the surrounding system can actually observe.
+
+\subsection{Replay Protection in the Handshake}
+
+The refresh loop is not the only place where freshness is decided, and it is
+worth separating the mechanism that protects the handshake from the one we
+model. Each handshake message carries a \emph{biscuit}: an encrypted state
+blob under a key rotated every $300$\,s (\code{BISCUIT\_EPOCH},
+\code{protocol.rs} L115). The initiator stamps a monotonically increasing
+counter into it before the message is sealed (\code{protocol.rs} L1280). The
+responder, on decrypting a biscuit, requires that the carried number be no
+smaller than the last one it used for that peer, and otherwise fails with
+the message \code{"Rejecting biscuit: Outdated biscuit number"}
+(\code{protocol.rs} L1351--1358).
+
+The comparison is deliberately non-strict, and the two comment lines above it
+say why: an \emph{equal} number is accepted because it indicates a
+retransmission of the most recent message rather than a replay of an old
+one. The invariant is therefore ``no biscuit older than the last one used'',
+not ``each handshake message is consumed exactly once''. The window that
+leaves open is one message wide and is closed downstream: since v0.2.2 the
+responder does not write an OSK again when the same \code{InitConf} arrives
+during a handshake, which the changelog records as a
+fix~(\code{CHANGELOG.md}, v0.2.2, 2024-06-05).
+
+We state this precisely because it is where our own model stops. The ProVerif
+model of Section~\ref{s:models} does not model biscuits at all; freshness
+there is carried by symmetric key confirmation under the freshly negotiated
+key, which is a cleaner mechanism and not the one the implementation uses.
+The symbolic results therefore do not cover replay of a recent biscuit, and
+we do not claim that they do. What the model does cover is the state machine
+around the refresh, which is where the timing constants and the erasure
+semantics live.
+
+\subsection{The Fourth State: Frozen}
+
+The three states above are states of the \RP{} process. The PSK is not. It
+lives in the \WG{} interface, and the only thing that changes it is a
+configuration call issued by that process. The \code{DeleteKey} result is
+produced by \code{PeerPtr::poll} (\code{protocol.rs} L1069--1094), i.e.\ by
+a timer inside the daemon, and the erasure is performed by the daemon
+(\code{app\_server.rs} L539--540). We looked for any other enforcement
+point---a shutdown hook, a signal handler, an interface initialisation that
+sets a lifetime, anything in the kernel that ages a PSK---and there is none
+in this version.
+
+The consequence is a fourth state that the lifecycle model does not name. If
+the \RP{} process stops, or is partitioned away from its peers, or is
+restarted by an orchestrator, then:
+
+\begin{itemize}
+\item the session's death deadline stops being evaluated, because the only
+      evaluator is gone;
+\item the \WG{} interface keeps the last OSK it was given, and the tunnel
+      keeps forwarding;
+\item no rotation happens, no erasure happens, and no event is emitted;
+\item the key age grows without bound while P2 is, from the outside,
+      indistinguishable from healthy.
+\end{itemize}
+
+We call this state \emph{frozen}. It is not a bug in the sense of a violated
+protocol invariant---every individual component behaves as specified---and
+that is precisely why it is worth naming. P2 is a liveness property of a
+process, not of the tunnel, and an agility claim that is written against the
+tunnel is unsound. Fig.~\ref{fig:refresh}(a) shows the three in-process
+states against the time axis; Fig.~\ref{fig:paths}(a) adds the frozen state
+and the two degradation paths to which we return in
+Section~\ref{s:simulation}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/refresh_timeline.pdf}
+\caption{(a) The per-cycle timeline implied by \code{protocol.rs}
+L108--110 and L663--682. A session is \emph{young} for $\Treq=120$\,s
+(responder) or $130$\,s (initiator), \emph{stale} for the remainder up to
+$\Trej=180$\,s, and then erased. The unsignalled interval is therefore
+$\Trej-\Treq$, i.e.\ $60$\,s or $50$\,s; the $180$\,s constant bounds the
+\emph{key}, not the silence. (b) Survival function of the length of the
+stale interval under the retransmission schedule of \code{protocol.rs}
+L1138--1156, from the simulation of Section~\ref{s:simulation}: the
+retransmission backoff makes the observed window much shorter than its
+bound, which is why packet loss alone is not the failure mode that
+matters. Pixel-exact numbers are in \code{data/refresh\_sim.csv}.}
+\label{fig:refresh}
+\end{figure*}
+
+\subsection{Observability, and Why Mode Matters}
+
+P4 is the property that decides whether any of the above is detectable, and
+it is integration-dependent in this version. In the \emph{wg} integration
+mode---the one a production deployment uses---the OSK is passed as the PSK
+via \code{wg set <if> peer <pk> preshared-key /dev/stdin}
+(\code{app\_server.rs} L628--654). There is no output on that path that
+reports a rotation or an erasure. The \emph{standalone} and \emph{outfile}
+modes do have one: they print \code{output-key <peer> <key> stale} to
+standard output, including when the key being written is the
+erasure value (\code{app\_server.rs} L589--625). So the machine-readable
+signal exists in the implementation, and the mode that needs it for
+production does not use it.
+
+Compounding this, the default log level is \code{Quiet}
+(\code{config.rs} L135), which suppresses the \code{info!} records that
+would otherwise mark a rotation. An operator who has not raised the log
+level, and who uses wg integration, sees exactly nothing between a working
+tunnel and an outage. Section~\ref{sec:discussion} turns this into a
+concrete, checkable requirement.
+
+\subsection{Scoring the Properties}
+
+Table~\ref{tab:score} is the verdict. P1 holds: the timers are in the loop
+and the simulation confirms rotation happens on schedule when the control
+plane is alive and connected. P2 holds in the narrow, in-process sense---a
+session cannot outlive $\Trej$ while the daemon that owns it runs---and
+fails in the sense an operator cares about, because the daemon's death
+removes the bound. P3 holds for the refresh path (there is no fallback and
+no silent reversion to classic operation) and fails for the never-negotiated
+path, where classic \WG{} runs by construction and nothing marks it. P4
+fails in wg integration with default verbosity and holds in the modes that
+print \code{output-key}.
+
+One more observation belongs here because it is a property of the
+implementation rather than of the deployment. The version-1
+domain-separation label names BLAKE2s---\code{"Rosenpass v1 mceliece460896
+Kyber512 ChaChaPoly1305 BLAKE2s"} (\code{labeled\_prf.rs} L10)---while the
+PRF that consumes it is HMAC over BLAKE2b
+(\code{sodium.rs} L204, L251--266). The label is a constant string, so this
+is a documentation defect rather than a functional one: nothing about the
+protocol changes if the string is edited. It is still the kind of drift that
+makes a later audit expensive, and an auditor who reads the primitive out of
+the label is misled about which hash the construction commits to.
+
+% =========================================================================
+\section{The Combiner and Its Reduction}
+\label{s:combiner}
+% =========================================================================
+
+The previous section treated the OSK as an opaque secret produced by a
+handshake. This section opens it up, because claim C1 is a statement about
+the \emph{construction}: that the way \RP{} mixes two McEliece
+encapsulations, one Kyber encapsulation and a static PSK yields an IND-CCA
+key whenever any one of its components is IND-CCA. The claim is a guided
+re-derivation of the KEM-combiner result of Giacon, Heuer and
+Poettering~\cite{giacon2018kem}; we claim no new cryptography, and we say
+exactly which part of the argument we machine-checked.
+
+\subsection{The Construction, as Implemented}
+
+Reading the handshake at the pinned commit, the key schedule is a chain of
+keyed hashes with a fixed initial value. Write $H$ for HMAC-BLAKE2b-256
+with a 32-byte key (\code{sodium.rs} L251--266) and let $D$ be the version
+label. The chaining value is initialised as
+\begin{equation}
+  \mathsf{ck}_0 = H(0^{32},\, D),
+\end{equation}
+where $D$ is the string
+\code{"Rosenpass v1 mceliece460896 Kyber512 ChaChaPoly1305 BLAKE2s"}
+(\code{labeled\_prf.rs} L10). Every encapsulation contributes three
+messages, in the fixed order public key, shared secret, ciphertext:
+\begin{equation}
+  \mathsf{ck}_{i+1} = H\bigl(\mathsf{ck}_i,\,
+  \mathsf{pk}_i \,\|\, \mathsf{ss}_i \,\|\, \mathsf{ct}_i\bigr),
+\end{equation}
+which is exactly \code{self.mix(pk)?.mix(shk)?.mix(ct)}
+(\code{protocol.rs} L1246--1254). The handshake performs this three times:
+twice with \code{StaticKEM} $=$ Classic McEliece--460896 (\code{pqkem.rs}
+L70--74; call sites L1427 and L1499) and once with \code{EphemeralKEM} $=$
+Kyber-512 (\code{pqkem.rs} L139--142; call site L1496). The initiator and
+responder static keys and the initial PSK are folded in at IHI7
+(\code{protocol.rs} L1437--1439) and IHR7 (L1481--1482). Finally the OSK is
+extracted from the chain through a labelled PRF tree whose leaf is
+\code{"wireguard psk"} (\code{labeled\_prf.rs} L46--48):
+\begin{equation}
+  \mathsf{OSK} = \mathsf{PRF}\bigl(\mathsf{ck}_{n},\, \ell_{\mathrm{osk}}\bigr),
+\end{equation}
+where $\ell_{\mathrm{osk}}$ is the label path
+\code{"user"}$\,/\,$\code{"rosenpass.eu"}$\,/\,$\code{"wireguard psk"}.
+
+Two features of this construction drive the reduction. First, the
+\emph{transcript is absorbed}: $\mathsf{pk}_i$ and $\mathsf{ct}_i$ enter the
+chain alongside $\mathsf{ss}_i$, so a component that is
+malleable---an attacker who re-encapsulates to a different shared
+secret---changes the transcript and therefore the OSK. Second, the chain is
+\emph{sequential}, so each component's contribution is a PRF evaluation
+under a key derived from all the previous ones. This is the same design
+idea as X-Wing's hash of both shared secrets together with the
+transcript~\cite{barbosa2024xwing}, instantiated incrementally rather than
+in one shot.
+
+\subsection{The Games}
+
+Fix a combiner adversary $\mathcal{A}$ against IND-CCA. We use four games.
+
+\emph{$G_0$: the real game.} $\mathcal{A}$ receives
+$(\mathsf{pk}_1,\mathsf{pk}_2,\mathsf{pk}_3)$, a challenge ciphertext tuple
+$(\mathsf{ct}_1,\mathsf{ct}_2,\mathsf{ct}_3)$ produced by honest
+encapsulations, the PSK-derived inputs, and a challenge
+$\mathsf{OSK}_b$ that is either the real OSK or uniform.
+
+\emph{$G_1$: the two McEliece secrets are uniform.} Replace
+$(\mathsf{ss}_1,\mathsf{ss}_2)$ by uniform values before the chain is
+evaluated. The two encapsulations are independent, so a standard hybrid over
+the two instances gives
+\begin{equation}
+  \bigl|\Pr[G_1] - \Pr[G_0]\bigr| \;\le\; 2\,\varepsilon_{\mathrm{M}},
+  \label{eq:hop1}
+\end{equation}
+where $\varepsilon_{\mathrm{M}}$ is the IND-CCA advantage against Classic
+McEliece--460896 for the relevant key sizes.
+
+\emph{$G_2$: the Kyber secret is uniform as well.} Another single hop,
+\begin{equation}
+  \bigl|\Pr[G_2] - \Pr[G_1]\bigr| \;\le\; \varepsilon_{\mathrm{K}},
+  \label{eq:hop2}
+\end{equation}
+with $\varepsilon_{\mathrm{K}}$ the advantage against Kyber-512.
+
+\emph{$G_3$: the endpoint is ideal.} In $G_2$ all three shared secrets are
+uniform and independent of the adversary's view, so $\mathsf{ck}_n$ is a
+keyed hash of a uniformly random key and a fixed transcript; under the PRF
+assumption on $H$, the challenge is uniform and
+\begin{equation}
+  \bigl|\Pr[G_3] - \Pr[G_2]\bigr| \;\le\; \varepsilon_{\mathrm{PRF}}.
+  \label{eq:hop3}
+\end{equation}
+
+Combining \eqref{eq:hop1}--\eqref{eq:hop3} gives the bound quoted as C1:
+\begin{equation}
+  \mathsf{Adv}^{\mathrm{comb}}_{\mathrm{IND\text{-}CCA}}(\mathcal{A})
+  \;\le\; 2\,\varepsilon_{\mathrm{M}} + \varepsilon_{\mathrm{K}}
+  + \varepsilon_{\mathrm{PRF}}.
+  \label{eq:c1}
+\end{equation}
+
+\paragraph{Relation to GHP18.}
+Giacon, Heuer and Poettering~\cite{giacon2018kem} give several named
+combiners---nested, sequential and dual-PRF constructions among them---with
+an IND-CCA bound for each. The construction analysed here is none of them
+verbatim: it is a PRF chain over the transcript in which each component's
+public key, shared secret and ciphertext are absorbed in turn. What carries
+over is the shape of the argument rather than the instantiation, and we state
+the claim in that form: for any combiner that (i) absorbs the full
+transcript, so that re-encapsulating changes the derived key, and (ii)
+evaluates one PRF chain over all component secrets, the hybrid argument of
+\eqref{eq:hop1}--\eqref{eq:hop3} yields an additive bound. Transcript
+absorption is what moves the statement from one-way to CCA: an adversary who
+re-encapsulates to the *same* shared secret still changes
+$\mathsf{ct}_i$ and therefore $\mathsf{ck}_n$. X-Wing reaches the same effect
+with a single hash of both secrets and the transcript, and its analysis
+transfers under the substitution
+$\text{hash}(\cdot)\leftrightarrow\text{PRF chain}(\cdot)$.
+
+The important structural point is that the bound is \emph{additive in the
+components and needs no particular component to be secure}. If Kyber falls,
+the two McEliece terms carry the argument; if McEliece is deprecated---as
+the current standardisation situation makes
+plausible~\cite{classicmceliece2022spec}---the Kyber term and the
+EphemeralKEM slot carry it, and the hybrid degrades to a KEM combiner with
+one strong leg rather than to nothing. That is the practical meaning of
+agility at the construction level, and it is what the term should be
+reserved for.
+
+\subsection{What We Machine-Checked, and What We Did Not}
+
+Equations \eqref{eq:hop1}--\eqref{eq:hop3} are reductions; the combinatorics
+that turns them into \eqref{eq:c1} is not. The Lean development
+(\code{lean/Combiner.lean}) formalises the combinatorics and nothing else.
+A game is a Boolean predicate on a finite sample space; its advantage is the
+number of winning points; and the two lemmas are:
+
+\begin{lemma}[coupling, L1 and L2]\label{lem:hop}
+Let $g,h,s$ be games on the same finite sample space and suppose $g$ and
+$h$ agree on every point where $s$ is false. Then
+$\mathsf{adv}(g)\le\mathsf{adv}(h)+\mathsf{adv}(s)$.
+\end{lemma}
+
+\begin{proofsketch}
+Induction on the sample space. At each point either $s$ is true, and the
+extra $+1$ on the right absorbs the disagreement, or $s$ is false and $g,h$
+agree. The induction step is discharged by \code{omega} in the development.
+\end{proofsketch}
+
+\begin{lemma}[telescoping, L3]\label{lem:telescope}
+If $a:\mathbb{N}\to\mathbb{N}$ and $d:\mathbb{N}\to\mathbb{N}$ satisfy
+$a(i+1)\le a(i)+d(i)$ for all $i<k$, then
+$a(k)\le a(0)+\sum_{i<k}d(i)$.
+\end{lemma}
+
+\begin{proofsketch}
+Induction on $k$; the inductive hypothesis is applied to the prefix of the
+chain and the last hop is added.
+\end{proofsketch}
+
+The combiner statement is then an instantiation with two hops
+(\code{combiner\_advantage}), and with the endpoint of the chain being the
+ideal game of advantage zero (\code{combiner\_bound}). The development
+contains no \code{sorry} and imports nothing outside the Lean 4 core; the
+\code{\#print axioms} lines at the end of the file report no axiom beyond
+the kernel's.
+
+What this buys is narrower than it may look, and we prefer to state it
+plainly. \emph{The formalisation does not prove that the hop losses equal
+the component advantages}, which is the cryptographic content of
+\eqref{eq:hop1}--\eqref{eq:hop3} and the substance of the GHP18 argument. It
+proves that \emph{if} each component contributes a loss term of the stated
+shape, \emph{then} the combined bound \eqref{eq:c1} follows, and it does so
+by machine. The PRF step \eqref{eq:hop3} treats HMAC-BLAKE2b as a PRF; that
+is a standard assumption and it is explicitly an assumption.
+
+\subsection{The Static PSK as a Hedge}
+
+One design consequence is worth isolating because it is the reason the
+construction is interesting beyond its component KEMs. The initial PSK
+enters the chain as the \emph{last} message, so with a secret, uniformly
+chosen PSK, $\mathsf{ck}_n = H(\mathsf{ck}_{n-1}, \mathsf{psk})$ and the
+OSK is hidden from an adversary who has recovered every KEM shared secret.
+The hybrid therefore has two independent hedges: against a broken component
+KEM (the other component) and against a break of \emph{all} of them (the
+PSK).
+
+The hedge is conditional on the PSK being configured. If no PSK is set, the
+code still mixes the (all-zero) value and the second hedge disappears
+silently: nothing in the tunnel distinguishes a peer with a PSK from one
+without. This is the construction-level analogue of the never-negotiated
+path of Section~\ref{s:refresh}, and it is one more place where an
+agility-relevant property is invisible at the point where it is decided.
+
+\subsection{Why This Shape: Two Static Legs and One Ephemeral}
+
+The distribution of the three encapsulations across the two KEM families is
+not symmetric, and the asymmetry has an agility consequence that the security
+bound of \eqref{eq:c1} does not capture. Two of the three encapsulations use
+Classic McEliece and one uses Kyber-512; the static key pair that a peer
+publishes is code-based, and the handshake-side long-term secrets are
+code-based as well (\code{pqkem.rs} L70--74 against L139--142). The hybrid is
+therefore not a three-way diversification. It is a two-family combination in
+which one family supplies two thirds of the encapsulations and all of the
+long-term public key material, and the other family supplies a single
+per-handshake encapsulation.
+
+For an attack on one component, this does not matter: \eqref{eq:c1} is
+symmetric in the legs, which is exactly why a hybrid is worth building. It
+matters for two other scenarios, and both are squarely in the agility
+question rather than the security question.
+
+\emph{Deprecation.} If code-based cryptography has to be retired---and the
+current standardisation position is that NIST has deferred its
+standardisation~\cite{classicmceliece2022spec}---then two of three
+encapsulations and the published static keys have to change, which is a
+protocol-version migration and not a parameter swap. The lattice leg
+survives, so the tunnel can in principle continue with a one-leg hybrid; but
+the static keys are what peers have configured, so the migration is a
+configuration change on every peer pair.
+
+\emph{Key sizing.} Classic McEliece--460896 has a public key in the hundreds
+of kilobytes. Two of them per handshake, every two minutes, is a bandwidth
+profile that an operator will notice, and it is the kind of pressure that
+leads implementations to cache or reuse static material---which is exactly
+the sort of workaround that a later audit has to unpick. None of this is a
+criticism of the design; it is the observation that the cost of the
+code-based legs is paid at configuration and rotation time, and that is where
+the agility budget is spent.
+
+% =========================================================================
+\section{Formal Models and Their Reach}
+\label{s:models}
+% =========================================================================
+
+Three instruments carry the evidence, and each answers a different kind of
+question. We describe them together here so that the results in
+Sections~\ref{s:analysis}--\ref{s:symbolic} can be read against their
+limits.
+
+\subsection{ProVerif: the State Machine Under a Dolev--Yao Adversary}
+
+The model (\code{proverif/rosenpass\_refresh.pv}, generated from a single
+source by \code{gen\_model.py}) encodes the transition system that
+Section~\ref{s:refresh} reads out of the code, with each rule annotated by
+the line range it abstracts. Two abstractions do the work.
+
+\emph{Time becomes event order.} ProVerif has no real-time semantics, so the
+constants $120$, $130$ and $180$\,s appear only as the order in which the
+events \code{RekeyDue}, \code{UsingStale} and \code{Expire} can occur. An
+adversary ``drops the refresh'' by sending the distinguished value
+\code{timeout} on the public channel; a refresh succeeds when the adversary
+forwards a key-confirmation message that decrypts under the freshly
+negotiated key. Quantitative statements about seconds are \emph{not}
+entailed by this model and come from the simulation of
+Section~\ref{s:simulation}.
+
+\emph{Cryptography becomes abstract.} The KEM is an ideal
+encapsulation/decapsulation pair; the chained HMAC is an opaque one-way
+function with no equations; key confirmation is symmetric encryption. The
+model therefore says nothing about \eqref{eq:c1} and is not meant to.
+
+Four properties are queried, each against the rule that is supposed to
+enforce it: (Q0) the static PSK never appears on the wire, a negative
+control that the channel is genuinely adversary-controlled; (Q1) any key
+used while stale was delivered by a completed handshake; (Q2) no trace
+forwards after erasure; (Q3) classic mode is only reachable for a peer that
+never negotiated.
+
+\paragraph{Model structure.}
+The process has four stages rather than a loop, because ProVerif process
+macros are not recursive and we prefer an explicit unrolling to an implicit
+one: \code{StageNEVER} (no session; both the classic-path branch and a first
+handshake attempt are available), \code{StageACTIVE} and
+\code{StageACTIVE2} (a session exists and the rekey timer fires),
+\code{StageSTALE} (the window: \code{UsingStale} is emitted with the key
+still installed), and \code{StageDEAD} (erasure, then a fresh random value).
+At each attempt the adversary chooses between forwarding a valid confirmation
+and sending the distinguished token \code{timeout}, which is how a dropped or
+delayed refresh enters the model. The responder is a replicated service that
+decapsulates any well-formed encapsulation and answers with a confirmation
+under the mixed key. The KEM is public-key encryption with an explicit
+ciphertext, so that the transcript absorption of Section~\ref{s:combiner} is
+represented rather than assumed away, and the initial PSK is a free private
+name held by both peers.
+
+\subsection{Mutation Tests, and Why the Queries Are Not Tautologies}
+
+Three of the four properties are, at the level of the transition system,
+enforced \emph{structurally}: the bad event simply has no rule that emits it.
+A green result would then say nothing about the code, only about our
+encoding. We therefore validate every query by mutation: for each query we
+generate a second model that re-introduces exactly the behaviour the query
+is supposed to exclude, and require that \emph{that} query, and only that
+query, fails. The four mutants are the fail-open variant that keeps
+forwarding after expiry (Q2), the historical hypothesis of a silent
+fallback to classic mode (Q3), a default static key installed on failure
+(Q1), and a plain leak of the PSK (Q0). The mutants are full models with a
+visible one-fragment diff, not flags the solver could branch on
+(\code{proverif/mutants/}).
+
+The methodological claim this supports is deliberately modest and, we
+think, more useful than an unqualified ``verification succeeded'': the
+matrix localises each agility property to a specific code guard, and shows
+that removing that guard breaks exactly that property. It is a statement
+about our reading of the code being consistent and sharp, not a proof that
+the Rust implementation refines the model. ProVerif cannot give the latter,
+and no amount of green output should be read as giving it.
+
+The model is also \emph{bounded}: the retry loop of the never-negotiated
+path is unrolled once rather than iterated. Every state and every transition
+is covered at least once, which suffices for the guard-localisation claim,
+but the analysis is a bounded one and Section~\ref{s:discussion} says so.
+
+\subsection{Discrete-Event Simulation}
+
+The simulation (\code{data/sim\_refresh.py},
+\code{data/sim\_downgrade.py}) fills the quantitative gap the symbolic model
+leaves. It contains no security argument; it advances a clock and applies
+the source's own retransmission schedule.
+
+The retransmission delay is not a modelling choice, it is the source's
+formula (\code{protocol.rs} L1145--1153):
+\begin{equation}
+  \Delta_n = B \cdot G^{\min\!\bigl(\log_G(E/B),\, n\bigr)}
+             \cdot J \cdot (U+1),
+  \label{eq:cif}
+\end{equation}
+with $B=0.5$\,s, $G=2$, $E=10$\,s, $J=0.5$ and $U\sim\mathrm{Unif}[0,1)$
+(\code{protocol.rs} L121--125). The effective cap is therefore $5$\,s, not
+$10$\,s, because the jitter factor multiplies by at most one---a detail
+worth stating because it makes the schedule roughly twice as aggressive as
+the constant $E$ suggests. A single attempt (initiation out, response back)
+succeeds with probability $(1-p)^2$ for independent loss $p$; on failure the
+clock advances by $\Delta_n$.
+
+Scenario~A (Section~\ref{s:simulation}) simulates $1000$ one-hour runs at
+each of five loss levels, with the role alternating between responder and
+initiator so that both $\Treq$ values are exercised. Scenario~B simulates
+$400$ twenty-four-hour runs per configuration over a grid of
+never-negotiated fractions, control-plane crash rates and a blocked-port
+case. Both use seed $20261213$ and write per-cycle and per-run rows to CSV;
+every plotted number is regenerated from those files.
+
+\subsection{Lean: the Combinatorial Core}
+
+The Lean 4 development is described in Section~\ref{s:combiner}. Its reach
+is narrow by design: finite Boolean games, a coupling lemma, a telescoping
+lemma, and the two-hop instantiation. It has no dependency outside the
+Lean core, it compiles with Lean 4.36.0 (the exact version string is pinned in
+\code{lean/README.md}),
+and it contains no \code{sorry}.
+
+\subsection{The Symbolic--Computational Gap}
+
+There is no machine-checked bridge between the ProVerif model and the Lean
+development. The former is a Dolev--Yao analysis with an ideal KEM; the
+latter is a computational argument with a PRF assumption. Closing that gap
+is the subject of current work on computationally sound symbolic
+cryptography in proof assistants~\cite{dziembowski2025symbolic}, and the
+frameworks we considered for the computational side---VCVio, which provides
+oracle-effect based game reasoning over a pinned mathlib and already
+contains ML-KEM and KEM--DEM
+formalisation~\cite{tuma2026vcvio}, and game-hopping infrastructure in
+Lean~\cite{dziembowski2026hopscotch}---are steps toward it rather than
+solutions of it.
+
+We therefore do \emph{not} claim end-to-end formalisation, and no sentence
+in this paper should be read as claiming it. What we claim is a division of
+labour: the state machine is model-checked with sensitivity demonstrated by
+mutation; the timing is simulated from source constants; the reduction's
+combinatorics is machine-checked; and the reductions themselves are argued
+on paper in the standard way.
+
+% =========================================================================
+\section{Source-Level Analysis}
+\label{sec:eval}
+\label{s:analysis}
+% =========================================================================
+
+\subsection{Method and Provenance}
+
+All code references are to \RP{} v0.2.3, tag \code{v0.2.3}, commit \code{512fe42} (2026-08-03), as published
+in the project repository~\cite{rosenpass2026code}. Paths are relative to
+\code{rosenpass/src/}. Every behaviour asserted anywhere in this paper
+appears in Table~\ref{tab:sources} with the line range that implements it,
+and the ranges were re-read from the pinned tree rather than recalled. No
+claim in this paper rests on the project's documentation alone: where the
+documentation and the code disagree, we report the code and say so.
+
+\begin{table*}[t]
+\caption{Source evidence. Each row is one behaviour the paper relies on,
+the exact location, and the observation that the location supports. Ranges
+are from Rosenpass v0.2.3, commit \code{512fe42}.}
+\label{tab:sources}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.4cm}p{4.6cm}p{4.2cm}p{7.2cm}@{}}
+\toprule
+\# & Behaviour & Location & Observation \\
+\midrule
+1 & Static KEM is Classic McEliece--460896 & \code{pqkem.rs} L70--74 &
+  The static leg is the code-based component; a deprecation of McEliece
+  affects two of the three encapsulations. \\
+2 & Ephemeral KEM is Kyber-512 & \code{pqkem.rs} L139--142 &
+  The lattice leg is the ephemeral one, i.e.\ the one bound to a fresh
+  secret per handshake. \\
+3 & Chained key absorption & \code{protocol.rs} L1246--1254 &
+  \code{mix(pk)}, \code{mix(shk)}, \code{mix(ct)} in that order; three call
+  sites (L1427, L1496, L1499). \\
+4 & Initial PSK enters the chain as a message & L1437--1439, L1481--1482 &
+  The PSK is mixed \emph{after} the KEM secrets, so it is a hedge only when
+  it is actually set. \\
+5 & OSK extraction via labelled PRF & \code{labeled\_prf.rs} L46--48 &
+  Leaf label \code{"wireguard psk"} domain-separates the OSK from every
+  other key in the tree. \\
+6 & Rekey deadlines & L108--110, L663--682 &
+  $\Treq=120$\,s (responder) / $130$\,s (initiator); $\Trej=180$\,s. The
+  silent interval is the difference, hence $\le 60$\,s / $\le 50$\,s. \\
+7 & Erasure on expiry & L1074--1078; \code{app\_server.rs} L539--540 &
+  Session deleted, then \code{output\_key(peer, Stale, \&SymKey::random())}.
+  No branch reinstates the previous PSK. \\
+8 & Only residual old-PSK path & \code{app\_server.rs} L628--654 &
+  A non-zero exit of \code{wg set} is logged at \code{error!} and otherwise
+  ignored; no retry, no rollback. \\
+9 & Retransmission schedule & L121--125, L1145--1153 &
+  Backoff $0.5\,$s growing by $2$ with $\pm50\%$ jitter; effective cap
+  $5$\,s, not the nominal $10$\,s. \\
+10 & Observability depends on mode & \code{app\_server.rs} L589--625 vs.\
+  L628--654 & Standalone/outfile emit \code{output-key ... stale}; wg
+  integration emits nothing on the same transitions. \\
+11 & Default verbosity is silent & \code{config.rs} L135 &
+  \code{Verbosity::Quiet} suppresses the \code{info!} rotation records. \\
+12 & Version label names the wrong hash & \code{labeled\_prf.rs} L10 &
+  Label says BLAKE2s; the PRF is HMAC-BLAKE2b (\code{sodium.rs} L204,
+  L251--266). Documentation defect, no functional effect. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{What the Source Supports}
+
+Six observations come out of the table, in decreasing order of how much
+they change one's mental model.
+
+\emph{(i) The refresh path is fail-closed.} Rows 6--8 together are the whole
+argument that a failed refresh does not preserve the old key. The only
+place the old PSK survives is a failed \code{wg set}, which is logged and
+not retried. That state is real and deserves a line in an operational
+runbook; it is not the design.
+
+\emph{(ii) The unsignalled interval is a fraction of the key lifetime.} The
+constants are $120/130/180$ and they are all measured from the same
+creation timestamp, so the interval during which the tunnel forwards with a
+key that \RP{} considers due for replacement is $60$\,s or $50$\,s. The
+$180$\,s figure bounds how long a key may live, not how long it may go
+unremarked. This distinction is the one we most often see collapsed in
+informal discussion, and it goes the wrong way for a risk assessment that
+is trying to bound silent exposure.
+
+\emph{(iii) The bound is enforced in user space.} Row 7 tells us where the
+\code{DeleteKey} result is produced: inside \code{Pollable for PeerPtr}.
+There is no second enforcement point. The PSK that the timer governs lives
+in the kernel; the timer does not. We searched the tree for a shutdown hook
+or a signal handler that would erase on exit and found none in this
+version. The frozen state is therefore a property of the deployment, not an
+implementation bug---and it is invisible from the data plane.
+
+\emph{(iv) Observability is an integration-mode property.} Row 10 is the
+sharpest of the six: the same code path, with the same transitions, emits a
+machine-readable \code{output-key} record in two modes and nothing in the
+third. The third is the production mode. Row 11 then removes the remaining
+trail: even the \code{info!} records that would appear in the log are
+suppressed at the default level, so an operator who has not raised
+verbosity and who uses wg integration has no signal between a healthy
+tunnel and an outage.
+
+\emph{(v) The never-negotiated peer is silent by construction.} This is not
+a line in Table~\ref{tab:sources} because it is an absence: a peer that has
+never completed a \RP{} handshake is simply never configured with a PSK, and
+classic \WG{} runs. There is no log line, no state flag, and no difference
+in the \code{wg} configuration that an operator can read to tell a peer with
+post-quantum protection from one without. Section~\ref{s:simulation}
+quantifies why this matters more than any of the timing details: it is a
+$100\%$ silent exposure for the affected peers, not a $60$\,s window.
+
+\emph{(vi) The transcript commitment is done properly.} It is worth saying
+what the code gets right, because the rest of the section is critical: the
+combiner absorbs the ciphertexts and public keys, not just the shared
+secrets (row 3), which is what makes a re-encapsulation attack change the
+derived key; and the OSK is domain-separated by label (row 5). The
+construction-level story is sound.
+
+\subsection{Failure Samples and What We Could Not Observe}
+
+The instructions we set ourselves at the start of the study required
+reporting the failure samples, not just the successes, so this subsection
+lists what the source analysis could not settle.
+
+\begin{itemize}
+\item \emph{How often \code{wg set} fails in practice.} Row 8's residual
+  state is real, but we have no data on its frequency, and we do not
+  measure a deployment. We treat it as a rare logged event and do not
+  include it in the simulation.
+\item \emph{Whether a supervisor restarts Rosenpass fast enough to matter.} The
+  frozen state ends when the process is restarted and renegotiates. The
+  distribution of restart times is a property of the orchestration layer,
+  which we model as a parameter (Section~\ref{s:simulation}) rather than
+  measure.
+\item \emph{The behaviour of the other client implementations.} Rosenpass
+  ships a Rust implementation and the study covers only that tree. A
+  different client may integrate differently, in particular with respect to
+  the \code{output-key} channel.
+\item \emph{Interaction with the WireGuard rekey timers.} We treat the \WG{}
+  handshake as fixed by its specification~\cite{donenfeld2017wireguard} and
+  do not analyse how a PSK change interacts with a rekey in flight; that
+  interaction is a plausible source of a further stale window and we flag
+  it as open.
+\end{itemize}
+
+% =========================================================================
+\section{Discrete-Event Simulation}
+\label{s:simulation}
+% =========================================================================
+
+\subsection{What Is Simulated, and What Is Assumed}
+
+The two scenario scripts advance a clock through the state machine of
+Section~\ref{s:refresh} using the source's constants and the source's
+retransmission formula. Everything that is not a source constant is stated
+here and written into the CSV header, so a reader can re-run with different
+values.
+
+\emph{Scenario A (single refresh cycle).} $1000$ independent one-hour runs
+at each loss level $p\in\{0,5,10,20,30\}\%$. The role alternates between
+responder and initiator so that both $\Treq$ values appear. A handshake
+attempt succeeds with probability $(1-p)^2$; on failure the clock advances
+by $\Delta_n$ from \eqref{eq:cif} until \code{die\_at}, at which point the
+cycle is recorded as an erasure followed by an outage that lasts until a
+retransmission succeeds.
+
+\emph{Scenario B (twenty-four-hour budget).} $400$ runs per configuration,
+each one peer for $24$\,h, over a grid of never-negotiated fractions
+($0$, $5$, $25\%$), control-plane crash rates ($0$, $0.05$, $0.20$,
+$1.00$ per hour, with log-normal down time of mean $300$\,s), and one
+configuration in which \RP{}'s own UDP port becomes unreachable one hour
+into the run while the \WG{} data plane keeps working.
+
+Two assumptions carry the quantitative weight and neither is measured.
+First, handshake success is independent across attempts. Second, a crash is
+modelled as an interval during which no timer fires, which is what the
+source implies but which we have not observed. Both are the kind of
+assumption a reviewer should discount against, and
+Section~\ref{s:discussion} lists them as limitations rather than as
+findings.
+
+\subsection{Scenario A: the Silent Window Is Short, and Erasure Is Rare}
+
+Table~\ref{tab:sim} (upper block) reports the distribution of the
+unsignalled stale interval and of the key age at replacement. At zero loss
+the window is $0$: the rekey completes at the instant it is due. At $30\%$
+loss the mean window is $1.26$\,s and the $95$th percentile is $5.7$\,s,
+against a hard bound of $60$\,s. Across $139{,}988$ simulated cycles only
+$17$ end in erasure, all of them at $30\%$ loss.
+
+The reason is visible in \eqref{eq:cif}: the backoff starts at $0.125$--$0.25$\,s
+and the effective cap is $5$\,s, so a $60$\,s window admits on the order of
+a dozen attempts. With $p=0.3$, a dozen independent attempts fail with
+probability below $10^{-3}$. The fail-closed path is therefore robust
+against the failure mode people usually worry about, which is packet loss.
+
+This is a negative result and we report it as one, because it changes where
+one should look: if the erasure path is hard to reach by dropping packets,
+then the interesting failures are the ones that make the \emph{process}
+unable to try---and those are scenario~B below.
+
+\input{tables/tab_sim.tex}
+
+\subsection{Sensitivity: the Robustness Is in the Backoff, Not the
+Architecture}
+
+The preceding paragraph explains a robustness that comes from a constant
+rather than from a design principle, and the distinction is worth testing.
+We re-ran scenario~A with a schedule twice as slow---the jitter factor set to
+$1$ instead of $0.5$, which doubles every delay and moves the effective cap
+from $5$\,s to $20$\,s---leaving everything else, including the random
+streams, unchanged. Under the source's schedule the erasure rate is
+$0.004\%$ at $20\%$ loss and $0.061\%$ at $30\%$; under the slower schedule
+it is $0.057\%$ and $0.632\%$. The rate moves by more than an order of
+magnitude at $30\%$ loss for a factor of two in the backoff.
+
+The reading is not that the implementation is fragile. It is that the
+availability behaviour of a fail-closed design is dominated by a tuning
+constant that is part of no specification. An implementer who slowed the
+retransmission down ``to be polite to the network'', or who used the nominal
+\code{DELAY\_END} of $10$\,s as a timer without the jitter factor, would
+change the outage probability by an order of magnitude while every
+functional test still passed. That is an agility-relevant fact about the
+deployment and it is invisible in the protocol description. The numbers are
+in \code{data/sensitivity\_sim.csv}.
+
+\subsection{Scenario B: Where the Budget Actually Goes}
+
+The lower block of Table~\ref{tab:sim} and Fig.~\ref{fig:paths}(b) give the
+result that we consider the paper's practical contribution. Three regimes
+separate cleanly.
+
+\emph{Never-negotiated peers dominate everything.} A peer that never
+completes a \RP{} handshake runs classic \WG{} for the whole run: no PSK, no
+post-quantum protection, no signal. At a $5\%$ fleet fraction this is
+$1.33$\,h of the $24$\,h budget; at $25\%$ it is $6.19$\,h. For comparison,
+the entire simulated cost of packet loss in scenario~A is $0.06\%$ of
+cycles. The two failure modes are not on the same scale, and the one that
+dominates is the one with no code path to blame.
+
+\emph{A dead control plane silently violates P2.} Crashes at rate
+$\lambda$ produce $1.06$\,h per $24$\,h of forwarding with a key older than
+$\Trej$ at $\lambda=1$\,h$^{-1}$, scaling linearly. This is the frozen
+state of Section~\ref{s:refresh}: the tunnel is up, the key is old, and
+nothing in the data plane records either fact. Note that the metric is
+\emph{not} an outage---availability is unaffected, which is exactly why the
+state persists.
+
+\emph{Blocking the control port turns a working tunnel into an outage.}
+This is the sharpest scenario and the one we did not anticipate. \RP{} runs
+on its own UDP port, separate from \WG{}'s. If that port becomes
+unreachable while the data plane keeps working---a firewall change, a NAT
+timeout, a policy that treats the two ports differently---then the state
+machine does exactly what it is specified to do: it goes stale for
+$60$\,s, erases at $180$\,s, and takes the tunnel down. Under the simulated
+policy change one hour into the run, the tunnel is down for $22.94$ of the
+remaining $23$ hours.
+
+That is the fail-closed trade in its purest form. It is the right security
+choice and a severe availability property, and it is not visible in advance
+to an operator who has not read the timer semantics. The mitigation is not
+to weaken the erasure; it is to make the state observable (row 10--11 of
+Table~\ref{tab:sources}) and to monitor the control channel separately from
+the data plane.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/downgrade_paths.pdf}
+\caption{(a) The degradation paths of Section~\ref{s:refresh}, as a state
+graph. Orange states are silent, the purple state violates the staleness
+bound without an outage, and the red state is the only one an operator
+notices---and then only as a loss of connectivity. (b) Where a $24$\,h
+budget goes under the configurations of Table~\ref{tab:sim}, lower block.
+The never-negotiated configurations dominate by an order of magnitude; the
+control-plane crash configurations move time into the ``key age
+$>180$\,s'' band without any outage; the blocked-port configuration
+converts almost the whole budget into downtime.}
+\label{fig:paths}
+\end{figure*}
+
+\subsection{Reproducing These Numbers}
+
+Every figure and table in this paper is regenerated by three commands from
+the committed artefacts, and the mapping is one-to-one so that a reader can
+change a parameter and watch the conclusions move:
+
+\begin{quote}\footnotesize
+\code{python data/sim\_refresh.py}\newline
+\code{python data/sim\_downgrade.py}\newline
+\code{python data/sim\_sensitivity.py}\newline
+\code{python paper/tables/make\_tables.py}\newline
+\code{python paper/figures/make\_figures.py}
+\end{quote}
+
+The first three write \code{refresh\_sim.csv} ($139{,}988$ cycle rows),
+\code{downgrade\_sim.csv} ($3{,}200$ run rows) and
+\code{sensitivity\_sim.csv} ($10$ aggregate rows); the last two read only
+those files and emit Tables~\ref{tab:sim}--\ref{tab:sym} and
+Figs.~\ref{fig:refresh}--\ref{fig:paths}. No number in the paper is typed by
+hand, and the table generator reads the CSV rather than a transcription of
+it. Adding a loss level or a crash rate is a one-line change to the grid in
+the corresponding script, and the captions name the file each panel comes
+from for exactly that reason.
+
+The seeds are fixed ($20261213$) and the run counts are in the captions. The
+scripts have no dependency beyond the Python standard library except
+matplotlib for the figures, so the reproduction does not depend on a
+particular numerical stack---a deliberate choice, because a simulation whose
+numbers cannot be regenerated is not evidence.
+
+% =========================================================================
+\section{Symbolic Verification Results}
+\label{s:symbolic}
+% =========================================================================
+
+\subsection{The Matrix}
+
+Table~\ref{tab:sym}, upper block, is the complete result of running the
+four queries against the faithful model and against the four mutants, with
+ProVerif 2.05 on the models of Section~\ref{s:models}. The faithful model
+satisfies all four properties. Each mutant falsifies exactly one query---
+its own---and leaves the other three satisfied. The whole run takes under a
+second and the transcripts are committed alongside the models.
+
+The one-property-per-mutant structure is the point. If the mutants broke
+several queries at once, the queries would be entangled and a green result
+would not tell us which guard was doing the work. The clean diagonal is
+what licenses the claim that Q1 relies on the erase-before-use ordering,
+Q2 on the absence of a forwarding rule in the dead state, Q3 on the absence
+of a classic-state rule outside the never-negotiated path, and Q0 on the PSK
+never being an argument of \code{out}.
+
+\subsection{Reading the Counterexamples}
+
+The mutants do not merely flip a result; each produces a trace short enough
+to quote, and the shortness is the evidence that the corresponding property
+is local to one rule.
+
+\emph{Q3, silent fallback.} The trace is two steps:
+\code{in(c, timeout) at \{17\}} followed by
+\code{event ClassicMode at \{19\} (goal)}. The adversary drops the refresh,
+the fallback rule fires once, and the peer is in classic mode with no
+preceding \code{NeverNegotiated} event. There is no coordination and no
+second message: one wrong rule after one dropped message.
+
+\emph{Q2, forwarding after erasure.} The trace is three events:
+\code{\{27\} Erased}, then \code{\{29\} UsingStale(k)}, then
+\code{\{30\} UseAfterErase}. The intermediate \code{UsingStale} is the
+informative one: it shows that the fail-open variant is not a different state
+machine but the same one with the post-erasure forwarding rule left enabled,
+which is precisely the mistake the real code avoids by having no such rule.
+
+\emph{Q1 and Q0.} The static-key mutant violates the provenance query at the
+first stale use, because the key it installs never came out of a handshake.
+The leak mutant violates the secrecy query with a one-step trace in which
+\code{psk0} appears as an argument of \code{out}. Both are uninteresting as
+attacks and useful as calibrations: they show that the two queries would
+notice the corresponding defect if it were present.
+
+\subsection{What the Matrix Establishes}
+
+It establishes that our reading of the code is internally consistent, that
+the four properties are each falsifiable, and that the code guard we point
+at in each case is the one that carries the property. It does not establish
+that the Rust program refines the model. That gap is a code-to-model
+verification problem which we do not address, and it is the honest reason
+why the section is titled ``symbolic verification'' and not ``verification
+of the implementation''.
+
+Nor does the matrix say anything about timing. The correctness of the
+$60$\,s figure comes from the constants in Table~\ref{tab:sources}, rows
+6--7, and the distribution of realised windows from
+Section~\ref{s:simulation}. Keeping the three evidence kinds separate is
+the only way to keep each one's claim honest.
+
+\subsection{What a Stronger Analysis Would Require}
+
+It is worth being specific about the four gaps, because each has a known
+route and none of them is closed by more effort along the lines we used.
+
+\emph{Unbounded execution.} Our model is unrolled, so it covers every state
+and every transition at least once but not arbitrarily many repetitions.
+Making the analysis unbounded needs either a recursive process calculus
+whose Horn encoding terminates, or a linear-logic encoding of the state
+token so that the state machine is recovered rather than unrolled. Both are
+available in principle and both change the shape of the model rather than
+its content.
+
+\emph{Code-to-model refinement.} The sharper gap is that ProVerif analyses
+our encoding of the code, not the code. Closing it needs either a
+mechanised semantics for the relevant Rust fragment or a state machine
+extracted from the source and proved equivalent to the model. For a
+lifecycle of four states this is a realistic project, and it is the one we
+would undertake first if the study were extended.
+
+\emph{The biscuit mechanism.} The replay protection of
+Section~\ref{s:refresh} is not modelled at all. Adding it requires a
+monotone counter with an equality allowance, which is expressible as a
+stateful model with a global cell, and the property to check is the one the
+changelog claims: that an OSK is never written twice for the same
+\code{InitConf}.
+
+\emph{Timing as a first-class object.} We abstract seconds away and recover
+them by simulation. A timed or probabilistic model checker---or a model
+with explicit clocks---would let the staleness bound be a theorem about the
+implementation rather than a corollary of constants plus a simulation. That
+is the most expensive gap and the one whose absence most constrains the
+claims here.
+
+\subsection{Lean Status}
+
+Table~\ref{tab:sym}, lower block, records the state of the development.
+The two lemmas and the two instantiations compile against the pinned
+toolchain, contain no \code{sorry}, and import nothing outside the Lean 4
+core. The reduction steps \eqref{eq:hop1}--\eqref{eq:hop3} are paper
+arguments, as stated in Section~\ref{s:combiner}.
+
+We attempted the VCVio route first, because it is the framework with
+ready-made KEM and KEM--DEM formalisation~\cite{tuma2026vcvio} and a
+toolchain matching the one installed here. Building it requires fetching a
+mathlib cache of gigabyte scale, which did not complete within the
+development window we had set for the formalisation. Rather than report a
+half-built import as evidence, we fell back to a dependency-free
+development that proves the combinatorics. The consequence is the one
+stated in Section~\ref{s:combiner}: the statements are weaker than a VCVio
+development would be, and every claim in the paper is scoped to what
+compiles.
+
+\input{tables/tab_proverif.tex}
+
+% =========================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+\label{s:discussion}
+% =========================================================================
+
+\subsection{An Agility Contract}
+
+The findings generalise into a form we think is more useful than a verdict
+on one implementation. If a system claims crypto-agility, the claim should
+be decomposable into four clauses, each with an owner and each checkable
+from outside the process that implements it.
+
+\begin{enumerate}
+\item \emph{Rotation, with a deadline and an observer.} Not ``the key is
+  rotated'' but ``the key is rotated within $T$, and the fact and time of
+  the last rotation are readable at interface $I$''. \RP{} satisfies the
+  first half (P1) and fails the second in its production integration
+  (P4): the \code{output-key} record exists and is not used.
+\item \emph{A bound enforced by something that outlives the enforcer.} A
+  staleness bound that is a liveness property of a daemon is not a bound on
+  the tunnel. The fix is structural: the artefact that holds the key should
+  hold its age too, or a supervisor should own the obligation, or the
+  interface should refuse to keep a key past its deadline. None of these is
+  a protocol change; all of them are changes to where the timer lives.
+\item \emph{Protection state readable from configuration.} A peer either has
+  post-quantum key material or it does not, and that fact should be
+  observable without inspecting packets. Today the never-negotiated peer is
+  indistinguishable from the protected one at the \WG{} layer, and it is
+  the largest single contributor to unprotected time in our model.
+\item \emph{Fail-closed understood as an availability decision.} Erasing on
+  expiry is correct and we would not weaken it. It should be documented as
+  an outage trigger, monitored as one, and separated from the data plane's
+  own health checks---because a control-plane partition and a data-plane
+  failure look nothing alike to a monitor that only watches the tunnel.
+\end{enumerate}
+
+The last clause deserves emphasis because it is where the design's honesty
+and the deployment's expectations diverge. Fail-closed is the right
+security trade and it means that a second process, on a second port, with
+its own failure modes, holds a veto over the first process's availability.
+That is a reasonable architecture. It is not a reasonable
+\emph{surprise}, and the surprise is entirely a matter of what is signalled.
+
+\subsection{Beyond Rosenpass}
+
+Nothing in the four-clause formulation is specific to \RP{}. Any design
+that installs refreshed key material into a data plane---IPsec with an
+external key daemon, TLS with an external key provider, a MACsec
+controller---has the same split between the process that owns the timer and
+the state that outlives it. The frozen state is the general form of the
+bug: the composition of a correct protocol with a process that can stop.
+Agility analyses that stay at the protocol layer cannot see it, and that is
+the argument for the deployment-level framing we have used here.
+
+\subsection{Limitations}
+
+\emph{No live measurement.} This is the largest limitation and it is not
+recoverable within the study. We have no packet capture, no testbed and no
+timing trace. Every temporal statement derives from source constants or
+from the simulation, and the simulation's assumptions
+(Section~\ref{s:simulation}) are not measured.
+
+\emph{One version, one implementation.} The analysis pins v0.2.3. Earlier
+and later versions may differ in exactly the areas that matter here---the
+observability surface, in particular, has the shape it has because of how
+the three integration modes evolved.
+
+\emph{Symbolic results are bounded and structural.} The ProVerif model
+unrolls the retry loop once; three of the four properties are enforced by
+the absence of a rule, and the mutation tests are what make that
+informative. The model is a statement about our encoding of the code, not a
+refinement proof.
+
+\emph{The Lean development is the core of the reduction, not the
+reduction.} Equations \eqref{eq:hop1}--\eqref{eq:hop3} are argued on paper.
+A VCVio development in the style of the ML-KEM formalisation would allow the
+component games to be instantiated against concrete KEM specifications; it
+did not fit the window we had.
+
+\emph{Simulation assumptions.} Independent handshake attempts, a crash
+model in which no timer fires, and a constant loss probability. Real
+networks have correlated loss and partial failures, both of which would
+depress the observed erasure rate further and lengthen the frozen intervals.
+The direction of the error is therefore toward understating the frozen
+state, not overstating it.
+
+\emph{Open: interaction with the WireGuard rekey.} We treat the \WG{} handshake
+as a fixed box. A PSK change that lands in the middle of a \WG{} rekey is a
+plausible source of an additional stale window, and we have not modelled
+it. This is the most promising direction for a follow-up that does have
+testbed access.
+
+% =========================================================================
+% =========================================================================
+\section{Related Work}
+\label{s:related}
+% =========================================================================
+
+\emph{KEM combiners.} The construction analysed here is a KEM combiner, and
+the theory is settled: Giacon, Heuer and Poettering~\cite{giacon2018kem} show
+that the standard combiners remain IND-CCA when any one component is, with a
+tightness that depends on the construction. Our contribution is not a new
+combiner theorem; it is the observation that the deployed instantiation is a
+sequential PRF chain absorbing the full transcript, that this is what makes
+the theorem applicable, and that the resulting bound is additive in a way an
+operator can act on. X-Wing~\cite{barbosa2024xwing,connolly2026xwingdraft} is
+the closest industrial design, differing in one-shot hashing versus an
+incremental chain, and the analysis transfers with that substitution.
+
+\emph{Standards and guidance.} NIST SP~800-227~\cite{alagic2025kem} gives the
+deployment recommendations that motivate hybrid designs;
+FIPS~203~\cite{nist2024fips203} fixes ML-KEM; Classic McEliece's
+specification~\cite{classicmceliece2022spec} covers the code-based leg, and
+the deferral of its standardisation is the concrete reason to ask what
+happens to a two-family hybrid when one family has to be retired.
+
+\emph{WireGuard and Rosenpass.} The protocol is specified and evaluated in
+the original paper~\cite{donenfeld2017wireguard}, and its cryptographic core
+has been mechanically verified~\cite{lipp2019wireguard}, including the PSK
+mixing that \RP{} relies on. That work establishes what a \WG{} session
+guarantees \emph{given} a PSK; our question begins where it ends, at who
+supplies the PSK and what happens when they stop. The \RP{} design is
+documented in the project whitepaper~\cite{varner2025rosenpass} and the
+implementation at the pinned commit~\cite{rosenpass2026code}; we are not
+aware of a published formal analysis of its key-lifecycle semantics, which is
+what Sections~\ref{s:refresh}--\ref{s:symbolic} supply.
+
+\emph{Symbolic verification and its limits.} ProVerif~\cite{proverif} is used
+in the standard way, with mutation testing added to establish the sensitivity
+of each query. The boundary between symbolic and computational guarantees is
+itself a research topic, and recent work on computationally sound symbolic
+cryptography in proof assistants~\cite{dziembowski2025symbolic} targets
+exactly the gap we leave open.
+
+\emph{Mechanised cryptography in Lean and EasyCrypt.} VCVio~\cite{tuma2026vcvio}
+provides game-based reasoning through oracle effects and already covers
+ML-KEM and KEM--DEM; HOPSCOTCH~\cite{dziembowski2026hopscotch} provides
+game-hopping infrastructure. On the EasyCrypt side, the ML-KEM
+development~\cite{almeida2024mlkem} is the reference point for what a full
+computational formalisation of one of our components would look like. Our
+Lean development is deliberately smaller and dependency-free.
+
+\emph{Agility as a security requirement.} The framing of agility as a
+requirement rather than a convenience---and the demand that a migration is not
+finished until the old primitive can be retired---comes from the policy and
+incident-response side of the
+field~\cite{cirg2026lattice,aumasson2026pq}, together with the observation
+that cryptanalytic progress is accelerating in part through
+machine-learning-assisted analysis~\cite{gohr2019speck}. Our contribution to
+that discussion is operational: three of the four properties a practitioner
+would want are not properties of the protocol at all.
+
+\section{Conclusion}
+\label{s:conclusion}
+% =========================================================================
+
+We set out to ask what crypto-agility means for a hybrid VPN at the level of
+the key lifecycle, and the answer turned out to be less about the hybrid
+than about where the timers live. \RP{}'s refresh machinery is sound: the
+combiner has the right structure, the reduction is the standard one, and the
+refresh is fail-closed in the way a security engineer would want. The
+properties that fail are the ones the protocol does not own. The staleness
+bound is a liveness property of a daemon that can stop; the protection state
+is unreadable from the configuration; and the one transition that is
+signalled is the one that costs availability. In a $24$-hour model,
+never-negotiated peers and dead control planes together account for orders
+of magnitude more unprotected or over-age time than packet loss does, and
+blocking the control port converts a healthy tunnel into an outage within
+three minutes.
+
+None of these findings required a new theorem. They required reading the
+code, checking what the model says against mutants of it, simulating what
+the constants imply, and being explicit about which of the three supports
+which sentence. We think that is the shape an agility claim has to take if
+it is going to be worth anything to the people who operate the tunnel.
+
+\section*{Acknowledgment}
+
+The source analysis, the ProVerif and simulation code, and the first draft
+of this paper were produced with AI assistance. The models involved are
+DeepSeek V4.1 Flash and Qwen 4 Max, developed respectively by \begin{CJK}{UTF8}{gbsn}DeepSeek（深度求索）and Alibaba（阿里巴巴）\end{CJK}; both organisations are acknowledged here for
+making them available. The author block above is a drafting placeholder and
+must be replaced with the real authors and affiliations before submission.
+Every factual claim about Rosenpass is traceable to the commit named in
+Section~\ref{sec:eval}, and every number to the scripts named in the figure
+and table captions; the responsibility for both rests with the human authors
+who will submit this work.
+
+\balance
+\label{s:refs}
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,35 @@
+\begin{table*}[t]
+\caption{Upper block: ProVerif 2.05 results for the four queries of
+Section~\ref{s:models} against the faithful model and the four mutants.
+\checkmark{} = the property holds for every trace, \textbf{\textsf{x}} = a
+counterexample was found. The diagonal is the point: each mutant falsifies
+exactly its own query. Lower block: state of the formal artefacts.}
+\label{tab:sym}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\multicolumn{5}{@{}l}{\emph{ProVerif: Q0 PSK secrecy, Q1 stale provenance,
+Q2 no forward after erasure, Q3 no silent downgrade}}\\
+model & Q0 & Q1 & Q2 & Q3 \\
+\midrule
+faithful model & \checkmark & \checkmark & \checkmark & \checkmark \\
+mutant: PSK on the wire & \textbf{\textsf{x}} & \checkmark & \checkmark & \checkmark \\
+mutant: default key on failure & \checkmark & \textbf{\textsf{x}} & \checkmark & \checkmark \\
+mutant: forward after erasure & \checkmark & \checkmark & \textbf{\textsf{x}} & \checkmark \\
+mutant: fall back to classic & \checkmark & \checkmark & \checkmark & \textbf{\textsf{x}} \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Artefact status}}\\
+artefact & \multicolumn{4}{l}{result / note} \\
+\midrule
+\code{proverif/rosenpass\_refresh.pv} & \multicolumn{4}{l}{4/4 hold; bounded
+model, retry loop unrolled once} \\
+\code{proverif/mutants/*.pv} & \multicolumn{4}{l}{4/4 falsify; clean diagonal,
+one query each} \\
+\code{lean/Combiner.lean} & \multicolumn{4}{l}{builds; no \code{sorry}; Lean
+core only; 4 theorems} \\
+reductions \eqref{eq:hop1}--\eqref{eq:hop3} & \multicolumn{4}{l}{paper argument;
+\emph{not} machine-checked} \\
+\bottomrule
+\end{tabular}
+\end{table*}

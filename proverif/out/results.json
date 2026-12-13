@@ -1,0 +1,92 @@
+{
+  "base": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": true
+    },
+    "Q1": {
+      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "result": true
+    },
+    "Q2": {
+      "query": "not event(UseAfterErase)",
+      "result": true
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    }
+  },
+  "mut_leak": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": false
+    },
+    "Q1": {
+      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "result": true
+    },
+    "Q2": {
+      "query": "not event(UseAfterErase)",
+      "result": true
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    }
+  },
+  "mut_static": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": true
+    },
+    "Q1": {
+      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "result": false
+    },
+    "Q2": {
+      "query": "not event(UseAfterErase)",
+      "result": true
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    }
+  },
+  "mut_keep": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": true
+    },
+    "Q1": {
+      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "result": true
+    },
+    "Q2": {
+      "query": "not event(UseAfterErase)",
+      "result": false
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": true
+    }
+  },
+  "mut_fallback": {
+    "Q0": {
+      "query": "not attacker(psk0[])",
+      "result": true
+    },
+    "Q1": {
+      "query": "event(UsingStale(k_2)) ==> event(Delivered(k_2))",
+      "result": true
+    },
+    "Q2": {
+      "query": "not event(UseAfterErase)",
+      "result": true
+    },
+    "Q3": {
+      "query": "event(ClassicMode) ==> event(NeverNegotiated)",
+      "result": false
+    }
+  }
+}

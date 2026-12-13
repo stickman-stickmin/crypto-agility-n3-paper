@@ -1,0 +1,242 @@
+Process 0 (that is, the initial process):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {13}let k: psk = mix(ss1,psk0) in
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+        (
+            {19}event UsingStale(k);
+            {20}event RekeyDue;
+            {21}new ss3: key;
+            {22}out(c, encap(ss3,pk(skR)));
+            {23}in(c, m3: bitstring);
+            {24}if (m3 = timeout) then
+                {25}event UsingStale(psk0)
+            else
+                {26}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {27}if (kk3 = ok) then
+                {28}event Delivered(mix(ss3,psk0))
+        )
+        else
+            {29}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {30}if (kk2 = ok) then
+            {31}event Delivered(mix(ss2,psk0));
+            {32}let k_1: psk = mix(ss2,psk0) in
+            {33}event RekeyDue;
+            {34}new ss4: key;
+            {35}out(c, encap(ss4,pk(skR)));
+            {36}in(c, m4: bitstring);
+            {37}if (m4 = timeout) then
+            (
+                {38}event UsingStale(k_1);
+                {39}event RekeyDue;
+                {40}new ss3_1: key;
+                {41}out(c, encap(ss3_1,pk(skR)));
+                {42}in(c, m3_1: bitstring);
+                {43}if (m3_1 = timeout) then
+                    {44}event UsingStale(psk0)
+                else
+                    {45}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {46}if (kk3_1 = ok) then
+                    {47}event Delivered(mix(ss3_1,psk0))
+            )
+            else
+                {48}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {49}if (kk4 = ok) then
+                {50}event Delivered(mix(ss4,psk0))
+) | (
+    {51}!
+    {52}in(c, ct: bitstring);
+    {53}let ss: key = decap(ct,skR) in
+    {54}out(c, senc(ok,mix(ss,psk0)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+        (
+            {13}let k: psk = mix(ss1,psk0) in
+            {19}event UsingStale(k);
+            {20}event RekeyDue;
+            {21}new ss3: key;
+            {22}out(c, encap(ss3,pk(skR)));
+            {23}in(c, m3: bitstring);
+            {24}if (m3 = timeout) then
+                {25}event UsingStale(psk0)
+            else
+                {26}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {27}if (kk3 = ok) then
+                {28}event Delivered(mix(ss3,psk0))
+        )
+        else
+            {29}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {30}if (kk2 = ok) then
+            {31}event Delivered(mix(ss2,psk0));
+            {33}event RekeyDue;
+            {34}new ss4: key;
+            {35}out(c, encap(ss4,pk(skR)));
+            {36}in(c, m4: bitstring);
+            {37}if (m4 = timeout) then
+            (
+                {32}let k_1: psk = mix(ss2,psk0) in
+                {38}event UsingStale(k_1);
+                {39}event RekeyDue;
+                {40}new ss3_1: key;
+                {41}out(c, encap(ss3_1,pk(skR)));
+                {42}in(c, m3_1: bitstring);
+                {43}if (m3_1 = timeout) then
+                    {44}event UsingStale(psk0)
+                else
+                    {45}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {46}if (kk3_1 = ok) then
+                    {47}event Delivered(mix(ss3_1,psk0))
+            )
+            else
+                {48}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {49}if (kk4 = ok) then
+                {50}event Delivered(mix(ss4,psk0))
+) | (
+    {51}!
+    {52}in(c, ct: bitstring);
+    {53}let ss: key = decap(ct,skR) in
+    {54}out(c, senc(ok,mix(ss,psk0)))
+)
+
+-- Query not attacker(psk0[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(psk0[])
+RESULT not attacker(psk0[]) is true.
+-- Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(UsingStale(k_2)) ==> event(Delivered(k_2))
+goal reachable: b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(psk0[]))
+
+Derivation:
+
+1. The message encap(ss1[],pk(skR[])) may be sent to the attacker at output {5}.
+attacker(encap(ss1[],pk(skR[]))).
+
+2. The message encap(ss1[],pk(skR[])) that the attacker may have by 1 may be received at input {52}.
+So the message senc(ok,mix(ss1[],psk0[])) may be sent to the attacker at output {54}.
+attacker(senc(ok,mix(ss1[],psk0[]))).
+
+3. Using the function timeout the attacker may obtain timeout.
+attacker(timeout).
+
+4. The message senc(ok,mix(ss1[],psk0[])) that the attacker may have by 2 may be received at input {6}.
+The event Delivered(mix(ss1[],psk0[])) may be executed at {12}.
+The message timeout that the attacker may have by 3 may be received at input {17}.
+The message timeout that the attacker may have by 3 may be received at input {23}.
+So event UsingStale(psk0[]) may be executed at {25}.
+event(UsingStale(psk0[])).
+
+5. By 4, event(UsingStale(psk0[])).
+The goal is reached, represented in the following fact:
+event(UsingStale(psk0[])).
+
+
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+event RekeyDue at {3}
+
+new ss1: key creating ss1_1 at {4}
+
+out(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {5}
+
+event NeverNegotiated at {1}
+
+event ClassicMode at {2}
+
+in(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {52} in copy a
+
+out(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {54} in copy a
+
+in(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {6}
+
+event Delivered(mix(ss1_1,psk0)) at {12}
+
+event RekeyDue at {14}
+
+new ss2: key creating ss2_1 at {15}
+
+out(c, ~M_2) with ~M_2 = encap(ss2_1,pk(skR)) at {16}
+
+in(c, timeout) at {17}
+
+event UsingStale(mix(ss1_1,psk0)) at {19}
+
+event RekeyDue at {20}
+
+new ss3: key creating ss3_2 at {21}
+
+out(c, ~M_3) with ~M_3 = encap(ss3_2,pk(skR)) at {22}
+
+in(c, timeout) at {23}
+
+event UsingStale(psk0) at {25} (goal)
+
+The event UsingStale(psk0) is executed at {25}.
+A trace has been found.
+RESULT event(UsingStale(k_2)) ==> event(Delivered(k_2)) is false.
+-- Query not event(UseAfterErase) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not event(UseAfterErase)
+RESULT not event(UseAfterErase) is true.
+-- Query event(ClassicMode) ==> event(NeverNegotiated) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ClassicMode) ==> event(NeverNegotiated)
+goal reachable: b-event(NeverNegotiated) -> event(ClassicMode)
+RESULT event(ClassicMode) ==> event(NeverNegotiated) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(psk0[]) is true.
+
+Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) is false.
+
+Query not event(UseAfterErase) is true.
+
+Query event(ClassicMode) ==> event(NeverNegotiated) is true.
+
+--------------------------------------------------------------
+

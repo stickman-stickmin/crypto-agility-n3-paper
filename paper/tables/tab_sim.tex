@@ -1,0 +1,38 @@
+\begin{table*}[t]
+\caption{Scenario~A (upper block): $1000$ one-hour runs per loss level,
+$28{,}000$ cycles per row, seed $20261213$. ``Silent'' is the interval
+between the rekey deadline and the next successful handshake, capped by the
+erasure at $\Trej$. Scenario~B (lower block): $400$ runs of $24$\,h per
+configuration; hours are per $24$\,h and averaged over runs. Every number in
+this table is emitted from \code{data/*.csv} by \code{tables/make\_tables.py};
+none is transcribed by hand.}
+\label{tab:sim}
+\centering
+\footnotesize
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+\multicolumn{8}{@{}l}{\emph{Scenario A: per-cycle silent window and key age
+(seconds)}}\\
+loss & cycles & mean & $p_{95}$ & max & mean age & max age & erased \\
+\midrule
+0\% & 28000 & 0.00 & 0.00 & 0.00 & 125.0 & 130.0 & 0.00\% \\
+5\% & 28000 & 0.05 & 0.38 & 12.64 & 125.0 & 142.6 & 0.00\% \\
+10\% & 28000 & 0.11 & 0.48 & 28.92 & 125.1 & 148.9 & 0.00\% \\
+20\% & 28000 & 0.40 & 1.37 & 50.00 & 125.4 & 180.0 & 0.00\% \\
+30\% & 27988 & 1.26 & 5.70 & 60.00 & 126.3 & 180.0 & 0.06\% \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Scenario B: hours per $24$\,h by
+configuration}}\\
+config & never & silent & key$>$180\,s & erasures & outage & & \\
+\midrule
+baseline & 0.0\% & 0.01 & 0.00 & 0.00 & 0.00 \\
+never negotiated, 5\% & 5.5\% & 1.33 & 0.00 & 0.00 & 0.00 \\
+never negotiated, 25\% & 25.8\% & 6.19 & 0.00 & 0.00 & 0.00 \\
+crash $0.05$\,h$^{-1}$ & 0.0\% & 0.07 & 0.06 & 0.00 & 0.00 \\
+crash $0.20$\,h$^{-1}$ & 0.0\% & 0.23 & 0.20 & 0.00 & 0.00 \\
+crash $1.00$\,h$^{-1}$ & 0.0\% & 1.14 & 1.06 & 0.00 & 0.00 \\
+port blocked after 1\,h & 0.0\% & 0.01 & 0.00 & 1.00 & 22.94 \\
+mixed & 9.2\% & 2.70 & 0.44 & 0.00 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}

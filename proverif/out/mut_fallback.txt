@@ -1,0 +1,207 @@
+Process 0 (that is, the initial process):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {13}let k: psk = mix(ss1,psk0) in
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+            {19}event ClassicMode
+        else
+            {20}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {21}if (kk2 = ok) then
+            {22}event Delivered(mix(ss2,psk0));
+            {23}let k_1: psk = mix(ss2,psk0) in
+            {24}event RekeyDue;
+            {25}new ss4: key;
+            {26}out(c, encap(ss4,pk(skR)));
+            {27}in(c, m4: bitstring);
+            {28}if (m4 = timeout) then
+            (
+                {29}event UsingStale(k_1);
+                {30}event RekeyDue;
+                {31}new ss3: key;
+                {32}out(c, encap(ss3,pk(skR)));
+                {33}in(c, m3: bitstring);
+                {34}if (m3 = timeout) then
+                    {35}event Expire;
+                    {36}new kr: psk;
+                    {37}event Erased
+                else
+                    {38}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                    {39}if (kk3 = ok) then
+                    {40}event Delivered(mix(ss3,psk0))
+            )
+            else
+                {41}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {42}if (kk4 = ok) then
+                {43}event Delivered(mix(ss4,psk0))
+) | (
+    {44}!
+    {45}in(c, ct: bitstring);
+    {46}let ss: key = decap(ct,skR) in
+    {47}out(c, senc(ok,mix(ss,psk0)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+            {19}event ClassicMode
+        else
+            {20}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {21}if (kk2 = ok) then
+            {22}event Delivered(mix(ss2,psk0));
+            {24}event RekeyDue;
+            {25}new ss4: key;
+            {26}out(c, encap(ss4,pk(skR)));
+            {27}in(c, m4: bitstring);
+            {28}if (m4 = timeout) then
+            (
+                {23}let k_1: psk = mix(ss2,psk0) in
+                {29}event UsingStale(k_1);
+                {30}event RekeyDue;
+                {31}new ss3: key;
+                {32}out(c, encap(ss3,pk(skR)));
+                {33}in(c, m3: bitstring);
+                {34}if (m3 = timeout) then
+                    {35}event Expire;
+                    {36}new kr: psk;
+                    {37}event Erased
+                else
+                    {38}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                    {39}if (kk3 = ok) then
+                    {40}event Delivered(mix(ss3,psk0))
+            )
+            else
+                {41}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {42}if (kk4 = ok) then
+                {43}event Delivered(mix(ss4,psk0))
+) | (
+    {44}!
+    {45}in(c, ct: bitstring);
+    {46}let ss: key = decap(ct,skR) in
+    {47}out(c, senc(ok,mix(ss,psk0)))
+)
+
+-- Query not attacker(psk0[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(psk0[])
+RESULT not attacker(psk0[]) is true.
+-- Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(UsingStale(k_2)) ==> event(Delivered(k_2))
+goal reachable: b-event(Delivered(mix(ss2_1,psk0[]))) && b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(mix(ss2_1,psk0[])))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+RESULT event(UsingStale(k_2)) ==> event(Delivered(k_2)) is true.
+-- Query not event(UseAfterErase) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not event(UseAfterErase)
+RESULT not event(UseAfterErase) is true.
+-- Query event(ClassicMode) ==> event(NeverNegotiated) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ClassicMode) ==> event(NeverNegotiated)
+goal reachable: event(ClassicMode)
+
+Derivation:
+
+1. The message encap(ss1[],pk(skR[])) may be sent to the attacker at output {5}.
+attacker(encap(ss1[],pk(skR[]))).
+
+2. The message encap(ss1[],pk(skR[])) that the attacker may have by 1 may be received at input {45}.
+So the message senc(ok,mix(ss1[],psk0[])) may be sent to the attacker at output {47}.
+attacker(senc(ok,mix(ss1[],psk0[]))).
+
+3. Using the function timeout the attacker may obtain timeout.
+attacker(timeout).
+
+4. The message senc(ok,mix(ss1[],psk0[])) that the attacker may have by 2 may be received at input {6}.
+The message timeout that the attacker may have by 3 may be received at input {17}.
+So event ClassicMode may be executed at {19}.
+event(ClassicMode).
+
+5. By 4, event(ClassicMode).
+The goal is reached, represented in the following fact:
+event(ClassicMode).
+
+
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+event RekeyDue at {3}
+
+new ss1: key creating ss1_1 at {4}
+
+out(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {5}
+
+in(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {45} in copy a
+
+out(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {47} in copy a
+
+in(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {6}
+
+event Delivered(mix(ss1_1,psk0)) at {12}
+
+event RekeyDue at {14}
+
+new ss2: key creating ss2_1 at {15}
+
+out(c, ~M_2) with ~M_2 = encap(ss2_1,pk(skR)) at {16}
+
+in(c, timeout) at {17}
+
+event ClassicMode at {19} (goal)
+
+The event ClassicMode is executed at {19}.
+A trace has been found.
+RESULT event(ClassicMode) ==> event(NeverNegotiated) is false.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(psk0[]) is true.
+
+Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) is true.
+
+Query not event(UseAfterErase) is true.
+
+Query event(ClassicMode) ==> event(NeverNegotiated) is false.
+
+--------------------------------------------------------------
+

@@ -1,0 +1,105 @@
+# paper.spec.yaml — 草案 v0.1（DRAFT，未经用户确认）
+# 生成：2026-12-13，DSH 依千问Go 会话 f1d93b80 的 Q1–Q16 定案重建
+# 人类关卡 1：spec_validate 通过后必须由用户确认，才可进入逐节写作。
+# 事实来源：Rosenpass v0.2.3 (commit 512fe426be9281366d92a910d391fe8ddd72bd10) 源码；
+#           参考文献经一手来源核实（见 论文生成流程报告.md 第 5 节）。
+meta:
+  venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)（课程硬要求 IEEE Trans 双栏；目标期刊待老师确认）"
+  template: IEEEtran
+  language: en
+  twocolumn: true
+  total_pages: 15          # 含参考文献（课程规则）
+  deadline: "2026-12-25"
+  direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
+  quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"
+
+# 页预算修订 v0.2（2026-12-13，全文落盘后实测）：
+# 草案 v0.1 给"讨论与文献"留 2 页，但 19 条参考文献实测已占约 1.2 页，
+# 再加上 Discussion/Limitations + Related Work + Conclusion，2 页物理上不可达。
+# 实际编译收敛为 3 / 5 / 4 / 3 = 15 页（块 2、块 4 各与草案差 1 页，净差 0）。
+# 本次修订只移动块的边界，总页数 15（课程硬要求）不变。
+budget:
+  sections:
+    - {name: 问题与主张, label: sec:problem, pages: [1, 3]}
+    - {name: 设计与形式化, label: sec:design, pages: [4, 8]}
+    - {name: 实验与分析, label: sec:eval, pages: [9, 12]}
+    - {name: 讨论与文献, label: sec:discussion, pages: [13, 15]}
+
+claims:
+  - id: C1
+    statement: "Rosenpass 的 HMAC-BLAKE2b-256 链式组合器（Classic McEliece-460896 ×2 + Kyber-512 ×1，可选 PSK 参与 mix）在任一组件 KEM IND-CCA 时即 IND-CCA（GHP18 引导式重推，明确标注出处，不声称新密码学贡献）；其归约的概率引理链在 Lean4/VCVio 中机器验证到档位 B"
+    evidence: [theorem, "eprint 2018/024", "lean/build.log"]
+    verification: "纸面 game-based 归约（L1/L2 分别归约到组件 KEM，L3 望远镜求和 eps1+eps2+delta）+ VCVio 机器验证 + sorry 清单如实报告"
+    risk: high
+  - id: C2
+    statement: "PSK 刷新具有三态语义：正常刷新；停滞 ≤180 s 时 WireGuard 沿用最后一次成功下发的 PSK，且 wg 集成模式 + 默认 Quiet 下无告警（standalone/outfile 模式会输出 output-key 行）；满 180 s 由随机 PSK 覆盖造成 fail-closed 擦除。唯一无告警的风险面是擦除前的静默窗口，可给出可验证的告警充分条件"
+    evidence: [source_analysis, proverif_model, "data/refresh_sim.csv"]
+    verification: "源码行号证据（protocol.rs L106–110、app_server.rs L539–540）+ ProVerif 事件序引理 + 离散事件仿真"
+    risk: medium
+  - id: C3
+    statement: "混合车队存在两条降级路径：从未协商 Rosenpass 时以无 PSK 的经典 WireGuard 静默运行并周期重试；会话中失效时约 180 s 后 fail-closed 中断且不自动恢复经典模式。不存在“静默降级到经典 WireGuard”的实现路径"
+    evidence: [source_analysis, proverif_model, "data/downgrade_sim.csv"]
+    verification: "源码行号证据（app_server.rs L539–540、config.rs L135）+ ProVerif 降级抵抗引理 + 仿真"
+    risk: medium
+
+motivation:
+  id: M1
+  statement: "密码敏捷性已从工程便利升级为安全必需：独立密码学家小组（CIRG）建议混合不同数学基础并设计可快速替换的敏捷系统；AI 辅助密码分析正在改变漏洞发现速度（限定：未威胁现行 ML-KEM/ML-DSA，禁止表述为“AI 已攻破加密”）"
+  evidence: ["CIRG statement 1", "eprint 2019/037", "Cloudflare pq-is-still-safe"]
+  usage: "仅用于引言动机段，不占技术主张编号，不进入 claim-evidence 技术矩阵"
+
+data:
+  source: "无真机实测（用户 2026-12-13 决定不装 WSL/Docker、不使用云端电脑）。证据 = Rosenpass v0.2.3 源码语义分析 + ProVerif 符号验证 + 离散事件仿真"
+  baseline: "原生 WireGuard（无 Rosenpass、无 PSK）"
+  environment: "Windows 11 + MiKTeX 25.12 + Lean 4.36.0 + ProVerif 2.05 (Windows)；详见 env.lock.json"
+  random_seed: "20261213（仿真脚本固定种子；每个场景≥1000 次重复）"
+  failure_samples: "必须如实报告：刷新停滞、wg set 失败、对端从未协商 三类失败样本，不得隐藏"
+  unseen_conditions: "丢包/高延迟/时钟漂移未做真机复验 → 写入 Limitations（仿真仅覆盖参数化模型）"
+  files:
+    - {path: "data/refresh_sim.csv", claim_ids: [C2]}
+    - {path: "data/downgrade_sim.csv", claim_ids: [C3]}
+
+figures_tables:
+  - {id: fig1, claim_id: C2, source: "data/refresh_sim.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
+  - {id: fig2, claim_id: C3, source: "data/downgrade_sim.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
+  - {id: fig3, claim_id: C1, source: "源码结构 + 归约链", vector: true, readability: "双栏缩小后字号≥7pt"}
+  - {id: tab1, claim_id: C2, source: "源码证据映射表", vector: true, readability: "booktabs，10pt"}
+  - {id: tab2, claim_id: C3, source: "仿真场景与结果", vector: true, readability: "booktabs，10pt"}
+  - {id: tab3, claim_id: C1, source: "ProVerif/Lean 验证状态", vector: true, readability: "booktabs，10pt"}
+
+formalization:
+  division: "ProVerif=协议层符号分析（官方 Windows 二进制 2.05；事件序抽象，无实时时序）；Lean/VCVio=密码核心计算引理（档位 B 三引理链）；符号→计算可靠性缝隙显式声明未闭合（引 eprint 2025/1700）"
+  target_tier: B
+  floor_tier: A
+  stretch_tier: C
+  proverif_models:
+    - {path: "proverif/rosenpass_refresh.pv", status: TODO, properties: [refresh_freshness, stale_window_bound, no_silent_downgrade]}
+  lean_lemmas:
+    - {path: "lean/Combiner.lean", statement: "combiner_adv <= eps1 + eps2 + delta", status: TODO}
+  retry_policy: {max_rounds_per_prop: 3, max_days_per_prop: 1, on_limit: "冻结+sorry/断点清单进证据包+受影响主张降级标注+人工决策"}
+  coverage_boundary: "报告达到档位+覆盖边界+sorry清单；ProVerif 不含实时时序；无真机实测；禁止笼统写“已形式化”"
+
+evidence_package:
+  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（当前为空仓，待首次提交与推送授权）"
+  commit_hash: TODO
+  repro_command: "见 REPRO.md"
+
+human_review:
+  spec_confirm: human
+  conclusion_final: human
+  data_approval: human
+  submission_decision: human
+  agent_decides: [节内措辞, 编译修复循环, 图表排版建议]
+
+ai_collaboration:
+  executor: "DeepSeek V4.1 Flash（DSH 会话，2026-12-13 接手写作与形式化）"
+  reviewers: ["GPT", "Gemini"]
+  review_gates: [spec_confirm, full_draft, pre_delivery]
+  log: "千问Go（qwen4-max）完成环境与选题决策（2026-12-11/13，Q1–Q16）；DSH 生成交接报告（2026-12-13）；DeepSeek V4.1 Flash 完成源码复核、ProVerif 模型+变异测试、两套仿真、Lean 开发与全文写作（2026-12-13）；参考文献核实由 DSH 子代理逐条对一手来源完成"
+
+compute_budget:
+  phases:
+    survey_modeling: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 2}
+    proof_retry: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 3}
+    writing_review: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 4}
+  on_overrun: "触发降级路径（简化模型/换弱命题/接受部分形式化），不静默烧钱；额度由用户按千问高级会员积分给出"

@@ -1,0 +1,275 @@
+Process 0 (that is, the initial process):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {13}let k: psk = mix(ss1,psk0) in
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+        (
+            {19}event UsingStale(k);
+            {20}event RekeyDue;
+            {21}new ss3: key;
+            {22}out(c, encap(ss3,pk(skR)));
+            {23}in(c, m3: bitstring);
+            {24}if (m3 = timeout) then
+                {25}event Expire;
+                {26}new kr: psk;
+                {27}event Erased;
+                {28}out(c, senc(payload,k));
+                {29}event UsingStale(k);
+                {30}event UseAfterErase
+            else
+                {31}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {32}if (kk3 = ok) then
+                {33}event Delivered(mix(ss3,psk0))
+        )
+        else
+            {34}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {35}if (kk2 = ok) then
+            {36}event Delivered(mix(ss2,psk0));
+            {37}let k_1: psk = mix(ss2,psk0) in
+            {38}event RekeyDue;
+            {39}new ss4: key;
+            {40}out(c, encap(ss4,pk(skR)));
+            {41}in(c, m4: bitstring);
+            {42}if (m4 = timeout) then
+            (
+                {43}event UsingStale(k_1);
+                {44}event RekeyDue;
+                {45}new ss3_1: key;
+                {46}out(c, encap(ss3_1,pk(skR)));
+                {47}in(c, m3_1: bitstring);
+                {48}if (m3_1 = timeout) then
+                    {49}event Expire;
+                    {50}new kr_1: psk;
+                    {51}event Erased;
+                    {52}out(c, senc(payload,k_1));
+                    {53}event UsingStale(k_1);
+                    {54}event UseAfterErase
+                else
+                    {55}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {56}if (kk3_1 = ok) then
+                    {57}event Delivered(mix(ss3_1,psk0))
+            )
+            else
+                {58}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {59}if (kk4 = ok) then
+                {60}event Delivered(mix(ss4,psk0))
+) | (
+    {61}!
+    {62}in(c, ct: bitstring);
+    {63}let ss: key = decap(ct,skR) in
+    {64}out(c, senc(ok,mix(ss,psk0)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}event NeverNegotiated;
+    {2}event ClassicMode
+) | (
+    {3}event RekeyDue;
+    {4}new ss1: key;
+    {5}out(c, encap(ss1,pk(skR)));
+    {6}in(c, m1: bitstring);
+    {7}if (m1 = timeout) then
+        {8}event NeverNegotiated;
+        {9}event ClassicMode
+    else
+        {10}let kk1: bitstring = sdec(m1,mix(ss1,psk0)) in
+        {11}if (kk1 = ok) then
+        {12}event Delivered(mix(ss1,psk0));
+        {14}event RekeyDue;
+        {15}new ss2: key;
+        {16}out(c, encap(ss2,pk(skR)));
+        {17}in(c, m2: bitstring);
+        {18}if (m2 = timeout) then
+        (
+            {13}let k: psk = mix(ss1,psk0) in
+            {19}event UsingStale(k);
+            {20}event RekeyDue;
+            {21}new ss3: key;
+            {22}out(c, encap(ss3,pk(skR)));
+            {23}in(c, m3: bitstring);
+            {24}if (m3 = timeout) then
+                {25}event Expire;
+                {26}new kr: psk;
+                {27}event Erased;
+                {28}out(c, senc(payload,k));
+                {29}event UsingStale(k);
+                {30}event UseAfterErase
+            else
+                {31}let kk3: bitstring = sdec(m3,mix(ss3,psk0)) in
+                {32}if (kk3 = ok) then
+                {33}event Delivered(mix(ss3,psk0))
+        )
+        else
+            {34}let kk2: bitstring = sdec(m2,mix(ss2,psk0)) in
+            {35}if (kk2 = ok) then
+            {36}event Delivered(mix(ss2,psk0));
+            {38}event RekeyDue;
+            {39}new ss4: key;
+            {40}out(c, encap(ss4,pk(skR)));
+            {41}in(c, m4: bitstring);
+            {42}if (m4 = timeout) then
+            (
+                {37}let k_1: psk = mix(ss2,psk0) in
+                {43}event UsingStale(k_1);
+                {44}event RekeyDue;
+                {45}new ss3_1: key;
+                {46}out(c, encap(ss3_1,pk(skR)));
+                {47}in(c, m3_1: bitstring);
+                {48}if (m3_1 = timeout) then
+                    {49}event Expire;
+                    {50}new kr_1: psk;
+                    {51}event Erased;
+                    {52}out(c, senc(payload,k_1));
+                    {53}event UsingStale(k_1);
+                    {54}event UseAfterErase
+                else
+                    {55}let kk3_1: bitstring = sdec(m3_1,mix(ss3_1,psk0)) in
+                    {56}if (kk3_1 = ok) then
+                    {57}event Delivered(mix(ss3_1,psk0))
+            )
+            else
+                {58}let kk4: bitstring = sdec(m4,mix(ss4,psk0)) in
+                {59}if (kk4 = ok) then
+                {60}event Delivered(mix(ss4,psk0))
+) | (
+    {61}!
+    {62}in(c, ct: bitstring);
+    {63}let ss: key = decap(ct,skR) in
+    {64}out(c, senc(ok,mix(ss,psk0)))
+)
+
+-- Query not attacker(psk0[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(psk0[])
+RESULT not attacker(psk0[]) is true.
+-- Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(UsingStale(k_2)) ==> event(Delivered(k_2))
+goal reachable: b-event(Delivered(mix(ss2_1,psk0[]))) && b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(mix(ss2_1,psk0[])))
+Abbreviations:
+ss2_1 = ss2[m1 = senc(ok,mix(ss1[],psk0[]))]
+goal reachable: b-event(Delivered(mix(ss1[],psk0[]))) -> event(UsingStale(mix(ss1[],psk0[])))
+RESULT event(UsingStale(k_2)) ==> event(Delivered(k_2)) is true.
+-- Query not event(UseAfterErase) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query not event(UseAfterErase)
+goal reachable: event(UseAfterErase)
+
+Derivation:
+
+1. The message encap(ss1[],pk(skR[])) may be sent to the attacker at output {5}.
+attacker(encap(ss1[],pk(skR[]))).
+
+2. The message encap(ss1[],pk(skR[])) that the attacker may have by 1 may be received at input {62}.
+So the message senc(ok,mix(ss1[],psk0[])) may be sent to the attacker at output {64}.
+attacker(senc(ok,mix(ss1[],psk0[]))).
+
+3. Using the function timeout the attacker may obtain timeout.
+attacker(timeout).
+
+4. The message senc(ok,mix(ss1[],psk0[])) that the attacker may have by 2 may be received at input {6}.
+The message timeout that the attacker may have by 3 may be received at input {17}.
+The message timeout that the attacker may have by 3 may be received at input {23}.
+So event UseAfterErase may be executed at {30}.
+event(UseAfterErase).
+
+5. By 4, event(UseAfterErase).
+The goal is reached, represented in the following fact:
+event(UseAfterErase).
+
+
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+event RekeyDue at {3}
+
+new ss1: key creating ss1_1 at {4}
+
+out(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {5}
+
+event NeverNegotiated at {1}
+
+event ClassicMode at {2}
+
+in(c, ~M) with ~M = encap(ss1_1,pk(skR)) at {62} in copy a
+
+out(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {64} in copy a
+
+in(c, ~M_1) with ~M_1 = senc(ok,mix(ss1_1,psk0)) at {6}
+
+event Delivered(mix(ss1_1,psk0)) at {12}
+
+event RekeyDue at {14}
+
+new ss2: key creating ss2_1 at {15}
+
+out(c, ~M_2) with ~M_2 = encap(ss2_1,pk(skR)) at {16}
+
+in(c, timeout) at {17}
+
+event UsingStale(mix(ss1_1,psk0)) at {19}
+
+event RekeyDue at {20}
+
+new ss3: key creating ss3_2 at {21}
+
+out(c, ~M_3) with ~M_3 = encap(ss3_2,pk(skR)) at {22}
+
+in(c, timeout) at {23}
+
+event Expire at {25}
+
+new kr: psk creating kr_2 at {26}
+
+event Erased at {27}
+
+out(c, ~M_4) with ~M_4 = senc(payload,mix(ss1_1,psk0)) at {28}
+
+event UsingStale(mix(ss1_1,psk0)) at {29}
+
+event UseAfterErase at {30} (goal)
+
+The event UseAfterErase is executed at {30}.
+A trace has been found.
+RESULT not event(UseAfterErase) is false.
+-- Query event(ClassicMode) ==> event(NeverNegotiated) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Starting query event(ClassicMode) ==> event(NeverNegotiated)
+goal reachable: b-event(NeverNegotiated) -> event(ClassicMode)
+RESULT event(ClassicMode) ==> event(NeverNegotiated) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(psk0[]) is true.
+
+Query event(UsingStale(k_2)) ==> event(Delivered(k_2)) is true.
+
+Query not event(UseAfterErase) is false.
+
+Query event(ClassicMode) ==> event(NeverNegotiated) is true.
+
+--------------------------------------------------------------
+

@@ -1,0 +1,42 @@
+# 密钥与凭据
+.env
+.env.*
+*.key
+*.pem
+*.p12
+secrets*
+*credential*
+
+# Python / 缓存
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Lean
+**/.lake/
+**/build/
+*.olean
+
+# LaTeX 中间产物
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# 证据包产物（按需提交 manifest.json）
+evidence.zip
+manifest.json
+
+# 系统
+Thumbs.db
+desktop.ini
+
+# Ԥ��ͼ��֤�ݰ�
+preview/
+figures/preview/
+*.zip
