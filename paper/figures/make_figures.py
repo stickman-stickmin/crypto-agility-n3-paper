@@ -240,7 +240,7 @@ def fig3():
     box(0.10, 6.15, 3.5, 1.25, "ct$_2$\nMcEliece-460896", fc="#e3edf6")
     box(0.10, 4.60, 3.5, 1.25, "ct$_3$\nKyber-512", fc="#e3edf6")
     box(0.10, 3.05, 3.5, 1.25, "PSK$_{\\mathrm{init}}$\n(out of band)",
-        fc="#f2f2f2")
+        fc="#f2f2f2", fs=5.2)
 
     box(4.35, 2.85, 3.3, 6.35,
         "$\\mathrm{ck}$\n\nHMAC-BLAKE2b-256\nchained mix\n\n"
@@ -257,8 +257,6 @@ def fig3():
     arrow(10.90, 5.50, 11.60, 5.50)
     arrow(13.90, 5.50, 14.60, 5.50)
 
-    ax.text(0.10, 9.60, "combiner (top) and the reduction chain it is proved "
-            "against (Lean, tier B)", fontsize=6.3)
     ax.text(0.10, 1.95,
             "L1:  $\\Pr[G_1]-\\Pr[G_0] \\leq \\varepsilon_1$"
             "        reduce to the McEliece games", fontsize=6.0)

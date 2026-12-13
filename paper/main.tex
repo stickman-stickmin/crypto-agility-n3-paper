@@ -681,6 +681,20 @@ idea as X-Wing's hash of both shared secrets together with the
 transcript~\cite{barbosa2024xwing}, instantiated incrementally rather than
 in one shot.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/combiner.pdf}
+\caption{The combiner (top row and centre) and the reduction chain it is
+proved against (bottom). The three encapsulations and the initial PSK are
+absorbed in a fixed order into the chaining value $\mathsf{ck}$; the OSK is
+extracted through a labelled PRF tree and installed as the WireGuard PSK.
+The lower half of the figure is the shape of the argument of
+Section~\ref{s:combiner}: two hops reduce to the component KEMs, and the
+telescoping step assembles them. Schematic; exact line numbers are in
+Table~\ref{tab:sources}.}
+\label{fig:combiner}
+\end{figure*}
+
 \subsection{The Games}
 
 Fix a combiner adversary $\mathcal{A}$ against IND-CCA. We use four games.

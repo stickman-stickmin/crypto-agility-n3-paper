@@ -37,7 +37,7 @@ installed; the four-command chain above is the verified route and is what
 produced the shipped `main.pdf` (15 pages). Do not switch to `latexmk`
 without installing Perl.
 
-## 2. The symbolic model (Table III, upper block)
+## 2. The symbolic model (Table IV, upper block)
 
 ```powershell
 cd repo/proverif
@@ -59,7 +59,7 @@ Recommended ProVerif 2.05 transcript is `out/base.txt`; the four mutants are
 in `mutants/` and differ from the base by one visible fragment each (use
 `git diff --no-index` or any diff tool to check).
 
-## 3. The simulations (Tables II, IV; Figs. 1, 2)
+## 3. The simulations (Table III; Figs. 1 and 3)
 
 ```powershell
 cd repo/data
@@ -84,7 +84,7 @@ python figures/make_figures.py   # -> figures/*.pdf (+ preview/*.png)
 Both scripts read only the CSVs/JSON above. Rebuilding the PDF afterwards
 picks up the regenerated floats.
 
-## 5. The Lean development (Table III, lower block)
+## 5. The Lean development (Table IV, lower block)
 
 ```powershell
 cd repo/lean
