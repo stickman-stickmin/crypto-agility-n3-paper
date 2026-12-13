@@ -737,7 +737,7 @@ transcript, so that re-encapsulating changes the derived key, and (ii)
 evaluates one PRF chain over all component secrets, the hybrid argument of
 \eqref{eq:hop1}--\eqref{eq:hop3} yields an additive bound. Transcript
 absorption is what moves the statement from one-way to CCA: an adversary who
-re-encapsulates to the *same* shared secret still changes
+re-encapsulates to the \emph{same} shared secret still changes
 $\mathsf{ct}_i$ and therefore $\mathsf{ck}_n$. X-Wing reaches the same effect
 with a single hash of both secrets and the transcript, and its analysis
 transfers under the substitution
