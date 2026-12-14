@@ -162,17 +162,40 @@ REKEY/REJECT 常量改小——那会改变被测对象。
 
 ### C.1 取得 v0.2.3 的 Rosenpass
 
-```bash
-# 方式一：预编译（若发行页提供对应架构的二进制，优先）
-#   下载后核对版本： ./rosenpass --version   期望包含 0.2.3 或能从 tag 对应
+发行页有 x86-64 的预编译包，优先用它；**不要为了绕过网络问题换 tag**。
 
-# 方式二：从源码构建（需要网络与 Rust）
+```bash
+# 预编译（4.6 MB）
+curl -L --fail -o rp023.tar \
+  https://github.com/rosenpass/rosenpass/releases/download/v0.2.3/rosenpass-x86_64-linux-0.2.3.tar
+sha256sum rp023.tar   # 53158a8c339e3be1a9520b91c33a9e83eab05ea49af346cdb7e6eec522f2318b
+rm -rf rpx && mkdir rpx && tar -xf rp023.tar -C rpx    # -> rpx/bin/{rosenpass,rp}
+sudo install -m755 rpx/bin/rosenpass /usr/local/bin/rosenpass
+sudo install -m755 rpx/bin/rp /usr/local/bin/rp
+rosenpass --version   # 期望 0.2.3
+```
+
+**跑实验的机器不能出网时**，只在"能出网的机器上下载"这一步换地方，其余完全一样：下载同一个
+URL、核对上面的 sha256、把 4.6 MB 的文件送进去（scp / 共享目录 / U 盘都行），再解包安装。
+
+```bash
+# 在能出网的机器上
+curl -L --fail -o rp023.tar <同一个 URL> && sha256sum rp023.tar
+scp rp023.tar lab@<host>:/tmp/
+# 在实验机上
+mkdir -p ~/dist && mv /tmp/rp023.tar ~/dist/ && ls -l ~/dist/
+```
+
+注意 `rp` 没有 `--version`（它只认 `genkey|pubkey|exchange`）；判断版本用 `rosenpass --version`。
+
+从源码构建仍然可行（需要网络与 Rust，产物是 `target/release/rosenpass`）：
+
+```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 . "$HOME/.cargo/env"
 git clone https://github.com/rosenpass/rosenpass.git
 cd rosenpass && git checkout 512fe426be9281366d92a910d391fe8ddd72bd10
 cargo build --release
-# 产物：target/release/rosenpass，以及 wg 集成所需的 exchange 配置
 ```
 
 **版本钉定很重要**：论文的所有行号引用都相对 `512fe42`。若只能用别的版本，

@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-14T16:13:04",
-  "git_commit_base": "254001131c8ea77394f92c8797fa310144e35f61",
+  "timestamp": "2026-12-14T16:30:05",
+  "git_commit_base": "45781159249680f55a2f37c0b17aa30c259b182b",
   "working_tree_modified": true,
   "repro": "REPRO.md",
   "hash_input": "each file's content with CRLF normalised to LF; digest is therefore independent of the checkout's line-ending configuration",
@@ -40,8 +40,8 @@
       "bytes": 10101
     },
     "TESTING.md": {
-      "sha256": "d4b1c695a54432de7ef7eb0a45ee2eed9e7647023723128378fd8609c63d8d9a",
-      "bytes": 19578
+      "sha256": "8a5d9f1b700ea8ac802687ba51d28a36c126a13c276e94d23f26144f09633ea6",
+      "bytes": 20535
     },
     "claim_evidence.csv": {
       "sha256": "cdb63fdff3f29f1b6de42209faa93a5715b035fb2a041749fbe5cf434a150a1b",
