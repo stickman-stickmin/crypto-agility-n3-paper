@@ -1,0 +1,181 @@
+== E1: PSK write on one side vs the installed keypair (both-end telemetry) ==
+date_utc: 2026-12-14T14:35:05Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+rosenpass: rosenpass 0.2.3
+cpu: 4  loadavg: 0.17 0.19 0.16
+config: two netns (e1-a/e1-b), one wg0 each, shared PSK, A has B's endpoint, B has no endpoint;
+        no daemon.  Each repeat rebuilds topology, keys and PSKs from scratch.
+polling: ~0.5 s; stop = 2 consecutive failed A->B pings; stop_time := launch time of the first failed probe.
+csv: run,t_s,epoch,side,latest_handshake,psk_fp,ping_ok,event ; t_s is relative to T0 (write on A);
+     side=A row ping_ok is the A->B probe, side=B row ping_ok is the B->A probe; stop uses A->B.
+fingerprints: 16-hex truncated sha256 of the base64 PSK; no key material logged.
+
+================ RUN 1/3 ================
+run 1: keys/PSKs fresh; psk_shared_fp=d44e07e1bfd63694 psk_mismatch_fp=641842eb074d7424
+run 1 baseline: tunnel forwards both ways (A->B rc=0, B->A rc=0)
+  latest-handshakes: A=1797258911 B=1797258911 ; psk_fp A=d44e07e1bfd63694 B=d44e07e1bfd63694
+T0 = 14:35:12.542 UTC : wrote mismatched PSK to A only; psk_fp A=641842eb074d7424 (new) B=d44e07e1bfd63694 (old)
+  T0 - latest_handshake_A = 1.542 s ; T0 - latest_handshake_B = 1.542 s
+  t+12.7s ping A->B ok, B->A ok ; hs_age A=14.2s B=14.2s
+  t+24.4s ping A->B ok, B->A ok ; hs_age A=26.0s B=26.0s
+  t+38.7s ping A->B ok, B->A ok ; hs_age A=40.3s B=40.3s
+  t+54.9s ping A->B ok, B->A ok ; hs_age A=56.4s B=56.4s
+  t+68.5s ping A->B ok, B->A ok ; hs_age A=70.0s B=70.0s
+  t+82.2s ping A->B ok, B->A ok ; hs_age A=83.8s B=83.8s
+  t+97.0s ping A->B ok, B->A ok ; hs_age A=98.5s B=98.5s
+  t+109.9s ping A->B ok, B->A ok ; hs_age A=111.4s B=111.4s
+  t+123.3s ping A->B ok, B->A ok ; hs_age A=124.8s B=124.8s
+  t+135.5s ping A->B ok, B->A ok ; hs_age A=137.0s B=137.0s
+  t+153.1s ping A->B ok, B->A ok ; hs_age A=154.6s B=154.6s
+  t+172.1s ping A->B ok, B->A ok ; hs_age A=173.7s B=173.7s
+  failed A->B probe at t+179.175s (A->B failed, B->A failed); probing again
+-- state at stop (first failed probe at t+179.175s, confirmed at t+182.722s) --
+  outage: lo=178.465s (last ok probe)  point=179.175s (first failed probe)  hi=182.722s (confirmed)
+  handshake ages at first failed probe: A=180.718s  B=180.718s  (latest-handshake A=1797258911 B=1797258911)
+  PSK at stop: A=641842eb074d7424 (mismatch)  B=d44e07e1bfd63694 (shared);  B unchanged: yes; A changed: yes
+  both ends' latest-handshakes: A=1797258911 B=1797258911
+  A: interface: wg0
+  A:   public key: Gigob4OUt6AlO5BpTpH7Nin3zZvObE/beX50AUKAkjk=
+  A:   private key: (hidden)
+  A:   listening port: 51820
+  A: 
+  A: peer: I8deahKtw30ds5xkJqiGdJqcvGKIFIx0jRyGn71mzhQ=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51820
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 7 seconds ago
+  A:   transfer: 63.52 KiB received, 65.54 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: I8deahKtw30ds5xkJqiGdJqcvGKIFIx0jRyGn71mzhQ=
+  B:   private key: (hidden)
+  B:   listening port: 51820
+  B: 
+  B: peer: Gigob4OUt6AlO5BpTpH7Nin3zZvObE/beX50AUKAkjk=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51820
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 7 seconds ago
+  B:   transfer: 65.30 KiB received, 64.68 KiB sent
+  B:   persistent keepalive: every 5 seconds
+T_RESTORE = 14:38:18.362 UTC : shared PSK restored on A only (A=d44e07e1bfd63694 B=d44e07e1bfd63694)
+recovered: tunnel forwards again s after restoring the shared PSK on A (no change on B); hs A=1797259110 B=1797259110; psk_fp=d44e07e1bfd63694
+RUN_SUMMARY run=1 outage_s=179.175 outage_lo_s=178.465 outage_hi_s=182.722 last_hs_age_a_s=180.718 last_hs_age_b_s=180.718 t0_minus_hs_a_s=1.542 t0_minus_hs_b_s=1.542 recovery_s=12.511 psk_fp_shared=d44e07e1bfd63694 psk_fp_mismatch=641842eb074d7424 psk_fp_a_at_stop=641842eb074d7424 psk_fp_b_at_stop=d44e07e1bfd63694 timeout=0
+
+================ RUN 2/3 ================
+run 2: keys/PSKs fresh; psk_shared_fp=8beed23a633807a0 psk_mismatch_fp=2c382c748c3a509f
+run 2 baseline: tunnel forwards both ways (A->B rc=0, B->A rc=0)
+  latest-handshakes: A=1797259116 B=1797259116 ; psk_fp A=8beed23a633807a0 B=8beed23a633807a0
+T0 = 14:38:37.539 UTC : wrote mismatched PSK to A only; psk_fp A=2c382c748c3a509f (new) B=8beed23a633807a0 (old)
+  T0 - latest_handshake_A = 1.539 s ; T0 - latest_handshake_B = 1.539 s
+  t+12.3s ping A->B ok, B->A ok ; hs_age A=13.9s B=13.9s
+  t+24.4s ping A->B ok, B->A ok ; hs_age A=26.0s B=26.0s
+  t+40.6s ping A->B ok, B->A ok ; hs_age A=42.1s B=42.1s
+  t+52.8s ping A->B ok, B->A ok ; hs_age A=54.3s B=54.3s
+  t+68.4s ping A->B ok, B->A ok ; hs_age A=69.9s B=69.9s
+  t+84.2s ping A->B ok, B->A ok ; hs_age A=85.8s B=85.8s
+  t+100.4s ping A->B ok, B->A ok ; hs_age A=101.9s B=101.9s
+  t+111.4s ping A->B ok, B->A ok ; hs_age A=112.9s B=112.9s
+  t+130.3s ping A->B ok, B->A ok ; hs_age A=131.8s B=131.8s
+  t+149.6s ping A->B ok, B->A ok ; hs_age A=151.1s B=151.1s
+  t+162.0s ping A->B ok, B->A ok ; hs_age A=163.5s B=163.5s
+  t+177.7s ping A->B ok, B->A ok ; hs_age A=179.3s B=179.3s
+  failed A->B probe at t+179.590s (A->B failed, B->A failed); probing again
+-- state at stop (first failed probe at t+179.590s, confirmed at t+183.391s) --
+  outage: lo=179.128s (last ok probe)  point=179.590s (first failed probe)  hi=183.391s (confirmed)
+  handshake ages at first failed probe: A=181.129s  B=181.129s  (latest-handshake A=1797259116 B=1797259116)
+  PSK at stop: A=2c382c748c3a509f (mismatch)  B=8beed23a633807a0 (shared);  B unchanged: yes; A changed: yes
+  both ends' latest-handshakes: A=1797259116 B=1797259116
+  A: interface: wg0
+  A:   public key: SoyhXDcw81HnrA715xmNb+8jZuFOBL+Hvl+9Rp2m/Go=
+  A:   private key: (hidden)
+  A:   listening port: 51820
+  A: 
+  A: peer: PEZdATmDRPZfHFomz69DuZTeAM3P7Gsxm6Zf2IO4bhU=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51820
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 8 seconds ago
+  A:   transfer: 61.87 KiB received, 63.95 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: PEZdATmDRPZfHFomz69DuZTeAM3P7Gsxm6Zf2IO4bhU=
+  B:   private key: (hidden)
+  B:   listening port: 51820
+  B: 
+  B: peer: SoyhXDcw81HnrA715xmNb+8jZuFOBL+Hvl+9Rp2m/Go=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51820
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 8 seconds ago
+  B:   transfer: 63.80 KiB received, 63.04 KiB sent
+  B:   persistent keepalive: every 5 seconds
+T_RESTORE = 14:41:44.175 UTC : shared PSK restored on A only (A=8beed23a633807a0 B=8beed23a633807a0)
+recovered: tunnel forwards again s after restoring the shared PSK on A (no change on B); hs A=1797259307 B=1797259307; psk_fp=8beed23a633807a0
+RUN_SUMMARY run=2 outage_s=179.590 outage_lo_s=179.128 outage_hi_s=183.391 last_hs_age_a_s=181.129 last_hs_age_b_s=181.129 t0_minus_hs_a_s=1.539 t0_minus_hs_b_s=1.539 recovery_s=2.882 psk_fp_shared=8beed23a633807a0 psk_fp_mismatch=2c382c748c3a509f psk_fp_a_at_stop=2c382c748c3a509f psk_fp_b_at_stop=8beed23a633807a0 timeout=0
+
+================ RUN 3/3 ================
+run 3: keys/PSKs fresh; psk_shared_fp=2f2a101acb5061bc psk_mismatch_fp=0d8639c2072cae7e
+run 3 baseline: tunnel forwards both ways (A->B rc=0, B->A rc=0)
+  latest-handshakes: A=1797259312 B=1797259312 ; psk_fp A=2f2a101acb5061bc B=2f2a101acb5061bc
+T0 = 14:41:53.139 UTC : wrote mismatched PSK to A only; psk_fp A=0d8639c2072cae7e (new) B=2f2a101acb5061bc (old)
+  T0 - latest_handshake_A = 1.139 s ; T0 - latest_handshake_B = 1.139 s
+  t+12.7s ping A->B ok, B->A ok ; hs_age A=13.8s B=13.8s
+  t+31.2s ping A->B ok, B->A ok ; hs_age A=32.3s B=32.3s
+  t+42.3s ping A->B ok, B->A ok ; hs_age A=43.4s B=43.4s
+  t+54.2s ping A->B ok, B->A ok ; hs_age A=55.4s B=55.4s
+  t+72.3s ping A->B ok, B->A ok ; hs_age A=73.4s B=73.4s
+  t+86.6s ping A->B ok, B->A ok ; hs_age A=87.8s B=87.8s
+  t+105.1s ping A->B ok, B->A ok ; hs_age A=106.2s B=106.2s
+  t+122.2s ping A->B ok, B->A ok ; hs_age A=123.3s B=123.3s
+  t+139.9s ping A->B ok, B->A ok ; hs_age A=141.0s B=141.0s
+  t+152.5s ping A->B ok, B->A ok ; hs_age A=153.7s B=153.7s
+  t+167.8s ping A->B ok, B->A ok ; hs_age A=169.0s B=169.0s
+  failed A->B probe at t+180.049s (A->B failed, B->A failed); probing again
+-- state at stop (first failed probe at t+180.049s, confirmed at t+183.519s) --
+  outage: lo=179.115s (last ok probe)  point=180.049s (first failed probe)  hi=183.519s (confirmed)
+  handshake ages at first failed probe: A=181.189s  B=181.189s  (latest-handshake A=1797259312 B=1797259312)
+  PSK at stop: A=0d8639c2072cae7e (mismatch)  B=2f2a101acb5061bc (shared);  B unchanged: yes; A changed: yes
+  both ends' latest-handshakes: A=1797259312 B=1797259312
+  A: interface: wg0
+  A:   public key: TJGSHS5yvGzQrI2BDwBTgpiN7zpoi1Z62/HZWM8Cqiw=
+  A:   private key: (hidden)
+  A:   listening port: 51820
+  A: 
+  A: peer: ZvhuOWLEzIVFhfAdEWQfvSbaVR4ix/Jg4ornZKR9UWE=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51820
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 7 seconds ago
+  A:   transfer: 60.02 KiB received, 62.04 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: ZvhuOWLEzIVFhfAdEWQfvSbaVR4ix/Jg4ornZKR9UWE=
+  B:   private key: (hidden)
+  B:   listening port: 51820
+  B: 
+  B: peer: TJGSHS5yvGzQrI2BDwBTgpiN7zpoi1Z62/HZWM8Cqiw=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51820
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 7 seconds ago
+  B:   transfer: 61.80 KiB received, 61.18 KiB sent
+  B:   persistent keepalive: every 5 seconds
+T_RESTORE = 14:44:59.865 UTC : shared PSK restored on A only (A=2f2a101acb5061bc B=2f2a101acb5061bc)
+recovered: tunnel forwards again s after restoring the shared PSK on A (no change on B); hs A=1797259513 B=1797259513; psk_fp=2f2a101acb5061bc
+RUN_SUMMARY run=3 outage_s=180.049 outage_lo_s=179.115 outage_hi_s=183.519 last_hs_age_a_s=181.189 last_hs_age_b_s=181.189 t0_minus_hs_a_s=1.139 t0_minus_hs_b_s=1.139 recovery_s=13.940 psk_fp_shared=2f2a101acb5061bc psk_fp_mismatch=0d8639c2072cae7e psk_fp_a_at_stop=0d8639c2072cae7e psk_fp_b_at_stop=2f2a101acb5061bc timeout=0
+
+================ E1 SUMMARY ================
+outage_s values: 179.175 179.590 180.049
+outage_s: n=3 min=179.175 max=180.049 mean=179.605 median=179.590
+per-run lines:
+RUN_SUMMARY run=1 outage_s=179.175 outage_lo_s=178.465 outage_hi_s=182.722 last_hs_age_a_s=180.718 last_hs_age_b_s=180.718 t0_minus_hs_a_s=1.542 t0_minus_hs_b_s=1.542 recovery_s=12.511 psk_fp_shared=d44e07e1bfd63694 psk_fp_mismatch=641842eb074d7424 psk_fp_a_at_stop=641842eb074d7424 psk_fp_b_at_stop=d44e07e1bfd63694 timeout=0
+RUN_SUMMARY run=2 outage_s=179.590 outage_lo_s=179.128 outage_hi_s=183.391 last_hs_age_a_s=181.129 last_hs_age_b_s=181.129 t0_minus_hs_a_s=1.539 t0_minus_hs_b_s=1.539 recovery_s=2.882 psk_fp_shared=8beed23a633807a0 psk_fp_mismatch=2c382c748c3a509f psk_fp_a_at_stop=2c382c748c3a509f psk_fp_b_at_stop=8beed23a633807a0 timeout=0
+RUN_SUMMARY run=3 outage_s=180.049 outage_lo_s=179.115 outage_hi_s=183.519 last_hs_age_a_s=181.189 last_hs_age_b_s=181.189 t0_minus_hs_a_s=1.139 t0_minus_hs_b_s=1.139 recovery_s=13.940 psk_fp_shared=2f2a101acb5061bc psk_fp_mismatch=0d8639c2072cae7e psk_fp_a_at_stop=0d8639c2072cae7e psk_fp_b_at_stop=2f2a101acb5061bc timeout=0
+
+VERDICT: b -- data stopped at the keypair rejection deadline, not at the write; restoring the shared PSK recovered the tunnel.
+         The installed keypair survived the PSK write on A; the current PSK matched neither side's installed keypair until rekey.
+log: /tmp/e1-out/e1_20261214T143505Z.log
+csv: /tmp/e1-out/e1_20261214T143505Z.csv

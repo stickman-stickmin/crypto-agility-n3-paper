@@ -1,0 +1,125 @@
+\section{Discussion: An Agility Contract and Limits}
+\label{sec:discussion}
+
+\subsection{An Agility Contract}
+
+The findings generalise into a form more useful than a verdict on one
+implementation: a refresh-agility claim should decompose into four clauses, each
+with an owner and each checkable from outside the process that implements it.
+
+\begin{enumerate}
+\item \emph{Rotation, with a deadline and an observer.} Not ``the key is
+  rotated'' but ``a rotation is requested within $T_1$, completes within $T_2$
+  or is reported as failed, and the time of the last completed rotation is
+  readable at interface $I$''. \RP{} satisfies the first part (P1a) and the
+  second conditionally (P1b), and fails the observability part in its production
+  integration (P4).
+\item \emph{A bound enforced by something that outlives the enforcer---and
+  stated for a number of processes.} The quantity to bound is $\kappa$, not the
+  age of the key that encrypts packets, because \WG{} already bounds the latter.
+  Three shapes exist: the artefact that holds the key also holds its age; a
+  supervisor owns the obligation; or the data plane refuses a key past its
+  deadline. None is a protocol change; all change where the timer lives. The
+  clause needs one field that a single-process analysis hides: \emph{which
+  processes must be running for the bound to hold}. Here the answer is both,
+  with ordered successful writes. While both daemons run, $\kappa\le 180$\,s
+  (plus any write delay); with one running, the survivor's erasure ends the
+  composition and produces an outage within two keypair lifetimes; with neither,
+  $\kappa$ is unbounded and nothing reports it; and two failed or overtaken
+  writes can leave a shared old \OSK{} and make $\kappa$ unbounded even with
+  both running. When the condition changes, the failure mode is not a slower
+  bound but a different one---an outage in one regime, an unbounded age in the
+  other.
+\item \emph{Protection state readable from configuration.} A peer either has
+  post-quantum key material or it does not, and that should be readable without
+  inspecting packets. Today the PSK's \emph{presence} is readable at the
+  \code{wg} layer; its provenance and age are not. An interface that reported
+  the last successful \OSK{} installation time, and whether the configured PSK
+  equals the value written by \RP{}, would close both P4 and the external part
+  of P5.
+\item \emph{Fail-closed understood as an availability decision with a delay.}
+  Erasing on expiry is correct and we would not weaken it, but it should be
+  documented and monitored as an outage trigger, separately from the data
+  plane's own health checks---a control-plane partition and a data-plane failure
+  look nothing alike to a monitor that watches only the tunnel. The delay is the
+  part a contract must name: the outage arrives one keypair lifetime after the
+  decision that caused it, so an operator who alerts on the decision has
+  $180$\,s more warning than one who alerts on the tunnel. The decision record
+  must also be tied to the write outcome: on the pinned source it is printed
+  before \code{wg} is spawned, and a failed or overtaken write can leave the
+  interface different from what the record reports.
+\end{enumerate}
+
+A clause of the form ``the key is rotated every $T$'' is not checkable unless
+it names the artefact that is bounded, because \WG{} and \RP{} each bound a
+different one and neither bounds the composition when both processes stop.
+Nothing here is specific to \RP{}: any design that installs refreshed key
+material into a data plane---IPsec with an external key daemon, TLS with an
+external key provider, a MACsec controller---has the same split between the
+process that owns the timer and the state that outlives it.
+
+\subsection{Limitations}
+
+\emph{One host is not a deployment.} The experiments run in two network
+namespaces on one host, joined by a veth pair, with one software \WG{} interface
+per namespace. They settle the claim on which every timing correction rests: a
+PSK write does not invalidate the installed keypair, and the outage arrives at
+the keypair's own deadline (E1). What the setting does not provide is a network:
+no two-host routing, no MTU discovery, no NAT, no arrival process for loss, and
+a keepalive interval we chose. The intervals therefore calibrate the model's
+\emph{shape}---which event precedes which, and by roughly how long---not its
+behaviour under a real path. Loss and burst behaviour are exactly what this
+setting cannot produce; E4's in-flight window had to be manufactured with
+\code{netem}, so it bounds the cost of a lost handshake, not the frequency of a
+window wide enough to lose one. E2, E3 and E6 use a single-initiator
+configuration to avoid the simultaneous-initiation race; they do not exercise
+the two-initiator path.
+
+\emph{Model-form uncertainty dominates sampling uncertainty.}
+Section~\ref{s:validity} quantifies how a coarser retransmission reading changes
+the answer; the within-model intervals are far narrower than that difference.
+The abstractions still in the model include: at most one handshake in flight at
+a time (the source permits two, and its collision path is not modelled); a fixed
+one-way latency (we report a sensitivity); a pair-level \WG{} replay with a
+$120/180/5$\,s abstraction of the kernel's data-driven rekey and jitter; no
+data-plane loss; no host reboot (a crash is a daemon stop, so the kernel keypair
+survives the both-stopped window, and the both-stopped tunnel stays up only
+while keepalive traffic drives rekeying); and a write pipeline whose delay and
+failure are parameters rather than measured distributions. A reader should treat
+the direction of our numbers as better supported than their magnitude.
+
+\emph{One version, one implementation.} The analysis pins v0.2.3, tag
+\code{v0.2.3}, commit \code{512fe42}. Earlier and later versions may differ in
+exactly the areas that matter, and a second client implementation is not
+covered. Kernel facts are read from Linux 6.8; other kernels may differ.
+
+\emph{Scenario B is conditional.} The crash rates, the log-normal downtime
+distribution, the initial phase and the never-negotiated fractions are inputs,
+not measurements. The hours in Table~\ref{tab:sim} are what one day contains in
+this model at those inputs, not a deployment expectation. We scan the downtime
+shape and the burst length and phase, but other distributions, restart policies
+and fleet-correlation structures are argued only in direction.
+
+\emph{Zero observations are not impossibility.} At $0$, $5$ and $10\%$
+independent loss no erasure occurred in \numZeroCycles{} cycles per level; at
+$30\%$ we observed \numThirtyErased\ in \numThirtyCycles. A zero count cannot
+establish a zero probability: with finitely many retransmissions in a $60$\,s
+window, the probability that all are lost is positive. We report the count, the
+run-level interval and an upper bound, and make no analytic claim that the
+probability is zero. The only structural claim is the qualitative one in
+Section~\ref{s:retrans}: a lost \code{RespHello} is recovered by an
+\code{InitHello} retransmission, not by a \code{RespHello} timer.
+
+\emph{Formal artefacts are bounded.} The ProVerif model is a sensitivity check on
+a single stateful peer, not a refinement; the Lean development is counting
+arithmetic, not a probability argument; and the combiner is not proved IND-CCA
+(Appendix~\ref{app:formal}). No claim in the paper rests on a proof that is not
+there.
+
+\emph{Experiment scale.} E1 was repeated three times, E2 and E3 twice, E4 five
+times per cell, E5 four hundred times per variant, and E6 once. These establish
+event order and show that a single point estimate is not stable; they do not
+estimate a deployment distribution. Keypairs outliving $180$\,s, a version that
+expires keypairs on a PSK change, a supervisor that restarts before the survivor
+erases, or much longer bursts would each move a specific conclusion;
+Table~\ref{tab:experiments} names the falsifier for each experiment.

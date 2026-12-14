@@ -1,0 +1,185 @@
+\section{Experiments on One Host}
+\label{s:experiments}
+
+The simulation asks what the constants imply when composed; the experiments ask
+whether the events it orders happen in the order it says. All six run on one
+host (Linux 6.8.0-155, x86-64) with two network namespaces joined by a veth
+pair, one software \WG{} interface per namespace, \code{wireguard-tools}
+1.0.20210914 and the \RP{} 0.2.3 release binary. Each script writes a
+human-readable log, a per-poll or per-trial CSV telemetry file (timestamps,
+latest-handshake epochs, PSK fingerprints, reachability) and an environment
+header; scripts and raw outputs are committed under \code{experiments/}.
+Intervals are parsed by \code{experiments/analyze\_results.py} into
+\code{results/summary.json}, and the numbers here and in
+Table~\ref{tab:experiments} are macros emitted from that file. Fingerprints are
+truncated hashes; no key material is committed.
+
+Two configuration facts must be stated with the results. E2, E3 and E6 use a
+\emph{single-initiator} configuration (one peer has no endpoint), which avoids
+the simultaneous-initiation race and means these runs do not exercise the
+two-initiator path. E1, E4 and E5 have no \RP{} daemon; E2, E3 and E6 run the
+daemons at the default verbosity with no \code{outfile}, so only those three
+can speak to the daemon-log claim.
+
+\subsection{E1: A PSK Write Does Not Invalidate the Keypair}
+\label{s:exp-e1}
+
+With a tunnel established under a shared PSK, we wrote to one side ($A$) a PSK
+that the other side did not have, and polled reachability and both ends'
+\code{wg show latest-handshakes} and PSK fingerprints once a second. Traffic
+stopped \numEOneOutageMin--\numEOneOutageMax\,s after the write over
+\numEOneRuns\ runs (mean \numEOneOutageMean\,s). At the first failed probe the
+last handshake on both ends was \numEOneLastHsMin--\numEOneLastHsMax\,s old---the
+$180$\,s rejection deadline plus $0.7$--$1.2$\,s of probe latency---and both ends
+reported the same epoch. The write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s
+after that handshake, which is why the outage measured from the write is at the
+$180$\,s deadline (\numEOneOutageMin--\numEOneOutageMax\,s after the write).
+Restoring the shared PSK on $A$ alone recovered the tunnel
+in \numEOneRecoveryMin--\numEOneRecoveryMax\,s (a function of the $5$\,s
+rekey-retry phase and poll granularity), with no intervention on the peer that had not been
+written to; traffic stopping at the write, the falsifying observation, did not
+occur. This is the load-bearing assumption measured rather than argued; its
+precision is a poll interval plus probe timeout, not a constant.
+
+\subsection{E2: One Daemon Killed}
+\label{s:exp-e2}
+
+We sent \code{SIGKILL} to $A$ and left $B$ running. Over \numETwoRuns\ runs, the
+survivor erased its PSK \numETwoEraseMin--\numETwoEraseMax\,s after the kill
+(mean \numETwoEraseMean\,s) and installed a value that no longer matched its
+peer's; the killed side's kernel still held the old value, which the telemetry
+records on both ends. The tunnel kept forwarding for a further
+\numETwoWindowMin--\numETwoWindowMax\,s (mean \numETwoWindowMean\,s) and then
+stopped, \numETwoTotalMin--\numETwoTotalMax\,s after the kill (mean
+\numETwoTotalMean\,s). The stop fell \numETwoLastHsMin--\numETwoLastHsMax\,s
+(mean \numETwoLastHsMean\,s) after the last successful \WG{} handshake---the
+$180$\,s rejection deadline plus poll latency; in one run a VM stall delayed the
+failing probe, and both ends reported the same handshake epoch. Both daemons'
+default-verbosity logs
+contained \numETwoLogBytes{} bytes. The erasure timer is local and does not need
+a handshake to complete; the erasure does not interrupt the data plane, which
+follows one keypair later; the interval in between is the pending-outage state
+observed directly. A single control-plane death therefore converts a silent
+control-plane fault into a data-plane outage two keypair lifetimes later.
+
+\subsection{E3: The Control Port Blocked on Ingress}
+\label{s:exp-e3}
+
+Blocking the \RP{} UDP port on \emph{ingress}---so every \code{sendto} still
+succeeds and the datagrams die on arrival---leaves both daemons running. Over
+\numEThreeRuns\ runs, the sessions erased \numEThreeEraseMin--\numEThreeEraseMax\,s
+after the block (mean \numEThreeEraseMean\,s) and each side wrote its own random
+value, so the two ends disagreed; the tunnel forwarded for a further
+\numEThreeWindowMin--\numEThreeWindowMax\,s and then stopped,
+\numEThreeTotalMin--\numEThreeTotalMax\,s after the block. The stop fell
+\numEThreeHandshakeMin--\numEThreeHandshakeMax\,s after the last successful \WG{}
+handshake, the keypair's own deadline---and the last handshake happened
+\emph{after} the block, because \WG{} keeps rekeying under the still-matching PSK
+until the erasure lands. Removing the rules restored forwarding
+\numEThreeRecoveryMin--\numEThreeRecoveryMax\,s later, within one handshake.
+Both daemons wrote \numEThreeLogBytes{} bytes.
+
+Dropping the port on \emph{egress} instead makes \code{sendto} return
+\code{EPERM}, and \RP{} 0.2.3 propagates a send error out of its event loop: the
+initiator exits at $\Treq$, never reaches its own erasure, and the run measures
+the harness rather than the protocol. A blocked port means the datagrams are not
+received, which is what ingress models; the egress run is kept as a negative
+control under \code{experiments/results/e3/negative/}.
+
+\subsection{E4: A PSK Write Racing an In-Flight Handshake}
+\label{s:exp-e4}
+
+Every write in this experiment goes to both ends with the same value: a write to
+one end alone is a mismatch, not a race. The in-flight window is widened with
+\code{tc netem} ($700$\,ms each way, about $1.4$\,s round trip) so that a write
+can be placed deliberately. The initiation message does not carry the PSK: the
+responder mixes the PSK when it creates its response (at roughly $+0.7$\,s), and
+the initiator mixes the PSK when it consumes that response (at roughly
+$+1.4$\,s). We therefore use three offsets relative to a forced initiation:
+\emph{pre} ($+0.2$\,s, before the responder has received the initiation),
+\emph{inflight} ($+0.9$\,s, after the responder has created its response under
+the old PSK and before the initiator consumes it), and \emph{post} ($+2.3$\,s
+nominal, after the handshake has completed; host scheduling sometimes delayed
+the write further, but every post write landed after completion), plus a
+no-write baseline. Each cell is run
+five times in each of the two initiation directions; the trial's outcome is the
+time from the forced initiation to the initiating side's new
+\code{latest-handshakes}, with both ends' epochs and a short ping sequence
+recorded afterwards to look for a half-open or silently failed tunnel.
+
+Baseline, pre and post trials completed in \numEFourBaseMed\,s,
+\numEFourPreMed\,s\ and \numEFourPostMed\,s\ (medians over both directions),
+while an in-flight write completed in \numEFourWinMed\,s: one lost handshake and
+\numEFourWinGap\,s more than the baseline, close to one \WG{} rekey timeout. The
+mechanism is a failure to consume a response created under the old PSK; the
+retry is a fresh initiation after \code{REKEY\_TIMEOUT}, not a stored message. Across the repeats,
+\numEFourExtraWin\ of \numEFourWinN\ in-flight trials showed the extra retry,
+and \numEFourExtraPre\ of \numEFourPreN\ pre and \numEFourExtraPost\ of
+\numEFourPostN\ post trials did. All \numEFourTrials\ trials completed, no trial
+timed out, both ends' \code{latest-handshakes} agreed within $2$\,s in every
+trial, and the final tunnel check passed. The immediate three-ping window had a
+failed probe in \numEFourPingFail\ of \numEFourTrials\ trials, including
+\numEFourBasePingFail\ of \numEFourBaseN\ baseline trials, often in one
+direction only and sometimes after the precheck had to recover the tunnel. The
+probes ran on a virtualized single host where short sleeps overshoot under
+scheduling; in every probe-failing trial both handshake epochs agreed within
+$2$\,s and the PSKs matched. These transient probe losses are not specific to
+the race. We therefore do not claim
+``no half-open state or silent AEAD failure'' beyond what was observed: no
+persistent half-open state, no handshake-epoch disagreement, and forwarding plus
+fresh handshakes at the end.
+
+\subsection{E5: Back-to-Back \code{wg set} Writes Are Not Ordered}
+\label{s:exp-e5}
+
+One namespace, one \WG{} interface, one peer; two \code{wg set ... preshared-key
+/dev/stdin} calls are issued back to back with distinct keys $A$ and $B$, the
+second issued immediately after the first, and the installed value is read back
+after both children exit. If the read-back is $A$, the older write won. We run
+\numEFivePlainN\ trials with no delay, \numEFiveDelayedN\ trials in which the
+first child is delayed by $50$\,ms, and \numEFiveDelayedTwoHundredN\ trials with
+a $200$\,ms delay (forced scheduling delays, mirroring a slow fork/exec). In the
+plain variant the older value won in \numEFivePlainK\ trials
+(\numEFivePlainPct\%, 95\% Wilson interval \numEFivePlainLo--\numEFivePlainHi\%);
+with the $50$\,ms delay in \numEFiveDelayedK\ trials (\numEFiveDelayedPct\%,
+\numEFiveDelayedLo--\numEFiveDelayedHi\%) and with $200$\,ms in
+\numEFiveDelayedTwoHundredK\ trials (\numEFiveDelayedTwoHundredPct\%). The plain
+counts per block of $100$ ranged from \numEFivePlainBlockMin{} to
+\numEFivePlainBlockMax; both children exited successfully in all trials except
+where the log records an error (none did).
+
+This is a kernel-level statement about two netlink updates issued without
+serialisation: the kernel applies updates in arrival order, so a slower first
+child arrives later and its older value is applied last. It is not a statement
+that the kernel loses or interleaves updates, and not an estimate of how often
+a daemon leaves an old value: a real rotation issues two writes per handshake
+to two different peers $120$\,s apart, and overlap requires two handshakes
+completing close together. The source provides no ordering guarantee, and on
+this kernel request order did not determine the installed value in a
+substantial fraction of back-to-back trials.
+
+\subsection{E6: Both Daemons Stopped}
+\label{s:exp-e6}
+
+The frozen state has no daemon left to measure it, so this experiment measures
+it from outside. With a tunnel established and a refresh observed (the
+pre-kill telemetry records the PSK changing at the normal cadence), we sent
+\code{SIGKILL} to both daemons and observed the tunnel for \numESixObserveS\,s.
+Throughout, all \numESixPolls{} health polls passed, both ends' PSK fingerprints
+stayed equal and unchanged, and both ends' \code{latest-handshakes} kept
+advancing (\numESixRekeyCount{} \WG{} rekeys under the same configured PSK). At
+the end of the observation, the last shared \OSK{} was older than
+\numESixOskAgeS\,s (range \numESixOskAgeS--\numESixOskAgeHi\,s) and more than
+one keypair lifetime; the daemons had written \numESixLogBytes{} bytes. This is
+the silent state of Section~\ref{s:frozen} observed directly: the data plane is
+healthy, the composition is stale, and neither fact is recorded anywhere.
+
+\input{tables/tab_experiments}
+
+The experiments fix the shape of single intervals; the simulation counts how
+many such intervals a day holds. E4's window was created with \code{netem}, so
+it bounds the cost of a lost handshake, not how often such a window occurs; E5
+is a micro-benchmark, not a rotation frequency; E6 shows the both-stopped state
+is reachable, not how often a deployment enters it. Nothing here measures a
+channel: loss and burst behaviour are properties of a path between two hosts,
+and there is one host.

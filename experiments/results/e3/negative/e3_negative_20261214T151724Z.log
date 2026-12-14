@@ -1,0 +1,46 @@
+== E3 NEGATIVE CONTROL: egress (OUTPUT) DROP of the Rosenpass UDP port ==
+date_utc: 2026-12-14T15:17:24Z
+host: Linux 6.8.0-155-generic x86_64  kernel: 6.8.0-155-generic
+rosenpass: rosenpass 0.2.3  wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/  iptables: iptables v1.8.10 (nf_tables)
+cpu: 4  loadavg: 0.02 0.07 0.08
+config: single-initiator (B has no endpoint); verbosity Quiet; no outfile.
+trigger: iptables -I OUTPUT -p udp --dport 9999 -j DROP in BOTH namespaces.
+NOTE: this run measures a fatal send error (EPERM); it is NOT evidence about a blocked port.
+csv: run,t_s,epoch,phase,psk_fp_a,psk_fp_b,hs_a,hs_b,ping_a2b,ping_b2a,event.
+daemon A pid=176730 (initiator)  daemon B pid=176731 (responder, no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match (fp=9d7520f4a12fc17b), tunnel forwards
+fresh WG handshake under the shared OSK: hs_A=1797261446 hs_B=1797261446 ; psk_fp A=9d7520f4a12fc17b B=9d7520f4a12fc17b
+
+T_BLOCK = 15:17:31.101 UTC : OUTPUT DROP udp/9999 in both namespaces
+  t+41.221s ping=1/1 psk_fp A=9d7520f4a12fc17b B=9d7520f4a12fc17b hs_A=1797261446 hs_B=1797261446 ; daemons A=alive B=alive
+  t+87.142s ping=1/1 psk_fp A=9d7520f4a12fc17b B=9d7520f4a12fc17b hs_A=1797261446 hs_B=1797261446 ; daemons A=alive B=alive
+  t+123.672s ping=1/1 psk_fp A=9d7520f4a12fc17b B=9d7520f4a12fc17b hs_A=1797261567 hs_B=1797261567 ; daemons A=alive B=alive
+A daemon EXITED at t+126.132s after block (pid 176730 gone); a.rp.log is now 76 bytes
+  last lines of a.rp.log:
+    A: [2026-12-14T15:19:35Z ERROR rosenpass] Operation not permitted (os error 1)
+  t+170.139s ping=1/1 psk_fp A=9d7520f4a12fc17b B=9d7520f4a12fc17b hs_A=1797261567 hs_B=1797261567 ; daemons A=dead B=alive
+ERASE at t+177.180s after block: psk_fp A=9d7520f4a12fc17b  B=1e6b87d11b88ef07  (baseline=9d7520f4a12fc17b) ; A changed=no B changed=yes
+  t+209.702s ping=1/1 psk_fp A=9d7520f4a12fc17b B=1e6b87d11b88ef07 hs_A=1797261567 hs_B=1797261567 ; daemons A=dead B=alive
+  t+245.822s ping=1/1 psk_fp A=9d7520f4a12fc17b B=1e6b87d11b88ef07 hs_A=1797261567 hs_B=1797261567 ; daemons A=dead B=alive
+  t+276.880s ping=1/1 psk_fp A=9d7520f4a12fc17b B=1e6b87d11b88ef07 hs_A=1797261567 hs_B=1797261567 ; daemons A=dead B=alive
+down: first of two consecutive failed A->B probes at t+296.539s after block (confirmed at t+300.787s)
+
+-- daemon state at end of observation --
+A alive=0 (log 76 bytes)  B alive=1 (log 0 bytes)
+T_UNBLOCK = 15:22:34.963 UTC : rules removed
+NOT recovered within 20s after unblocking; A daemon alive=0, B daemon alive=1; psk_fp A=9d7520f4a12fc17b B=1e6b87d11b88ef07
+
+A exit after block          : 126.132s ; EPERM in a.rp.log: yes
+B erase after block         : 177.180s
+block -> down               : 296.539s
+erase -> down               : 119.358s
+last handshake -> down      : 180.640s
+recovered after unblock     : no; A daemon dead at end: yes; B alive at end: yes; PSK mismatch at end: yes
+daemon log bytes            : A=76 B=0
+RUN_SUMMARY run=1 a_exit_s=126.132 b_erase_s=177.180 block_to_down_s=296.539 erase_to_down_s=119.358 last_hs_to_down_s=180.640 a_exit_eperm=1 a_daemon_dead_at_end=1 b_daemon_alive_at_end=1 recovered=0 recovery_s= psk_mismatch=1 log_bytes_a=76 log_bytes_b=0 log_bytes=76
+
+VERDICT: egress DROP makes the initiator exit with EPERM (Operation not permitted), so this trigger measures the harness,
+         not a blocked port; only the responder erases and recovery is impossible because the initiator is gone.
+log: /tmp/e3-neg-out/e3_negative_20261214T151724Z.log
+csv: /tmp/e3-neg-out/e3_negative_20261214T151724Z.csv

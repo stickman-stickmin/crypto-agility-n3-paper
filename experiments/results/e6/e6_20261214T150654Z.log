@@ -1,0 +1,79 @@
+== E6: both Rosenpass daemons SIGKILLed -- frozen state observed from outside ==
+date_utc: 2026-12-14T15:06:54Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+rosenpass: rosenpass 0.2.3
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+cpu: 4  loadavg: 0.16 0.12 0.09
+config: two netns (e6-a/e6-b); WG endpoints on both peers; SINGLE-INITIATOR Rosenpass:
+        B has NO endpoint, only A initiates (NOT a two-initiator test).
+        verbosity = Quiet (default from 'rosenpass gen-config'), no outfile.
+phases: baseline -> wait for first PSK refresh (<= 170s) -> 3s settle -> SIGKILL both -> observe 480s.
+polling: every ~2 s; ping both directions (-W 3), first failure retried once and both outcomes recorded.
+csv: run,t_s,epoch,phase,psk_fp_a,psk_fp_b,hs_a,hs_b,ping_ok_a2b,ping_ok_b2a,ping_retry_used,ping_retry_ok,event.
+     t_s: pre rows relative to baseline; post rows relative to T_KILL (epoch is authoritative).
+fingerprints: 16-hex truncated sha256 of the base64 PSK; no key material logged.
+-- starting both daemons (verbosity=Quiet, no outfile) --
+daemon A pid=167671  daemon B pid=167672  (A initiates; B has no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match and are non-zero; psk_fp=e4fa025f6eca63c1
+fresh WG handshake under the shared OSK: hs_A=1797260816 hs_B=1797260816 ; pings A->B rc=0 B->A rc=0 ; psk_fp A=e4fa025f6eca63c1 B=e4fa025f6eca63c1
+
+-- waiting for the first PSK refresh (default cadence; <= 170s) --
+REFRESH observed at t+130.517s after baseline: psk_fp A=1151596995652f2a B=1151596995652f2a (baseline=e4fa025f6eca63c1); hs_A=1797260936 hs_B=1797260936; ping=1/1
+  the true PSK-change time lies in (128.448s, 130.517s] (poll resolution ~2 s)
+  both ends at new shared value: psk_fp A=1151596995652f2a B=1151596995652f2a ; hs_A=1797260936 hs_B=1797260936 ; A==B: yes
+
+T_KILL = 15:09:10.201 UTC : SIGKILL both daemons (A pid 167671, B pid 167672)
+daemons alive after SIGKILL: A=no B=no
+
+-- observing for 480s after the kill --
+  t+68.729s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797260936 hs_B=1797260936 (hs advances A=0 B=0; daemons A=dead B=dead)
+  t+145.888s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797261057 hs_B=1797261057 (hs advances A=1 B=1; daemons A=dead B=dead)
+  t+219.936s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797261057 hs_B=1797261057 (hs advances A=1 B=1; daemons A=dead B=dead)
+  t+289.596s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797261178 hs_B=1797261178 (hs advances A=2 B=2; daemons A=dead B=dead)
+  t+357.474s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797261298 hs_B=1797261298 (hs advances A=3 B=3; daemons A=dead B=dead)
+  t+428.489s ping=1/1 psk_fp A=1151596995652f2a B=1151596995652f2a hs_A=1797261298 hs_B=1797261298 (hs advances A=3 B=3; daemons A=dead B=dead)
+
+-- state at end --
+  A: interface: wg0
+  A:   public key: 4xehrGa23cyV/A1dsk7JJGFIxsy7HMkJDu/t+WFWAzE=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: vt64OqsC307ifP2TvR39+GK6FK8mfA/hCK1QCP1u/zc=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 11 seconds ago
+  A:   transfer: 66.20 KiB received, 66.68 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: vt64OqsC307ifP2TvR39+GK6FK8mfA/hCK1QCP1u/zc=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: 4xehrGa23cyV/A1dsk7JJGFIxsy7HMkJDu/t+WFWAzE=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 11 seconds ago
+  B:   transfer: 67.05 KiB received, 66.62 KiB sent
+  B:   persistent keepalive: every 5 seconds
+-- daemon logs at default verbosity (Quiet), no outfile: a.rp.log=0 bytes, b.rp.log=0 bytes --
+
+observation window          : 480.363s (T_KILL -> T_END)
+PSK fingerprint at kill    : A=1151596995652f2a B=1151596995652f2a; at end: A=1151596995652f2a B=1151596995652f2a
+PSK unchanged after kill   : yes; equal on both ends throughout: yes
+WG handshakes after kill   : hs_A advances=4, hs_B advances=4 (kernel rekeys under the same PSK)
+pings: polls=201, first-attempt fully ok=201, lost probes=0, polls still failing after retry=0
+OSK age at end             : 483.540s (observed refresh epoch; true value in [483.540s, 485.609s])
+daemon log bytes           : A=0 B=0
+daemons alive at end       : A=no B=no
+RUN_SUMMARY run=1 observe_s=480.363 osk_age_at_end_s=483.540 osk_age_at_end_lo_s=483.540 osk_age_at_end_hi_s=485.609 log_bytes=0 log_bytes_a=0 log_bytes_b=0 psk_changed_after_kill=0 psk_unchanged_after_kill=1 pings_lost=0 pings_lost_after_retry=0 ping_polls=201 ping_polls_first_ok=201 wg_rekeys_after_kill=4 wg_rekeys_a=4 wg_rekeys_b=4 refresh_observed=1 refresh_count=1 forwarded_throughout=1 psk_fp_at_kill=1151596995652f2a psk_fp_at_end=1151596995652f2a baseline_hs_a=1797260936 baseline_hs_b=1797260936
+
+VERDICT: both daemons stopped is a silent frozen state: the tunnel forwarded throughout, both PSK fingerprints stayed
+         equal and unchanged, WG kept rekeying under the same OSK (4 rekeys observed), the OSK reached age 483.540s
+         (>180 s) by the end of the window, and both daemon logs are 0 bytes.
+log: /tmp/e6-out/e6_20261214T150654Z.log
+csv: /tmp/e6-out/e6_20261214T150654Z.csv

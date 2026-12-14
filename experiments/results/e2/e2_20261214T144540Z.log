@@ -1,0 +1,147 @@
+== E2: SIGKILL one Rosenpass daemon (both-end PSK / handshake telemetry) ==
+date_utc: 2026-12-14T14:45:40Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+rosenpass: rosenpass 0.2.3
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+cpu: 4  loadavg: 0.52 0.21 0.16
+config: two netns (e2-a/e2-b); WG endpoints on both peers; SINGLE-INITIATOR Rosenpass:
+        B has NO endpoint, only A initiates Rosenpass handshakes (NOT a two-initiator test).
+        verbosity = Quiet (the default from 'rosenpass gen-config'), no outfile; no exchange overrides.
+baseline: a fresh WG handshake is forced under the shared OSK before T_KILL, then a 5s settle.
+polling: ~1 s (both directions pinged in parallel); stop = 2 consecutive failed A->B pings;
+         down_time := launch time of the first failed probe.
+csv: run,t_s,epoch,phase,psk_fp_a,psk_fp_b,hs_a,hs_b,ping_a2b,ping_b2a,event ; t_s relative to T_KILL.
+fingerprints: 16-hex truncated sha256 of the base64 PSK; no key material logged.
+
+================ RUN 1/2 ================
+-- starting both daemons (verbosity=Quiet, no outfile) --
+daemon A pid=137863  daemon B pid=137864  (A initiates; B has no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match and are non-zero; psk_fp=df4f72bb02b4c840
+fresh WG handshake under the shared OSK: hs_A=1797259542 hs_B=1797259542 ; pings A->B rc=0 B->A rc=0 ; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840
+T_KILL = 14:45:48.118 UTC : SIGKILL daemon A (pid 137863); B keeps running
+  t+36.792s ping ok; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840; hs_age A=42.9s B=42.9s; daemons A=dead B=alive
+  t+63.584s ping ok; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840; hs_age A=69.7s B=69.7s; daemons A=dead B=alive
+  t+94.190s ping ok; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840; hs_age A=100.3s B=100.3s; daemons A=dead B=alive
+  t+131.909s ping ok; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840; hs_age A=18.0s B=18.0s; daemons A=dead B=alive
+  t+171.796s ping ok; psk_fp A=df4f72bb02b4c840 B=df4f72bb02b4c840; hs_age A=57.9s B=57.9s; daemons A=dead B=alive
+ERASE at t+174.249s after kill: psk_fp A=df4f72bb02b4c840  B=dd864bf7be3a07e7  (baseline=df4f72bb02b4c840)
+  A's kernel PSK changed: no; B's changed: yes; A and B differ: yes
+  daemons: A alive=no; B alive=yes
+  t+206.931s ping ok; psk_fp A=df4f72bb02b4c840 B=dd864bf7be3a07e7; hs_age A=93.0s B=93.0s; daemons A=dead B=alive
+  t+234.136s ping ok; psk_fp A=df4f72bb02b4c840 B=dd864bf7be3a07e7; hs_age A=120.3s B=120.3s; daemons A=dead B=alive
+  t+270.203s ping ok; psk_fp A=df4f72bb02b4c840 B=dd864bf7be3a07e7; hs_age A=156.3s B=156.3s; daemons A=dead B=alive
+failed A->B probe at t+294.994s after kill (B->A ping failed); probing again
+down: first of two consecutive failed A->B probes at t+294.994s after kill (confirmed at t+298.741s)
+
+-- state at outage --
+  A: interface: wg0
+  A:   public key: yX25xAV4aUP7CEmf+HvT+1juEW5LVGKPKfjxrSI5ZUU=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: RySwDle6qmVKhpw4ClV4kndWlnyHS7M0pfZnioAiewY=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 7 seconds ago
+  A:   transfer: 67.20 KiB received, 69.23 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: RySwDle6qmVKhpw4ClV4kndWlnyHS7M0pfZnioAiewY=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: yX25xAV4aUP7CEmf+HvT+1juEW5LVGKPKfjxrSI5ZUU=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 7 seconds ago
+  B:   transfer: 69.51 KiB received, 68.79 KiB sent
+  B:   persistent keepalive: every 5 seconds
+
+-- daemon logs at default verbosity (Quiet), no outfile --
+  a.rp.log: 0 bytes   b.rp.log: 0 bytes
+
+kill -> erase      : 174.249s
+erase -> down      : 120.746s   (pending-outage interval: tunnel forwards while PSKs disagree)
+kill -> down       : 294.994s
+last WG handshake -> down : A-age=181.112s B-age=181.112s  (latest-handshake A=1797259662 B=1797259662; epoch quantisation +-1 s)
+PSK at erase: A=df4f72bb02b4c840 (old =baseline)  B=dd864bf7be3a07e7 (new); mismatch=1
+daemon log bytes: A=0 B=0
+RUN_SUMMARY run=1 kill_to_erase_s=174.249 erase_to_down_s=120.746 kill_to_down_s=294.994 last_hs_to_down_s=181.112 last_hs_to_down_a_s=181.112 last_hs_to_down_b_s=181.112 psk_fp_a_at_erase=df4f72bb02b4c840 psk_fp_b_at_erase=dd864bf7be3a07e7 psk_fp_baseline=df4f72bb02b4c840 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+================ RUN 2/2 ================
+-- starting both daemons (verbosity=Quiet, no outfile) --
+daemon A pid=144962  daemon B pid=144963  (A initiates; B has no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match and are non-zero; psk_fp=8ac5ecc98b847c49
+fresh WG handshake under the shared OSK: hs_A=1797259851 hs_B=1797259851 ; pings A->B rc=0 B->A rc=0 ; psk_fp A=8ac5ecc98b847c49 B=8ac5ecc98b847c49
+T_KILL = 14:50:57.318 UTC : SIGKILL daemon A (pid 144962); B keeps running
+  t+27.943s ping ok; psk_fp A=8ac5ecc98b847c49 B=8ac5ecc98b847c49; hs_age A=34.3s B=34.3s; daemons A=dead B=alive
+  t+82.959s ping ok; psk_fp A=8ac5ecc98b847c49 B=8ac5ecc98b847c49; hs_age A=89.3s B=89.3s; daemons A=dead B=alive
+  t+114.652s ping ok; psk_fp A=8ac5ecc98b847c49 B=8ac5ecc98b847c49; hs_age A=121.0s B=121.0s; daemons A=dead B=alive
+  t+147.760s ping ok; psk_fp A=8ac5ecc98b847c49 B=8ac5ecc98b847c49; hs_age A=34.1s B=34.1s; daemons A=dead B=alive
+ERASE at t+174.367s after kill: psk_fp A=8ac5ecc98b847c49  B=7bbcee1acddbe749  (baseline=8ac5ecc98b847c49)
+  A's kernel PSK changed: no; B's changed: yes; A and B differ: yes
+  daemons: A alive=no; B alive=yes
+  t+186.629s ping ok; psk_fp A=8ac5ecc98b847c49 B=7bbcee1acddbe749; hs_age A=72.9s B=72.9s; daemons A=dead B=alive
+  t+221.258s ping ok; psk_fp A=8ac5ecc98b847c49 B=7bbcee1acddbe749; hs_age A=107.6s B=107.6s; daemons A=dead B=alive
+  t+257.073s ping ok; psk_fp A=8ac5ecc98b847c49 B=7bbcee1acddbe749; hs_age A=143.4s B=143.4s; daemons A=dead B=alive
+  t+292.128s ping ok; psk_fp A=8ac5ecc98b847c49 B=7bbcee1acddbe749; hs_age A=178.4s B=178.4s; daemons A=dead B=alive
+failed A->B probe at t+297.268s after kill (B->A ping failed); probing again
+down: first of two consecutive failed A->B probes at t+297.268s after kill (confirmed at t+301.815s)
+
+-- state at outage --
+  A: interface: wg0
+  A:   public key: MJWg1FdiGKgHP/TfgigGY3tzKE4Xwip6OtDT9p7rRBs=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: 3Tr4cBM0dDQ59z2GT5oiqmeape1kha7HLVhJbdYST0Q=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 11 seconds ago
+  A:   transfer: 62.95 KiB received, 64.95 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: 3Tr4cBM0dDQ59z2GT5oiqmeape1kha7HLVhJbdYST0Q=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: MJWg1FdiGKgHP/TfgigGY3tzKE4Xwip6OtDT9p7rRBs=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 11 seconds ago
+  B:   transfer: 65.23 KiB received, 64.54 KiB sent
+  B:   persistent keepalive: every 5 seconds
+
+-- daemon logs at default verbosity (Quiet), no outfile --
+  a.rp.log: 0 bytes   b.rp.log: 0 bytes
+
+kill -> erase      : 174.367s
+erase -> down      : 122.901s   (pending-outage interval: tunnel forwards while PSKs disagree)
+kill -> down       : 297.268s
+last WG handshake -> down : A-age=183.586s B-age=183.586s  (latest-handshake A=1797259971 B=1797259971; epoch quantisation +-1 s)
+PSK at erase: A=8ac5ecc98b847c49 (old =baseline)  B=7bbcee1acddbe749 (new); mismatch=1
+daemon log bytes: A=0 B=0
+RUN_SUMMARY run=2 kill_to_erase_s=174.367 erase_to_down_s=122.901 kill_to_down_s=297.268 last_hs_to_down_s=183.586 last_hs_to_down_a_s=183.586 last_hs_to_down_b_s=183.586 psk_fp_a_at_erase=8ac5ecc98b847c49 psk_fp_b_at_erase=7bbcee1acddbe749 psk_fp_baseline=8ac5ecc98b847c49 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+================ E2 SUMMARY ================
+RUN_SUMMARY run=1 kill_to_erase_s=174.249 erase_to_down_s=120.746 kill_to_down_s=294.994 last_hs_to_down_s=181.112 last_hs_to_down_a_s=181.112 last_hs_to_down_b_s=181.112 psk_fp_a_at_erase=df4f72bb02b4c840 psk_fp_b_at_erase=dd864bf7be3a07e7 psk_fp_baseline=df4f72bb02b4c840 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+RUN_SUMMARY run=2 kill_to_erase_s=174.367 erase_to_down_s=122.901 kill_to_down_s=297.268 last_hs_to_down_s=183.586 last_hs_to_down_a_s=183.586 last_hs_to_down_b_s=183.586 psk_fp_a_at_erase=8ac5ecc98b847c49 psk_fp_b_at_erase=7bbcee1acddbe749 psk_fp_baseline=8ac5ecc98b847c49 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+-- aggregate over completed runs (parsed from RUN_SUMMARY lines) --
+  kill_to_erase_s: n=2 min=174.249 max=174.367 mean=174.308
+  erase_to_down_s: n=2 min=120.746 max=122.901 mean=121.823
+  kill_to_down_s: n=2 min=294.994 max=297.268 mean=296.131
+  last_hs_to_down_s: n=2 min=181.112 max=183.586 mean=182.349
+
+VERDICT: single-daemon SIGKILL is not a silent freeze: the survivor erases, the tunnel keeps forwarding
+         while the PSKs disagree, and goes down at the installed keypair's rejection deadline;
+         both daemon logs at the default verbosity are 0 bytes.
+log: /tmp/e2-out/e2_20261214T144540Z.log
+csv: /tmp/e2-out/e2_20261214T144540Z.csv

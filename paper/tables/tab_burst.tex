@@ -1,0 +1,27 @@
+% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\begin{table*}[!tp]
+\caption{Scenario~A, bursty channel: $\beta$ scanned at $10$, $20$ and $30\%$
+loss; \numRunsBurst{} one-hour runs per cell, stationary phase. Entry:
+erased/cycles, runs with an erasure, rate [cluster bootstrap $95\%$ CI]. At
+$p=30\%$, $\beta=10$\,s: mean down $10$\,s, mean up $23.3$\,s, mean cycle
+$33.3$\,s. Phase and per-stage attempts are in the text; pointwise within-model
+intervals; data \code{scenario\_a\_*.csv}.}
+\label{tab:burst}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}r|ccc|ccc|ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{$p=10\%$} & \multicolumn{3}{c}{$p=20\%$} & \multicolumn{3}{c}{$p=30\%$} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+$\beta$ (s) & erased/cycles & runs & rate (\%) [95\% CI] & erased/cycles & runs & rate (\%) [95\% CI] & erased/cycles & runs & rate (\%) [95\% CI] \\
+\midrule
+5 & 1/14,994 & 1/500 & 0.007 [0.000, 0.020] & 2/14,904 & 2/500 & 0.013 [0.000, 0.034] & 2/14,684 & 2/500 & 0.014 [0.000, 0.034] \\
+10 & 15/14,937 & 15/500 & 0.100 [0.054, 0.154] & 31/14,732 & 31/500 & 0.210 [0.142, 0.285] & 66/14,509 & 61/500 & 0.455 [0.345, 0.572] \\
+20 & 114/14,800 & 99/500 & 0.770 [0.628, 0.920] & 238/14,489 & 189/500 & 1.64 [1.43, 1.84] & 400/14,167 & 275/500 & 2.82 [2.56, 3.10] \\
+40 & 357/14,585 & 252/500 & 2.45 [2.19, 2.71] & 775/14,045 & 406/500 & 5.52 [5.14, 5.94] & 1,213/13,534 & 467/500 & 8.96 [8.51, 9.44] \\
+80 & 581/14,297 & 340/500 & 4.06 [3.74, 4.40] & 1,193/13,505 & 467/500 & 8.83 [8.34, 9.32] & 1,820/12,728 & 498/500 & 14.30 [13.75, 14.87] \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -93,7 +93,7 @@ Process 0 (that is, the initial process):
     {80}out(c, senc(ok,mix(ss,psk0)))
 )
 
-File "C:\Users\33768\WorkBuddy\spaces\2026_12_13_13-26-54\crypto-agility-n3-paper\proverif\rosenpass_refresh.pv", line 93, characters 7-8:
+File "D:\program\paper-v2.1\repo\proverif\rosenpass_refresh.pv", line 100, characters 7-8:
 Warning: identifier kp rebound.
 --  Process 1 (that is, process 0, with let moved downwards):
 (

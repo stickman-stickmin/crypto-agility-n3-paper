@@ -1,296 +1,144 @@
-# 测试说明：E1/E2 已执行，E3/E4 待执行
+# Testing and running the experiments (v8)
 
-本文件是实验方案（protocol）：说明每个实验要做什么、怎么做、必须产出什么，以及什么情况下
-必须停下来而不是猜。
+This revision re-ran the simulation and all six experiments. Status: E1 (3
+repeats), E2 (2), E3 (2), E4 (50 trials), E5 (1,200 trials), E6 (1 run) are in
+`experiments/results/`; the simulation outputs are in `data/`; the paper builds
+from them. No timing experiment is pending. The old 2026-12-13 logs were
+superseded and removed.
 
-**当前状态（v6）**：E1、E2、E3 已在单机 netns 上执行，结果写进论文 §VII-G 与 Table IX，
-日志留档在 `experiments/results/`，正文数字由 `paper/tables/make_numbers.py` 从日志解析。
-E4 未执行，但前置条件已核验（§4.3）。执行时踩到的坑已写回脚本（见 §2.1、§3.4、§4.1），
-照着下面重跑应当一次通过。
+## 0. Prerequisites
 
-总原则：**报告实际输出，不修饰结论**。任何一项如果结果与预期不符，照原样记录——
-论文 §VII-G 与 §VIII-B 已经为"假设被证伪"留了位置。不要为了让数字好看而重跑、筛选或改写。
-
----
-
-## 0. 环境与前置检查
-
-**先跑一条命令**，再决定是否值得占用这台机器：
+- Host: Windows 11 with MiKTeX 25.12 and Python 3.14; the simulation, statistics
+  and generators use only the standard library; figures need matplotlib/numpy.
+- VM: `ubuntu-2404` at `lab@127.0.0.1:2222`, wrapper `E:\vmware\vm.sh` (run from
+  Git Bash; the host sandbox must be off because it blocks loopback). The VM
+  guide is `E:\vmware\说明.md`. Check first:
 
 ```bash
-sudo ./experiments/precheck.sh
+bash /e/vmware/vm.sh doctor
+bash /e/vmware/vm.sh ssh 'cat /proc/loadavg; pgrep -af "exchange-config"'
 ```
 
-它逐项检查内核 WireGuard、root/netns/veth、`ip`/`wg`/`iptables`、Rosenpass 二进制、
-内存与外网，并对 E1–E4 各给一条"能跑/不能跑"的判定；不运行任何实验，只在临时 namespace
-里建一对 veth 然后删掉。有阻断项就先解决，别带着问题开工。
+Expected: `sudo NOPASSWD`, `wireguard loaded`, `wg-tools 1.0.20210914`,
+`rosenpass 0.2.3`, `iptables`, `netem ok`, empty netns, 0 daemons. If Rosenpass
+is missing, reinstall per `E:\vmware\说明.md` §5 (offline tarball in `~/dist/`).
 
-推荐 Ubuntu 22.04/24.04（内核 5.15/6.8，WireGuard 在树内），root 或免密 sudo。
+## 1. Rules for timing runs
 
-```bash
-uname -srm                 # 期望 Linux ... x86_64
-id -u                      # 期望 0；不是 0 则每条命令前加 sudo
-python3 --version          # 期望 >= 3.10
-git --version
-which wg ip ping awk       # 四项都要有；缺 wg 见下
-sudo modprobe wireguard && lsmod | grep -c wireguard   # 期望 >= 1
-sudo ip netns add test-ns && sudo ip netns del test-ns  # 期望无输出
+1. **Exclusive.** The VM is shared. Do not run two timing experiments at once;
+   check load and that no `e[1-6]_` script or `exchange-config` is running.
+2. **No snapshots/savestate while running.** WireGuard and Rosenpass use the
+   monotonic clock; restoring a snapshot stretches time and invalidates every
+   "seconds after" interval. Either power off for a snapshot or wait.
+3. **Clean up.** Each script deletes its own netns/veth at exit and at start.
+   If a run is killed, remove leftovers (`ip netns del ...`, `pkill -9 -f
+   'rosenpass exchange-config'`) before the next run. Scripts use `e1-`, `e2-`,
+   ... prefixed names.
+4. **Non-interactive.** Scripts use `timeout`, `sudo -n`, and no prompts;
+   `vm.sh run` uploads and runs with `VM_TIMEOUT` (default 900 s; E2/E3 need
+   ~600 s, E6 ~1000 s).
+5. Collect the output before the next run: `tar` the outdir inside the VM and
+   `vm.sh get` it, then extract under `experiments/results/<eN>/`.
+
+## 2. Experiments
+
+| id | script | what it measures | ~wall time | repeats |
+| --- | --- | --- | --- | --- |
+| E1 | `e1_psk_swap.sh` | write a PSK one side does not share; both-end handshake ages/PSK fingerprints; first stop; recovery on restoring shared PSK | 3.3 min/run | 3 |
+| E2 | `e2_kill_one.sh` | `SIGKILL` one daemon; survivor erases; both-end PSK fingerprints; outage at keypair rejection; log bytes | 5–6 min/run | 2 |
+| E3 | `e3_block_port.sh` | drop RP UDP/9999 on **ingress** in both namespaces; erasure, mismatch, outage, last handshake; unblock; recovery; log bytes | 5–6 min/run | 2 |
+| E4 | `e4_psk_race.sh` | PSK write at pre/inflight/post offsets in both initiation directions; both-end handshakes; 3-ping probes; final tunnel check | 7–8 min | 2 directions × {baseline 10, pre 5, inflight 5, post 5} = 50 trials |
+| E5 | `e5_wgset_order.sh` | two back-to-back `wg set ... preshared-key /dev/stdin` writes: plain, first delayed 50 ms, first delayed 200 ms; read-back | 5–6 min | 4 blocks × 100 trials × 3 variants = 1,200 |
+| E6 | `e6_both_stop.sh` | kill both daemons after a refresh; 480 s observation: ping, both PSKs, both handshake epochs; pre-kill refresh log | 10–11 min | 1 |
+
+Each script writes a human-readable `.log` (with a UTC timestamp, kernel, wg and
+Rosenpass versions, loadavg, config, and event markers) and a per-poll or
+per-trial CSV telemetry file. Only truncated SHA-256 PSK fingerprints are
+recorded; no key material is written. E2, E3 and E6 use a **single-initiator**
+configuration (one peer has no endpoint) to avoid simultaneous initiation; the
+logs say so. E4 and E5 have no Rosenpass daemon; the daemon-log claim is E2/E3/E6
+only. E3's egress-drop negative control is kept under
+`experiments/results/e3/negative/`.
+
+After all runs:
+
+```powershell
+python experiments/analyze_results.py
 ```
 
-缺少 `wg`：`sudo apt-get update && sudo apt-get install -y wireguard-tools`。
-内核无 `wireguard` 模块（部分容器/云镜像）：
+This parses the logs/CSV into `experiments/results/summary.json`, the only
+experiment input read by `paper/tables/make_numbers.py`. Verify the summary
+against the raw logs before regenerating the paper: `e1.runs` has 3 entries, `e2`
+2, `e3` 2, `e4.trials` 50, `e5` 400 per variant, `e6` 1.
 
-```bash
-sudo apt-get install -y wireguard-go
-# 然后把 e1 脚本里的 `ip -n "$NS" link add wg0 type wireguard`
-# 换成先在每个 netns 内启动 wireguard-go wg0（用户态实现）的写法
+## 3. Simulation and statistics checks
+
+```powershell
+cd data
+python test_semantics.py          # 57 checks, ALL PASS (scripted L=0 trajectories)
+python sim_v4.py --smoke          # ~8 s sanity run into sim_v4_smoke/
+python sim_v4.py                  # full run; writes committed CSVs/JSON
+python stats.py --self-test       # 9/9
 ```
 
-若 `ip netns add` 失败（多为受限容器，`CLONE_NEWNET` 被禁），**停止并报告**，
-不要在没有命名空间隔离的宿主上直接改 PSK：那会影响你正在使用的网络。
+Expected: `test_semantics.py` exits 0; `sim_v4.py` prints the checks (no
+transport keypair >180 s, paired frozen == one_stopped, five 24 h segments sum to
+86,400 s, stuck mismatch <= total, no non-finite values); two full runs produce
+byte-identical CSV files. The cycle CSV is intentionally reduced to the cells
+the paper uses; `--all-cycles` produces the full per-cycle file. The summary JSON
+differs between runs only in `elapsed_s`.
 
----
+## 4. Paper and manifest
 
-## 1. 任务 A：验证 manifest 在两种行尾配置下都通过
-
-**为什么**：review v2 §5.5 记录旧 manifest 在任何单一检出上都无法通过（37 条按 LF blob
-取哈希、5 条按 CRLF 渲染取哈希、1 条自指、1 条指向不存在的 `evidence.zip`）。
-v3 改为对"CRLF 归一化为 LF 后的内容"取 SHA-256，声称与检出配置无关。这一条要在
-Linux 上被独立复核，而不是只在作者的 Windows 机器上宣称。
-
-```bash
-cd <repo>
-python3 tools/verify_manifest.py            # 期望：exit 0，最后一行 "0 failed"
-echo "exit=$?"
-
-# 模拟 Windows 检出（core.autocrlf=true）：把全部文本文件转成 CRLF 后再校验
-python3 - <<'EOF'
-import pathlib
-root = pathlib.Path(".")
-n = 0
-for p in root.rglob("*"):
-    if not p.is_file() or ".git" in p.parts:
-        continue
-    b = p.read_bytes()
-    if b"\x00" in b:            # 跳过二进制（pdf/csv 之外的少量二进制）
-        continue
-    if b"\r\n" not in b:
-        p.write_bytes(b.replace(b"\n", b"\r\n"))
-        n += 1
-print("converted to CRLF:", n)
-EOF
-
-python3 tools/verify_manifest.py            # 期望：仍然 exit 0，"0 failed"
-git checkout -- .                           # 还原工作区（若已有未提交改动，改用 git stash）
+```powershell
+cd paper
+pdflatex -interaction=nonstopmode main.tex
+bibtex main
+pdflatex -interaction=nonstopmode main.tex
+pdflatex -interaction=nonstopmode main.tex
+cd ..
+python tools/build_manifest.py
+python tools/verify_manifest.py   # expected: 0 failed
 ```
 
-**必须产出**（写进 `RESULTS.md`）：两次 `verify_manifest.py` 的完整输出、转换的文件数、
-以及 `git status --porcelain` 在还原后是否为空。
+Expected: PDF 18 pages or fewer (hard limit 20), no unresolved references, no
+overfull boxes. Check for stale strings before committing:
 
-**判定**：两次都 `0 failed` → 通过。若 CRLF 之后出现失败，说明归一化没有生效，
-把失败的条目原样贴出来，这是需要修的缺陷，不要修改 manifest 去迁就。
-
----
-
-## 2. 任务 B：E1 —— PSK 写入是否使已安装的 keypair 失效（**已执行**）
-
-**结果**：写入后 **178.7 s** 断流；断流时握手已 3 min 1 s（keypair 在写入前约 2 s 安装），
-故落点是 keypair 自身的 180 s 期限而非写入时刻；恢复共享 PSK 后隧道立即恢复。
-日志 `experiments/results/e1_20261213T121548.log`，判定行 `VERDICT: b`。
-
-### 2.1 执行时修掉的四个脚本 bug（已改在 `e1_psk_swap.sh` 里）
-
-1. `listen-port` 必须写在 `peer` 之前——`peer` 之后的参数全按 peer 解析；
-2. `wg set` 不装路由（只有 `wg-quick` 才装），必须自己 `ip route add`；
-3. 路由要在接口 `up` 之后加，否则 `Device for nexthop is not up`；
-4. 首次 initiation 常丢，不能 `sleep 2` 就判定，须轮询 `latest-handshakes`。
-
-**为什么**：这是论文最承重的假设（§I-D、§VI-C、§VIII-B 都点名它）。E1 只用一台机器：
-两个 network namespace、一个 veth、两侧 WireGuard，**不需要 Rosenpass，也不需要第二台主机**。
-脚本已备：`experiments/e1_psk_swap.sh`。
-
-```bash
-sudo ./experiments/e1_psk_swap.sh ./e1-out
-echo "exit=$?"        # 期望 0（判定为 b）
+```powershell
+Select-String -Path README.md,REPRO.md,TESTING.md,paper\sections\*.tex `
+  -Pattern 'structurally unreachable|four experiments|No testbed|E3/E4 未运行|v7|25 页|Table IX'
 ```
 
-脚本做的事：建立带共享 PSK 的隧道 → 只给 A 侧写入 B 侧不知道的 PSK → 逐秒 ping 计时 →
-按 Δt 出结论 → 恢复共享 PSK 并确认隧道回来。日志落在 `e1-out/e1_<时间戳>.log`。
+Legitimate hits such as "the port becomes unreachable" or "reported ... rather
+than called unreachable" are expected; the old claims (`four experiments`,
+`No testbed`, `E3/E4 未运行`) are gone. `claim_evidence.csv` and
+`paper.spec.yaml` are rewritten for v8; `manifest.json` is rebuilt last.
 
-**判定**（脚本会打印 `VERDICT:` 一行）：
+## 5. Deliverables checklist
 
-| VERDICT 前缀 | 含义 | 对论文的影响 |
-| --- | --- | --- |
-| `a:` Δt < 1 s | PSK 写入立刻使 keypair 失效 | 假设被证伪，§III 的时序结论要整体回退 180 s |
-| `b:` 0 < Δt ≤ 185 s | 断流发生在 keypair 自己的 180 s 期限 | 假设成立，论文的派生结论升级为实测 |
-| `c:` Δt > 185 s | 超期仍未断流 | 计时模型有误，需检查是否根本没触发重握手 |
+- [x] `paper/main.tex` (IEEEtran journal, ≤20 pp) + `paper/main.pdf`
+- [x] `paper/refs.bib` (verified entries, `% verified:` notes)
+- [x] `data/rp_model.py`, `data/sim_v4.py`, `data/test_semantics.py`, `data/stats.py`
+- [x] `data/scenario_a_{runs,cycles}.csv`, `scenario_b_runs.csv`,
+      `sensitivity_v4_{runs,latency}.csv`, `sim_v4_summary.json`
+- [x] `experiments/e1..e6`, `precheck.sh`, `analyze_results.py`, logs + telemetry +
+      `summary.json`
+- [x] `paper/generated/numbers.tex`, `paper/tables/tab_*.tex`,
+      `paper/figures/{refresh_timeline,downgrade_paths}.pdf`
+- [x] `README.md`, `REPRO.md`, `TESTING.md`, `claim_evidence.csv`, `paper.spec.yaml`,
+      `REVISION-RESPONSE-v8.md`
+- [x] `lean/`, `proverif/` headers aligned with the paper; manifest rebuilt
 
-**必须产出**：日志全文；`RESULTS.md` 中记录 Δt（保留一位小数）、`wg show wg0` 在断流时的
-输出、以及恢复是否成功。若判定不是 `b`，明确写"E1 证伪了论文的假设"，并停在那里。
+## 6. Known traps (see also `E:\vmware\说明.md` §7)
 
-**注意**：脚本用 `persistent-keepalive 5` 保证有流量；不要为了"更快看到结果"把
-REKEY/REJECT 常量改小——那会改变被测对象。
-
----
-
-## 3. 任务 C：E2 —— 杀掉 Rosenpass 进程后数据面是否仍然转发（**已执行**）
-
-**结果**：SIGKILL 后存活端 **170.2 s** 擦除并写入不再匹配的值；隧道又转发 **120.3 s**
-（两端值已不同），总计 **290.4 s** 后断流；两端 daemon 在默认 verbosity 下日志共 **0 字节**。
-结论：单端崩溃**确实会**造成中断（推翻旧模型"可用性不受影响"），且不可归因。
-日志 `experiments/results/e2_20261213T124309.log`。
-
-### 3.4 执行时的两个坑
-
-1. 未清场的残留 netns / daemon 会让后续每次运行都以 `File exists` 失败——脚本现在先 `pkill` 再删 namespace；
-2. **两端都配 `endpoint` 会各发起一次握手**，两个会话竞争，两端可能装到不同 OSK，PSK 永不相等。
-   只让一端主动发起（B 的 `[[peers]]` 不写 `endpoint`），这也正是源码角色不对称的用法。
-
-### 3.5 仍未做
-
-E4（握手在途时写 PSK）没有执行，见 §4.3。
-
-**为什么**：E2 检验"冻结"状态：控制面死掉后内核继续按自己的时钟重握手，隧道保持可用，
-而组合年龄 κ 无界增长且无人上报。E2 需要 Rosenpass 二进制；仓库不分发二进制。
-
-### C.1 取得 v0.2.3 的 Rosenpass
-
-```bash
-# 方式一：预编译（若发行页提供对应架构的二进制，优先）
-#   下载后核对版本： ./rosenpass --version   期望包含 0.2.3 或能从 tag 对应
-
-# 方式二：从源码构建（需要网络与 Rust）
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-. "$HOME/.cargo/env"
-git clone https://github.com/rosenpass/rosenpass.git
-cd rosenpass && git checkout 512fe426be9281366d92a910d391fe8ddd72bd10
-cargo build --release
-# 产物：target/release/rosenpass，以及 wg 集成所需的 exchange 配置
-```
-
-**版本钉定很重要**：论文的所有行号引用都相对 `512fe42`。若只能用别的版本，
-在 `RESULTS.md` 里写明实际 commit，并声明结论只在该 commit 上可比。
-
-### C.2 搭两命名空间与隧道
-
-沿用 E1 的拓扑（A: 10.99.1.1/32，B: 10.99.1.2/32，各一个 `wg0`，两侧共享同一个 PSK 文件），
-但**两侧都启动 Rosenpass**，让它按 120 s 周期把 OSK 写进 `wg set ... preshared-key`：
-
-```bash
-# 每个 netns 内各跑一个进程；-v 用默认（Quiet），以复现"默认不可观测"
-ip netns exec wg-e2-a rosenpass exchange <配置> &
-ip netns exec wg-e2-b rosenpass exchange <配置> &
-sleep 300                     # 让它完成至少两轮刷新
-ip netns exec wg-e2-a wg show wg0 preshared-keys   # 记录：PSK 非全零且在变
-```
-
-### C.3 记录基线，然后 SIGKILL
-
-```bash
-# 基线：连续记录 10 分钟，每 10 s 一次
-for i in $(seq 1 60); do
-  date -u +%H:%M:%S
-  ip netns exec wg-e2-a wg show wg0 latest-handshakes
-  ip netns exec wg-e2-a wg show wg0 preshared-keys
-  ip netns exec wg-e2-a ping -c 1 -W 1 10.99.1.2 >/dev/null && echo up || echo DOWN
-  sleep 10
-done | tee baseline.log
-
-sudo pkill -9 -f rosenpass        # 只杀 A 侧；B 侧保留，观察不对称
-date -u +%H:%M:%S > kill.time
-
-# 观察 30 分钟（论文声称 24 h 内隧道不掉；30 分钟足以证伪，不足以证实）
-for i in $(seq 1 180); do ... done | tee after-kill.log
-```
-
-**判定**：
-
-| 观察 | 结论 |
-| --- | --- |
-| 隧道全程 up，`latest-handshakes` 继续前进，PSK 不再变化 | 与论文一致：冻结态存在，κ 在增长而无人上报 |
-| 隧道在 180 s 内 DOWN | 与论文矛盾（可能是别的路径在擦除 PSK），记录并停下来分析 |
-| 有任何日志行报告了"刷新失败" | 与"默认静默"矛盾，记录该行原文 |
-
-**必须产出**：`baseline.log`、`after-kill.log`、`kill.time`、两侧 `wg show` 的完整快照、
-以及 `RESULTS.md` 中的三句话结论（隧道是否保持、PSK 是否停止变化、有无上报）。
-**不要**声称观察了 24 h；把实际观察时长写清楚，并注明论文的 24 h 数字来自仿真而非本实验。
-
----
-
-## 4. 任务 D：E3 —— 封住 Rosenpass 的 UDP 端口（**已执行**）
-
-**结果**：两端 PSK 匹配后，**在接收侧**丢弃 UDP/9999，两端会话都在 **170.9 s** 后退役并各自写入
-随机值（两端值**不同**）；隧道继续转发 **119.7 s**，**290.5 s** 后断流；断流点是**最后一次成功
-握手后 180.8 s**（keypair 自身期限，不是封端口时刻）；解封后 **5.1 s** 恢复；两端日志 0 字节。
-日志 `experiments/results/e3_20261213T132206.log`。
-
-### 4.1 触发方式必须只在接收侧
-
-第一次运行用 `iptables -I OUTPUT -p udp --dport 9999 -j DROP`（连**出向**一起打掉），结果 initiator
-在 `T_stale`≈120 s 就以 `Operation not permitted (os error 1)` 退出。原因已单独验证：在本内核上，
-本地生成的 UDP 包被 DROP 时 `sendto(2)` 返回 **EPERM**，而 Rosenpass 0.2.3 让发送错误直接冒泡出
-事件循环。于是 initiator 根本走不到自己的擦除，解封后也没人再发起握手。
-
-所以：**封端口 = 收不到，不是发不出**。正式运行只在 `INPUT --dport 9999` 上丢弃，`sendto` 全部成功。
-被弃用的那次运行留在 `experiments/results/negative/` 并附说明——两者的差别是"daemon 还在不在"。
-
-### 4.2 为什么断流比封端口晚 290 s 而不是 180 s
-
-封端口只挡住 RP 的 UDP/9999，**WireGuard 自己的握手仍能成功**：在擦除发生之前两端 PSK 依旧匹配，
-WG 会按 `REKEY_AFTER_TIME` 正常重钥匙。实测"最后一次成功握手"就落在封端口之后约 110 s，
-断流因此在 `最后一次握手 + 180 s`。这也是论文 Table IX 的 E3 预测写成"相对最后一次握手"而非
-"相对封端口"的原因。
-
-### 4.3 E4（**已执行**）：窗口拉宽、两端同写、按偏移取对照
-
-**结果**：`tc netem delay 700ms` 两侧把在途窗口从亚毫秒拉到约 1.4 s；同一个强制握手，在不写、
-+0.6 s 写、+1.0 s 写、握手后再写四种情形下分别耗时 **1.41 / 1.44 / 6.50 / 1.41 s**。
-窗口内写入多花的 **5.09 s** 恰好是一个重传间隔（`REKEY_TIMEOUT`），之后自愈，无半开状态、
-无静默 AEAD 失败；实验结束后隧道正常转发。日志 `experiments/results/e4_20261213T134244.log`。
-
-**两个必须做对的地方**：
-
-1. **两端同写同一个值**。只写一端等于制造 PSK 不一致，此后每次握手都失败，隧道一直不通——
-   那是"不一致"，不是"竞态"。我们的第一版探针就犯了这个错，结论全部作废。
-2. **强制握手会带走 A 的 keypair**（只能靠删/加 peer 触发），所以跨组比较的量是
-   "从强制 initiation 到下一次完成握手"的时间，而不是隧道在线时长。
-
-## 5. 任务 E（可选，但强烈建议）：复核可复现性
-
-```bash
-# 仿真：两次运行应字节一致（约 11 s）
-cd data && python3 sim_v2.py --out-dir /tmp/run1 && python3 sim_v2.py --out-dir /tmp/run2
-sha256sum /tmp/run1/*.csv /tmp/run2/*.csv | sort | awk '{print $1}' | uniq -c
-# 期望：每个哈希出现两次
-
-python3 sim_v2_sensitivity.py            # 扩展丢包网格（p=40%/50%），约 3 s
-
-# 表格与图（图需要 matplotlib）
-cd ../paper && python3 tables/make_tables.py && python3 tables/make_numbers.py
-python3 figures/make_figures.py
-pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex
-pdftotext main.pdf - | grep -c $'\f'      # 期望 22
-```
-
-**必须产出**：CSV 哈希对比结果、`git status --porcelain`（应当只有 `main.pdf` 与
-生成的 `*.tex`，若完全一致则应为空）、PDF 页数。
-
----
-
-## 6. 交付物清单（缺一不可）
-
-1. `RESULTS.md`（新建，仓库根目录），包含：
-   - 环境段：发行版、内核、`wg --version`、Python 版本、是否 root；
-   - 任务 A/B/C/D 各一节：命令、原始输出、判定、以及"是否与论文一致"；
-   - 一段"偏差清单"：任何与论文预期不符的观察，逐条列出，不解释原因。
-2. `e1-out/e1_*.log`、`e2/baseline.log`、`e2/after-kill.log`、`e2/kill.time`。
-3. 若产生了新文件，重跑 `python3 tools/build_manifest.py` 并 `python3 tools/verify_manifest.py`，
-   两者输出贴进 `RESULTS.md`。
-4. 一次 commit，消息格式：`experiments: E1/E2 results from <host> on <date>`。
-
-## 7. 禁止事项
-
-- 不要修改论文正文里的任何数字或结论去迎合实验结果；实验与论文不一致时，改论文是作者的决定。
-- 不要把 E1/E2 之外的推断写进 `RESULTS.md`（比如"因此部署是安全的"）。
-- 不要为了得到 `b:` 而反复重跑直到出现期望值；一次运行，如实记录。
-- 不要在非隔离网络环境（宿主默认命名空间）上做 PSK 改写实验。
+- `wg set` does not install routes; add routes after the interface is up.
+- `listen-port` is an interface setting and must precede `peer`.
+- Wait for the first handshake by polling `latest-handshakes`; a fixed `sleep 2`
+  misjudges.
+- Dropping RP's port on **egress** makes `sendto` return `EPERM`, which
+  Rosenpass treats as fatal; E3 drops on ingress only.
+- For the E4 race, write the same value to **both** ends; a one-sided write is a
+  mismatch, not a race.
+- A short 3-ping window immediately after a forced re-initiation can lose probes
+  even in the baseline; E4 reports these separately and does not claim "no
+  half-open state" from them.

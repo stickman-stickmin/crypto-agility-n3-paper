@@ -1,0 +1,129 @@
+== E4: PSK write racing an in-flight WireGuard handshake ==
+date_utc: 2026-12-14T14:23:37Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+rosenpass: rosenpass 0.2.3
+cpu: 4  loadavg: 0.18 0.21 0.09
+config: two netns (e4-a/e4-b), one wg0 each, both peers have endpoints;
+        tc netem 700ms each way; both ends always written the same new PSK; no daemon.
+notes: duration = T0 -> initiating side's latest-handshakes change;
+       T0 = immediately after the remove+re-add peer command that forces the initiation;
+       extra_retry = duration > (baseline median + 2 s); baseline n=10/direction;
+       pre/inflight/post n=5/direction; total 50 trials, order shuffled.
+
+-- bringing the tunnel up at the un-delayed path --
+baseline (no netem): tunnel forwards both directions; psk fp=b3ebd29d167f06be
+-- widening the in-flight window: tc netem 700ms each way --
+rtt min/avg/max/mdev = 1402.201/1410.442/1418.328/6.588 ms, pipe 3
+tunnel forwards both directions at ~1.4 s RTT after netem
+
+-- trial order (shuffled; 50 trials) --
+  A/baseline  B/baseline  B/inflight  B/baseline  A/pre  A/pre  A/inflight  B/baseline  B/baseline  B/baseline  B/inflight  B/post  A/inflight  A/baseline  B/post  A/inflight  A/inflight  B/pre  A/post  B/pre  B/post  B/baseline  B/inflight  A/baseline  B/inflight  B/baseline  A/post  A/baseline  A/pre  B/pre  B/post  A/post  B/pre  B/baseline  A/post  B/inflight  A/baseline  A/baseline  A/baseline  A/post  A/baseline  A/inflight  A/pre  B/post  B/baseline  A/pre  A/baseline  B/baseline  B/pre  A/baseline
+
+-- trials --
+  trial 01 A/baseline rep=1: duration=1.4174s write_at=n/as hs_a=1797258224 hs_b=1797258224 diff=0 resp_delay=0.694s ping=3/2of3 pre=1 notes=ping_fail
+  trial 02 B/baseline rep=1: duration=1.4231s write_at=n/as hs_a=1797258231 hs_b=1797258231 diff=0 resp_delay=0.680s ping=3/3of3 pre=1
+  trial 03 B/inflight rep=1: duration=6.5017s write_at=0.9044s hs_a=1797258242 hs_b=1797258241 diff=1 resp_delay=0.702s ping=3/3of3 pre=1
+  trial 04 B/baseline rep=2: duration=1.4132s write_at=n/as hs_a=1797258249 hs_b=1797258248 diff=1 resp_delay=0.723s ping=3/3of3 pre=1
+  trial 05 A/pre rep=1: duration=1.4225s write_at=0.2043s hs_a=1797258254 hs_b=1797258255 diff=1 resp_delay=0.693s ping=3/3of3 pre=1
+  trial 06 A/pre rep=2: duration=1.4175s write_at=0.2051s hs_a=1797258262 hs_b=1797258262 diff=0 resp_delay=0.693s ping=3/3of3 pre=1
+  trial 07 A/inflight rep=1: duration=6.7258s write_at=0.9045s hs_a=1797258275 hs_b=1797258275 diff=0 resp_delay=0.706s ping=3/3of3 pre=1
+  trial 08 B/baseline rep=3: duration=1.4258s write_at=n/as hs_a=1797258283 hs_b=1797258282 diff=1 resp_delay=0.684s ping=3/1of3 pre=1 notes=ping_fail
+  trial 09 B/baseline rep=4: duration=1.4076s write_at=n/as hs_a=1797258289 hs_b=1797258289 diff=0 resp_delay=0.713s ping=3/3of3 pre=1
+  trial 10 B/baseline rep=5: duration=1.4252s write_at=n/as hs_a=1797258296 hs_b=1797258295 diff=1 resp_delay=0.690s ping=3/3of3 pre=1
+  trial 11 B/inflight rep=2: duration=6.8471s write_at=0.9212s hs_a=1797258308 hs_b=1797258307 diff=1 resp_delay=0.731s ping=2/0of3 pre=1 notes=ping_fail
+  trial 12 B/post rep=1: duration=1.4210s write_at=3.5051s hs_a=1797258323 hs_b=1797258322 diff=1 resp_delay=2.110s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 13 A/inflight rep=2: duration=6.5796s write_at=0.9052s hs_a=1797258335 hs_b=1797258335 diff=0 resp_delay=0.680s ping=3/3of3 pre=1
+  trial 14 A/baseline rep=2: duration=1.4216s write_at=n/as hs_a=1797258341 hs_b=1797258341 diff=0 resp_delay=0.694s ping=3/3of3 pre=1
+  trial 15 B/post rep=2: duration=1.4181s write_at=3.9744s hs_a=1797258348 hs_b=1797258347 diff=1 resp_delay=2.576s ping=3/3of3 pre=1
+  trial 16 A/inflight rep=3: duration=6.9684s write_at=0.9055s hs_a=1797258362 hs_b=1797258363 diff=1 resp_delay=0.655s ping=3/3of3 pre=1
+  trial 17 A/inflight rep=4: duration=6.6705s write_at=0.9073s hs_a=1797258373 hs_b=1797258374 diff=1 resp_delay=0.705s ping=3/3of3 pre=1
+  trial 18 B/pre rep=1: duration=1.4113s write_at=0.2049s hs_a=1797258386 hs_b=1797258385 diff=1 resp_delay=0.697s ping=3/1of3 pre=0 notes=precheck_failed;ping_fail
+  trial 19 A/post rep=1: duration=1.4021s write_at=6.8312s hs_a=1797258393 hs_b=1797258394 diff=1 resp_delay=5.452s ping=3/3of3 pre=1
+  trial 20 B/pre rep=2: duration=1.4110s write_at=0.2060s hs_a=1797258404 hs_b=1797258404 diff=0 resp_delay=0.714s ping=3/3of3 pre=1
+  trial 21 B/post rep=3: duration=1.4258s write_at=2.4535s hs_a=1797258410 hs_b=1797258409 diff=1 resp_delay=1.055s ping=3/3of3 pre=1
+  trial 22 B/baseline rep=6: duration=1.4381s write_at=n/as hs_a=1797258416 hs_b=1797258416 diff=0 resp_delay=0.692s ping=3/3of3 pre=1
+  trial 23 B/inflight rep=3: duration=6.7528s write_at=0.9047s hs_a=1797258427 hs_b=1797258427 diff=0 resp_delay=0.702s ping=3/3of3 pre=1
+  trial 24 A/baseline rep=3: duration=1.4242s write_at=n/as hs_a=1797258435 hs_b=1797258435 diff=0 resp_delay=0.707s ping=3/3of3 pre=1
+  trial 25 B/inflight rep=4: duration=6.7285s write_at=0.9051s hs_a=1797258452 hs_b=1797258452 diff=0 resp_delay=0.697s ping=3/1of3 pre=0 notes=precheck_recovered;ping_fail
+  trial 26 B/baseline rep=7: duration=1.4079s write_at=n/as hs_a=1797258460 hs_b=1797258459 diff=1 resp_delay=0.705s ping=3/3of3 pre=1
+  trial 27 A/post rep=2: duration=1.4242s write_at=3.3683s hs_a=1797258465 hs_b=1797258466 diff=1 resp_delay=1.976s ping=3/3of3 pre=1
+  trial 28 A/baseline rep=4: duration=1.4033s write_at=n/as hs_a=1797258473 hs_b=1797258473 diff=0 resp_delay=0.705s ping=3/3of3 pre=1
+  trial 29 A/pre rep=3: duration=1.4133s write_at=0.2055s hs_a=1797258479 hs_b=1797258479 diff=0 resp_delay=0.698s ping=3/3of3 pre=1
+  trial 30 B/pre rep=3: duration=1.4214s write_at=0.2049s hs_a=1797258486 hs_b=1797258486 diff=0 resp_delay=0.688s ping=3/3of3 pre=1
+  trial 31 B/post rep=4: duration=1.4320s write_at=2.3127s hs_a=1797258493 hs_b=1797258491 diff=2 resp_delay=1.488s ping=0/1of3 pre=1 notes=ping_fail
+  trial 32 A/post rep=3: duration=1.4269s write_at=2.3925s hs_a=1797258505 hs_b=1797258506 diff=1 resp_delay=1.001s ping=2/2of3 pre=0 notes=precheck_failed;ping_fail
+  trial 33 B/pre rep=4: duration=1.4137s write_at=0.2064s hs_a=1797258519 hs_b=1797258518 diff=1 resp_delay=0.698s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 34 B/baseline rep=8: duration=1.4246s write_at=n/as hs_a=1797258525 hs_b=1797258525 diff=0 resp_delay=0.701s ping=3/3of3 pre=1
+  trial 35 A/post rep=4: duration=1.4124s write_at=3.2437s hs_a=1797258531 hs_b=1797258533 diff=2 resp_delay=1.866s ping=3/3of3 pre=1
+  trial 36 B/inflight rep=5: duration=6.6511s write_at=0.9048s hs_a=1797258550 hs_b=1797258549 diff=1 resp_delay=0.697s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 37 A/baseline rep=5: duration=1.4240s write_at=n/as hs_a=1797258555 hs_b=1797258556 diff=1 resp_delay=0.708s ping=2/3of3 pre=1 notes=ping_fail
+  trial 38 A/baseline rep=6: duration=1.4082s write_at=n/as hs_a=1797258567 hs_b=1797258568 diff=1 resp_delay=0.715s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 39 A/baseline rep=7: duration=1.4230s write_at=n/as hs_a=1797258581 hs_b=1797258581 diff=0 resp_delay=0.707s ping=3/2of3 pre=0 notes=precheck_recovered;ping_fail
+  trial 40 A/post rep=5: duration=1.4210s write_at=5.3423s hs_a=1797258589 hs_b=1797258590 diff=1 resp_delay=3.948s ping=2/2of3 pre=1 notes=ping_fail
+  trial 41 A/baseline rep=8: duration=1.4277s write_at=n/as hs_a=1797258604 hs_b=1797258605 diff=1 resp_delay=0.694s ping=1/3of3 pre=0 notes=precheck_recovered;ping_fail
+  trial 42 A/inflight rep=5: duration=6.8326s write_at=0.9825s hs_a=1797258622 hs_b=1797258623 diff=1 resp_delay=0.696s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 43 A/pre rep=4: duration=1.4221s write_at=0.2150s hs_a=1797258634 hs_b=1797258634 diff=0 resp_delay=0.701s ping=2/0of3 pre=0 notes=precheck_recovered;ping_fail
+  trial 44 B/post rep=5: duration=1.4220s write_at=2.5677s hs_a=1797258641 hs_b=1797258641 diff=0 resp_delay=1.174s ping=3/3of3 pre=1
+  trial 45 B/baseline rep=9: duration=1.4021s write_at=n/as hs_a=1797258649 hs_b=1797258648 diff=1 resp_delay=0.704s ping=3/3of3 pre=1
+  trial 46 A/pre rep=5: duration=1.4312s write_at=0.2067s hs_a=1797258655 hs_b=1797258656 diff=1 resp_delay=0.685s ping=3/3of3 pre=1
+  trial 47 A/baseline rep=9: duration=1.4203s write_at=n/as hs_a=1797258661 hs_b=1797258662 diff=1 resp_delay=0.696s ping=3/2of3 pre=1 notes=ping_fail
+  trial 48 B/baseline rep=10: duration=1.4071s write_at=n/as hs_a=1797258673 hs_b=1797258673 diff=0 resp_delay=0.707s ping=3/3of3 pre=0 notes=precheck_failed
+  trial 49 B/pre rep=5: duration=1.4275s write_at=0.2049s hs_a=1797258680 hs_b=1797258680 diff=0 resp_delay=0.684s ping=3/3of3 pre=1
+  trial 50 A/baseline rep=10: duration=1.4312s write_at=n/as hs_a=1797258686 hs_b=1797258686 diff=0 resp_delay=0.678s ping=3/3of3 pre=1
+
+-- post-processing: baseline median and extra-retry flag --
+baseline n=20 median=1.4223s  ->  extra_retry threshold = baseline median + 2.0 s = 3.4223s
+
+-- summary per (direction, offset) and per offset (both directions) --
+  A/baseline   n=10  min/med/mean/max = 1.403/1.422/1.420/1.431  extra_retry=0  ping_fail_trials=5  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=3
+  A/pre        n=5  min/med/mean/max = 1.413/1.422/1.421/1.431  extra_retry=0  ping_fail_trials=1  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=1
+  A/inflight   n=5  min/med/mean/max = 6.580/6.726/6.755/6.968  extra_retry=5  ping_fail_trials=0  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=1
+  A/post       n=5  min/med/mean/max = 1.402/1.421/1.417/1.427  extra_retry=0  ping_fail_trials=2  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=1
+  B/baseline   n=10  min/med/mean/max = 1.402/1.418/1.417/1.438  extra_retry=0  ping_fail_trials=1  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=1
+  B/pre        n=5  min/med/mean/max = 1.411/1.414/1.417/1.427  extra_retry=0  ping_fail_trials=1  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=2
+  B/inflight   n=5  min/med/mean/max = 6.502/6.729/6.696/6.847  extra_retry=5  ping_fail_trials=2  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=2
+  B/post       n=5  min/med/mean/max = 1.418/1.422/1.424/1.432  extra_retry=0  ping_fail_trials=1  timeout=0  hs_disagree=0  psk_mismatch=0  precheck_fail=1
+  -- combined directions --
+  */baseline   n=0 (no completed durations)
+  */pre        n=0 (no completed durations)
+  */inflight   n=0 (no completed durations)
+  */post       n=0 (no completed durations)
+  median gap inflight - baseline = 6.727 - 1.422 = 5.305 s
+
+-- final tunnel check after all trials --
+final: precheck_tunnel=1  ping A->B 3/3  ping B->A 3/3  psk_match=1
+  A: interface: wg0
+  A:   public key: YYAz6a4ZDQlcmLhNiQa2A45bf9TdxJgUnx05A4aMsnU=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: DrA0OLZKCR3wwZXMgOwXrnMfprHMEJXg0jyhAq57cxo=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 6 seconds ago
+  A:   transfer: 1.84 KiB received, 1.93 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: DrA0OLZKCR3wwZXMgOwXrnMfprHMEJXg0jyhAq57cxo=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: YYAz6a4ZDQlcmLhNiQa2A45bf9TdxJgUnx05A4aMsnU=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 6 seconds ago
+  B:   transfer: 3.02 KiB received, 3.02 KiB sent
+  B:   persistent keepalive: every 5 seconds
+
+VERDICT: measured 50 trials (baseline 10/direction; pre/inflight/post 5/direction)
+  completed handshakes: 50/50; timeouts: 0; ping-failing trials: 13; hs-disagreement(>2s) trials: 0
+  baseline median = 1.4223s; extra_retry threshold = 3.4223s
+  The table above is the result: in-flight writes are compared against the baseline and
+  against the pre/post controls; any pre/post trial that needed an extra retry is reported
+  in its own count rather than hidden.
+log: /tmp/e4-out/e4_20261214T142337Z.log
+csv: /tmp/e4-out/e4_20261214T142337Z.csv

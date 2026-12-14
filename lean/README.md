@@ -1,13 +1,16 @@
-# Lean development: the combinatorial core of the combiner reduction
+# Lean development: finite counting arithmetic for a hybrid bound
 
-This directory contains the machine-checked part of claim **C1**: the
-combinatorics that turns per-hop loss terms into the additive bound
-`a 2 <= d 0 + d 1` (two terms).  It is **not** the paper's three-term
-bound `Adv_comb <= 2*eps_M + eps_K + eps_PRF`: the checked statement has two
-loss terms and no PRF term, and Section IV-C of the paper says so.  The cryptographic reductions
-themselves (i.e. that the hop losses *equal* the component advantages) are
-argued on paper and are **not** formalised here; see Section IV-C of the
-paper.
+This directory contains the machine-checked arithmetic that Appendix A of
+the paper describes: the combinatorics that turns per-hop loss hypotheses
+into the additive bound `a 2 <= d 0 + d 1` (two hop terms).  It is **not** the
+paper's three-term sketch `Adv_comb <= 2*eps_M + eps_K + eps_H`: the checked
+statement has two hop terms, no extraction/PRF term, and it assumes the
+per-hop inequalities rather than deriving them.  The cryptographic reductions
+(i.e. that the bad sets of the hops *equal* the component advantages) are
+argued on paper and are **not** formalised here; see Appendix A and the
+Limitations.  The earlier claim that the combiner is IND-CCA whenever any one
+component is has been withdrawn by the paper; nothing in this directory
+establishes it.
 
 ## What is proved
 

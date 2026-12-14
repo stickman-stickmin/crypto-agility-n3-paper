@@ -1,0 +1,39 @@
+% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\providecommand{\cim}[3]{#1\,{\scriptsize[#2,\, #3]}}
+\begin{table*}[!tp]
+\caption{Sensitivity: downtime $\sigma$ at $1.00$\,h$^{-1}$ (one and both
+peers); write pipeline at one-peer $0.20$\,h$^{-1}$ (baseline values in text).
+Mean [run-level bootstrap $95\%$ CI]: hours per $24$\,h; write failures and
+reorders per run. Conditional scenario outputs, not measured distributions.
+Data: \code{data/sensitivity\_v4\_runs.csv}.}
+\label{tab:sensitivity}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\multicolumn{7}{@{}l}{\emph{Downtime shape (log-normal, median $300$\,s) at the highest crash rate}}\\
+setting & down & stuck mismatch & $\kappa>180$ & OSK$>180$ & both stopped & $\ge 1$ stopped \\
+\midrule
+one peer, 1.00/h, sigma=0 & \cim{0.99}{0.97}{1.00} & \cim{1.20}{1.18}{1.22} & \cim{0.10}{0.09}{0.10} & \cim{2.25}{2.22}{2.28} & \cim{0.14}{0.13}{0.15} & \cim{3.55}{3.51}{3.60} \\
+one peer, 1.00/h, sigma=0.8 & \cim{2.52}{2.46}{2.59} & \cim{0.90}{0.88}{0.91} & \cim{0.16}{0.14}{0.19} & \cim{3.57}{3.49}{3.64} & \cim{0.26}{0.24}{0.28} & \cim{4.75}{4.66}{4.83} \\
+one peer, 1.00/h, sigma=1.2 & \cim{4.53}{4.36}{4.69} & \cim{0.73}{0.72}{0.74} & \cim{0.31}{0.26}{0.36} & \cim{5.55}{5.39}{5.72} & \cim{0.54}{0.51}{0.58} & \cim{6.55}{6.39}{6.71} \\
+both peers, 1.00/h, sigma=0 & \cim{0.00}{0.00}{0.01} & \cim{0.00}{0.00}{0.00} & \cim{1.11}{1.09}{1.13} & \cim{1.12}{1.10}{1.14} & \cim{1.84}{1.81}{1.88} & \cim{1.84}{1.81}{1.88} \\
+both peers, 1.00/h, sigma=0.8 & \cim{0.01}{0.00}{0.01} & \cim{0.00}{0.00}{0.00} & \cim{1.83}{1.77}{1.88} & \cim{1.84}{1.78}{1.89} & \cim{2.52}{2.46}{2.58} & \cim{2.52}{2.46}{2.58} \\
+both peers, 1.00/h, sigma=1.2 & \cim{0.01}{0.01}{0.01} & \cim{0.00}{0.00}{0.00} & \cim{2.91}{2.80}{3.04} & \cim{2.93}{2.81}{3.05} & \cim{3.54}{3.42}{3.67} & \cim{3.54}{3.42}{3.67} \\
+\bottomrule
+\end{tabular}
+\smallskip
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\multicolumn{7}{@{}l}{\emph{Write pipeline: delay $D$ (s) and per-write failure probability $f$}}\\
+setting & down & stuck mismatch & $\kappa>180$ & OSK$>180$ & write fail. & reorders \\
+\midrule
+one peer, 0.20/h, D=0,f=0 & \cim{0.56}{0.51}{0.61} & \cim{0.22}{0.21}{0.23} & \cim{0.01}{0.01}{0.02} & \cim{0.78}{0.73}{0.84} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+one peer, 0.20/h, D=0,f=0.01 & \cim{0.62}{0.57}{0.67} & \cim{0.62}{0.60}{0.63} & \cim{0.02}{0.01}{0.02} & \cim{1.03}{0.97}{1.09} & \cim{13.82}{13.33}{14.34} & \cim{0.00}{0.00}{0.00} \\
+one peer, 0.20/h, D=0.5,f=0.01 & \cim{0.61}{0.56}{0.67} & \cim{0.62}{0.60}{0.63} & \cim{0.02}{0.01}{0.03} & \cim{1.03}{0.97}{1.09} & \cim{13.83}{13.32}{14.36} & \cim{0.01}{0.00}{0.01} \\
+one peer, 0.20/h, reorder & \cim{0.56}{0.51}{0.61} & \cim{0.22}{0.21}{0.23} & \cim{0.01}{0.01}{0.02} & \cim{0.78}{0.73}{0.84} & \cim{0.00}{0.00}{0.00} & \cim{0.01}{0.00}{0.01} \\
+\bottomrule
+\end{tabular}
+\end{table*}

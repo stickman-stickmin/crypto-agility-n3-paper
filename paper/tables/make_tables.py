@@ -1,235 +1,638 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate the data-driven table floats from the simulation and solver
-artefacts.
+"""Generate the data-driven table floats of the paper.
 
-Writing tables by hand is how numbers drift, so every data cell of the two
-floats below is emitted here from what the artefacts actually contain:
+Outputs (all in paper/tables/):
+    tab_sens.tex         Scenario A, independent-loss scan (source arm)
+    tab_burst.tex        Scenario A, burst-length scan, phase, per-stage attempts
+    tab_delta.tex        source-faithful arm vs epoch arm at p=30%, 50%
+    tab_sim.tex          Scenario B, 14 configurations, 24 h budget with CIs
+    tab_sensitivity.tex  downtime sigma and write-pipeline sensitivity
+    tab_experiments.tex  E1-E6 summary (Measured filled from macros)
 
-    tables/tab_sim.tex       <- data/sim_v2_summary.json
-                                  Scenario A: per-cycle silent window, erasure
-                                    counts and Wilson intervals, for the
-                                    three-message model and the two-message
-                                    arm
-                                  Scenario B: hours per 24 h per configuration,
-                                    with the keypair-age column that shows the
-                                    correction
-    tables/tab_proverif.tex  <- proverif/out/results.json
+Every data cell is emitted from data/scenario_a_runs.csv,
+data/scenario_a_cycles.csv, data/scenario_b_runs.csv,
+data/sensitivity_v4_runs.csv, data/sim_v4_summary.json and
+experiments/results/summary.json.  The reading and statistics code is shared
+with make_numbers.py (same data layer; run-level cluster bootstrap, exact
+zero-cell bounds).  Numbers in captions are macros from generated/numbers.tex
+where a value is a data result; source constants (120/180/60 s) are typed.
 
-The generator emits complete `table*` floats (not bare tabular bodies) because
-`\\input` of a bare body inside an alignment interacts badly with booktabs'
-`\\noalign` rules.
-
-Usage: python make_tables.py
+Usage: python paper/tables/make_tables.py
 """
-
-import json
+import math
 import pathlib
+import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-REPO = HERE.parent.parent
-DATA = REPO / "data"
-PV = REPO / "proverif"
+sys.path.insert(0, str(HERE))
+import make_numbers as M  # noqa: E402
+from make_numbers import (fint, fl, pct, fnum, getv, read_rows,  # noqa: E402
+                          ScenarioA, ScenarioB, load_exp, WARNINGS)
 
-SECONDS_PER_HOUR = 3600.0
+OUT = HERE
 
-
-def fmt_int(n):
-    """Thousands separator that survives in text mode without siunitx."""
-    return "{:,}".format(n).replace(",", "{,}")
-
-
-# Scenario A (the loss scan) is emitted by make_numbers.py as tab_sens.tex,
-# together with the generated macros of generated/numbers.tex.  It moved there
-# because the scan is the sensitivity analysis of the loss parameter and the
-# effective-attempt column had to be computed from the rate itself (review v2,
-# S3.5 and S5.6 item 12); keeping it in two floats was duplication.
-#
-# Row labels carry the NOMINAL fleet fraction q that the model is run with, not
-# the realised fraction the sampler produced.  The realised value is a sampled
-# statistic (q=0.25 gave 29.0% and 26.8% in the two arms, a +-1.9 sigma draw) and
-# belongs in the "never" column, where it is read from the summary JSON.  The
-# earlier version printed the realised value in the label and the nominal one in
-# the text, which is what review v2 S5.4 objected to.
-LABELS = [
-    ("baseline", "baseline"),
-    ("never-persistent-5pct", "never negotiated, $q=5\\%$, persistent"),
-    ("never-persistent-25pct", "never negotiated, $q=25\\%$, persistent"),
-    ("never-transient-5pct", "never negotiated, $q=5\\%$, transient"),
-    ("never-transient-25pct", "never negotiated, $q=25\\%$, transient"),
-    ("crash-ind-0.05/h", "crash, one peer, $0.05$\\,h$^{-1}$"),
-    ("crash-ind-0.20/h", "crash, one peer, $0.20$\\,h$^{-1}$"),
-    ("crash-ind-1.00/h", "crash, one peer, $1.00$\\,h$^{-1}$"),
-    ("crash-pair-0.05/h", "crash, both peers, $0.05$\\,h$^{-1}$"),
-    ("crash-pair-0.20/h", "crash, both peers, $0.20$\\,h$^{-1}$"),
-    ("crash-pair-1.00/h", "crash, both peers, $1.00$\\,h$^{-1}$"),
-    ("rpblocked-perm", "port blocked, permanent"),
-    ("rpblocked-transient", "port blocked, transient"),
-    ("mixed", "mixed"),
-]
+BURST_BETAS = (5.0, 10.0, 20.0, 40.0, 80.0)
+P_LEVELS = (0.0, 0.05, 0.10, 0.20, 0.30, 0.40, 0.50)
 
 
-# --------------------------------------------------------------- scenario B
-def scenario_b_rows():
-    summary = json.loads((DATA / "sim_v3_summary.json").read_text(encoding="utf-8"))
-    configs = summary["scenario_b"]["configs"]
-
-    def hours(cfg, key):
-        return cfg["mean_hours"][key]
-
-    out = []
-    for key, label in LABELS:
-        if key not in configs:
-            continue
-        c = configs[key]
-        hours_silent = (hours(c, "classic_pq_unprotected_s")
-                        + hours(c, "kappa_gt180_s")
-                        + hours(c, "mismatch_forwarding_s"))
-        out.append(
-            "%-44s & %.1f\\%% & %.2f & %.2f & %.2f & %.2f & %.2f \\\\"
-            % (label, 100 * c["realized_never_negotiated_fraction"],
-               hours(c, "classic_pq_unprotected_s"),
-               hours(c, "kappa_gt180_s"),
-               hours(c, "mismatch_forwarding_s"),
-               hours(c, "dataplane_down_s"),
-               hours_silent))
-    return out
+def _rate_nd(rate):
+    return 3 if rate < 0.01 else 2
 
 
-SIM_HEAD = r"""\begin{table*}[!tp]
-\caption{Scenario~B: $400$ runs of $24$\,h per configuration, hours per
-$24$\,h averaged over runs. Output of the abstract model of
-Section~\ref{s:simulation}, not a measurement of a tunnel; intervals in the
-artefact are within-model. Row labels carry the \emph{nominal} fleet fraction
-$q$; the ``never'' column is the \emph{realised} fraction, a property of the
-sampler. The three silent columns partition forwarding time that no interface
-reports: no post-quantum material, a shared key older than $180$\,s, and a
-disagreement between the two configured values---the state in which the tunnel
-still forwards and the next \WG{} handshake cannot succeed. No configuration
-produces a data-plane key older than $180$\,s, so that column does not appear.
-``One peer'' and ``both peers'' are the two crash regimes of
-Section~\ref{s:simulation}. Emitted from \code{data/sim\_v3\_summary.json}
-by \code{tables/make\_tables.py}.}
+def rate_cell(cs, dagger="0.000$^{\\dagger}$"):
+    """Erasure-rate cell: percent number with cluster-bootstrap CI, or a
+    dagger for a zero cell (the run-level upper bound is in the footnote)."""
+    if cs["k"] == 0:
+        return dagger
+    nd = _rate_nd(cs["rate"])
+    return M.pct_ci(cs["rate"], cs["boot_lo"], cs["boot_hi"], nd)
+
+
+def runs_cell(cs):
+    return "%s/%s" % (fint(cs["any_k"]), fint(cs["R"]))
+
+
+def _cell_or_die(A, **kw):
+    c = A.select(**kw)
+    if not c.R:
+        raise SystemExit("missing Scenario A cell %r" % (kw,))
+    return c.summary()
+
+
+def _zero_bound_pct(R):
+    return 100.0 * M.S.zero_event_upper(R)
+
+
+# ==========================================================================
+# tab_sens
+# ==========================================================================
+def tab_sens(A):
+    rows = []
+    zeros = []
+    for p in P_LEVELS:
+        cs = _cell_or_die(A, arm="src", channel="independent", p=p)
+        if cs["k"] == 0:
+            zeros.append((p, cs))
+        rows.append(
+            "%s & %s & %s & %s & %s & %s & %s & %s & %s \\\\"
+            % (("%g" % (100 * p)), fint(cs["N"]), fint(cs["k"]),
+               runs_cell(cs), rate_cell(cs), fl(cs["win_mean"], 2),
+               fl(cs["win_p95"], 1), fl(cs["win_max"], 1),
+               fl(cs["att_mean"], 2)))
+
+    foot = ""
+    if zeros:
+        R = zeros[0][1]["R"]
+        Ns = {cs["N"] for _, cs in zeros}
+        same_design = (all(cs["R"] == R for _, cs in zeros)
+                       and len(Ns) == 1)
+        if same_design:
+            foot = (
+                "\\par\\vspace{2pt}\n"
+                "\\begin{minipage}{\\linewidth}\\scriptsize\n"
+                "$^{\\dagger}$Zero cells ($p=0,5,10\\%$): 0 erasures in "
+                "\\numZeroRuns\\ runs (\\numZeroCycles\\ cycles each). The "
+                "exact one-sided 95\\% upper bound on the per-run probability "
+                "of any erasure is $1-0.05^{1/R}=$ \\numZeroRunUpperPct\\% "
+                "($R=1{,}000$). A naive two-sided cycle-level Wilson limit "
+                "(\\numNaiveCycleUpperPct\\%) treats the cycles as independent "
+                "and understates that bound by \\numZeroNaiveFactor$\\times$; "
+                "comparison only.\n"
+                "\\end{minipage}\n")
+        else:
+            foot = (
+                "\\par\\vspace{2pt}\n"
+                "\\begin{minipage}{\\linewidth}\\scriptsize\n"
+                "$^{\\dagger}$Zero cell: 0 erasures in $R$ runs; the exact "
+                "one-sided 95\\% upper bound on the per-run probability of any "
+                "erasure is $1-0.05^{1/R}$.\n"
+                "\\end{minipage}\n")
+
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\begin{table*}[!tp]
+\caption{Scenario~A, source-faithful arm: \numRunsA{} one-hour runs per cell;
+erased cycles, runs with an erasure, rate [run-level cluster bootstrap $95\%$
+CI], mean/$p_{95}$/max $W$ per cycle, mean transmissions (``att.''). $W$: earliest
+retirement to next completion or first erasure; floor \numWinFloor\,s, nominal
+ceiling \numWinCap\,s $=\Trej-\Treq$; observed max $60.0$\,s up to $p=40\%$,
+\numFiftyWinMax\,s at $p=50\%$. At $p=0$: \numPZeroAttMean{} transmissions
+($L=0.5$\,s exceeds the first retry delay). Pointwise within-model intervals;
+data \code{scenario\_a\_*.csv}.}
+\label{tab:sens}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$p$ (\%) & cycles & erased & runs & rate (\%) [95\% CI] & mean $W$ (s) & $p_{95}$ (s) & max $W$ (s) & att. \\
+\midrule
+"""
+    tail = "\n\\bottomrule\n\\end{tabular}\n" + foot + "\\end{table*}\n"
+    return head + "\n".join(rows) + tail
+
+
+# ==========================================================================
+# tab_burst
+# ==========================================================================
+def tab_burst(A):
+    # ---- main beta scan at p = 10, 20, 30 (stationary)
+    body = []
+    zero_cells = []
+    for beta in BURST_BETAS:
+        cells = []
+        for p in (0.10, 0.20, 0.30):
+            cs = _cell_or_die(A, arm="src", channel="burst", p=p, beta=beta,
+                              phase="stationary")
+            if cs["k"] == 0:
+                zero_cells.append(cs)
+            cells.append(cs)
+        parts = ["%g" % beta]
+        for cs in cells:
+            parts.append("%s/%s" % (fint(cs["k"]), fint(cs["N"])))
+            parts.append(runs_cell(cs))
+            parts.append(rate_cell(cs))
+        body.append(" & ".join(parts) + " \\\\")
+
+    zero_note = ""
+    if zero_cells:
+        R0 = zero_cells[0]["R"]
+        zb = _zero_bound_pct(R0)
+        if all(c["R"] == R0 for c in zero_cells):
+            zero_note = (
+                "$^{\\dagger}$Zero cell: 0 erasures in %s runs; exact "
+                "one-sided 95\\% upper bound on the per-run probability of "
+                "any erasure $1-0.05^{1/R}=%s\\%%$ ($R=%s$). "
+                % (fint(R0), fl(zb, 2), fint(R0)))
+        else:
+            zero_note = ("$^{\\dagger}$Zero cell: 0 erasures; exact one-sided "
+                         "95\\% upper bound on the per-run probability is "
+                         "$1-0.05^{1/R}$. ")
+
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\begin{table*}[!tp]
+\caption{Scenario~A, bursty channel: $\beta$ scanned at $10$, $20$ and $30\%$
+loss; \numRunsBurst{} one-hour runs per cell, stationary phase. Entry:
+erased/cycles, runs with an erasure, rate [cluster bootstrap $95\%$ CI]. At
+$p=30\%$, $\beta=10$\,s: mean down $10$\,s, mean up $23.3$\,s, mean cycle
+$33.3$\,s. Phase and per-stage attempts are in the text; pointwise within-model
+intervals; data \code{scenario\_a\_*.csv}.}
+\label{tab:burst}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}r|ccc|ccc|ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{$p=10\%$} & \multicolumn{3}{c}{$p=20\%$} & \multicolumn{3}{c}{$p=30\%$} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+$\beta$ (s) & erased/cycles & runs & rate (\%) [95\% CI] & erased/cycles & runs & rate (\%) [95\% CI] & erased/cycles & runs & rate (\%) [95\% CI] \\
+\midrule
+"""
+    tail = "\n\\bottomrule\n\\end{tabular}\n"
+    foot = ""
+    if zero_note:
+        foot = ("\n\\par\\vspace{2pt}\n"
+                "\\begin{minipage}{\\linewidth}\\scriptsize\n"
+                + zero_note + "\n\\end{minipage}\n")
+    return head + "\n".join(body) + tail + foot + "\\end{table*}\n"
+
+
+# ==========================================================================
+# tab_delta
+# ==========================================================================
+def tab_delta(A):
+    rows = []
+    zero_cells = []
+    for p in (0.30, 0.50):
+        for arm, name in (("src", "source-faithful"),
+                          ("perstage", "perstage"),
+                          ("epoch", "epoch")):
+            cs = _cell_or_die(A, arm=arm, channel="independent", p=p)
+            if cs["k"] == 0:
+                zero_cells.append(cs)
+            rows.append(
+                "%s & %s & %s & %s & %s & %s & %s \\\\"
+                % (("%g" % (100 * p)), name, fint(cs["N"]), fint(cs["k"]),
+                   runs_cell(cs), rate_cell(cs), fl(cs["win_mean"], 2)))
+    foot = ""
+    if zero_cells:
+        R = zero_cells[0]["R"]
+        foot = (
+            "\n\\par\\vspace{2pt}\n"
+            "\\begin{minipage}{\\linewidth}\\scriptsize\n"
+            "$^{\\dagger}$Zero cell: 0 erasures in "
+            f"{fint(R)} runs; exact one-sided 95\\% upper bound on the "
+            "per-run probability of any erasure $1-0.05^{1/R}=$ "
+            "\\numZeroRunUpperPct\\% "
+            f"($R={fint(R)}$). The naive two-sided cycle-level Wilson limit "
+            "(\\numZeroNaiveCycleUpperPct\\%) treats cycles as independent "
+            "and understates that bound by \\numZeroNaiveFactor$\\times$; it "
+            "is not used as a headline anywhere.\n"
+            "\\end{minipage}\n")
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\begin{table*}[!tp]
+\caption{Three retransmission readings at $30\%$ and $50\%$ independent loss
+(\numRunsA{} one-hour runs per cell): source-faithful (two-stage), perstage
+(the earlier v3 reading, responder retransmits \code{RespHello} on a timer),
+and epoch (one attempt = three messages, joint success $(1-p)^3$, monotone
+index). Rate: erased/cycles with run-level cluster bootstrap $95\%$ interval;
+mean $W$ over cycles (ratio of per-run window sums for perstage/epoch).
+$^{\dagger}$0 erasures in $R$ runs: exact one-sided 95\% run-level upper
+bound \numZeroRunUpperPct\% ($R=1{,}000$); the naive cycle-level Wilson limit
+(\numZeroNaiveCycleUpperPct\%) is not a run-level statement. Pointwise
+within-model intervals. Data: \code{data/scenario\_a\_*.csv}.}
+\label{tab:delta}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}rlrrrrr@{}}
+\toprule
+$p$ (\%) & arm & cycles & erased & runs & rate (\%) [95\% CI] & mean $W$ (s) \\
+\midrule
+"""
+    return head + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n" + foot + "\\end{table*}\n"
+
+
+# ==========================================================================
+# tab_sim
+# ==========================================================================
+def _sim_group(info):
+    kind = info.get("kind")
+    if kind == "baseline":
+        return 0
+    if kind == "never":
+        return 1
+    if kind == "crash":
+        return 2 if info.get("mode") == "independent" else 3
+    if kind == "block":
+        return 4
+    return 5
+
+
+def _sim_label(label, info):
+    kind = info.get("kind")
+    if kind == "baseline":
+        return "baseline"
+    if kind == "never":
+        q = info.get("q")
+        qs = ("%g\\%%" % (100 * q)) if q is not None else "?"
+        return "never negotiated, $q=%s$, %s" % (
+            qs, info.get("never_kind") or "?")
+    if kind == "crash":
+        rate = info.get("rate")
+        rs = ("%.2f" % rate) if rate is not None else "?"
+        if info.get("mode") == "independent":
+            return "crash, one peer, $%s$\\,h$^{-1}$" % rs
+        return "crash, both peers, $%s$\\,h$^{-1}$" % rs
+    if kind == "block":
+        return ("control port blocked, permanent"
+                if info.get("block") == "perm"
+                else "control port blocked, transient")
+    if kind == "mixed":
+        return "mixed"
+    return label
+
+
+def _cim(stat, scale=1.0 / 3600.0, nd=2):
+    if stat is None:
+        return "--"
+    return "\\cim{%s}{%s}{%s}" % (fl(stat["mean"] * scale, nd),
+                                  fl(stat["lo"] * scale, nd),
+                                  fl(stat["hi"] * scale, nd))
+
+
+def tab_sim(B):
+    rows = []
+    last_group = None
+    order = B.order()
+    for label in order:
+        info = B.info[label]
+        grp = _sim_group(info)
+        if last_group is not None and grp != last_group:
+            rows.append("\\midrule")
+        last_group = grp
+        cells = []
+        for key in ("classic", "kappa", "mismatch_stuck", "down", "frozen",
+                    "one_stopped", "osk_gt180"):
+            cells.append(_cim(B.stat(label, key)))
+        rows.append("%s & %s \\\\" % (_sim_label(label, info),
+                                      " & ".join(cells)))
+
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\providecommand{\cim}[3]{#1\,{\scriptsize[#2,\, #3]}}
+\begin{table*}[!tp]
+\caption{Scenario~B: \numRunsB{} runs of $24$\,h per configuration; hours per
+$24$\,h, mean [run-level bootstrap $95\%$ CI]; \emph{conditional scenario
+outputs} (5\% loss; crash rates per peer or per pair per hour; log-normal
+downtime median $300$\,s, $\sigma=0.8$, shared by the pair; pair-level never
+draws). ``both/$\ge1$ stopped'': no/at least one daemon evaluating deadlines
+(equal in the both-peers arm); ``OSK$>180$'': forwarding on an \OSK{} older
+than $180$\,s; ``mismatch'': stuck disagreement (normal $\approx0.5$\,s
+split-write transient, \numBaseMismatchTotalHours\,h/24\,h at baseline, folded
+into ``healthy''). No data-plane key exceeds $180$\,s (replay invariant);
+``never'' hours $=$ realised fraction $\times24$\,h. Data:
+\code{scenario\_b\_runs.csv}.}
 \label{tab:sim}
 \centering
 \footnotesize
-\begin{tabular}{@{}lrrrrrr@{}}
+\setlength{\tabcolsep}{2.0pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-configuration & never & no PQ key & $\kappa>180$\,s & PSK mismatch & down &
-silent \\
+configuration & no PQ & $\kappa>180$ & mismatch & down & both stopped & $\ge 1$ stopped & OSK$>180$ \\
 \midrule
 """
-
-SIM_MID = r"""\midrule
-%\multicolumn{7}{@{}l}{\emph{(continued)}}\\
-"""
-
-SIM_TAIL = r"""\bottomrule
-\end{tabular}
-\end{table*}
-"""
+    tail = "\n\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
+    return head + "\n".join(rows) + tail
 
 
-ROW = {
-    "base": "base model",
-    "mut_leak": "mutant: PSK on the wire",
-    "mut_static": "mutant: default key on failure",
-    "mut_kp_keep": "mutant: forward past the deadline",
-    "mut_fallback": "mutant: fall back to classic",
-    "mut_kp_ghost": "mutant: packet on an uninstalled keypair",
-}
+# ==========================================================================
+# tab_sensitivity
+# ==========================================================================
+def _sens_groups():
+    """Load sensitivity_v4_runs.csv and group runs by (kind, setting, config).
 
-QUERY_ORDER = ("Q0", "Q1", "Q2", "Q3", "Q4")
+    Returns a list of (info_dict, metrics_dict, n_runs).  Metrics are means
+    with run-level bootstrap 95% intervals."""
+    if not M.SENS_RUNS.exists():
+        raise SystemExit("missing %s -- run data/sim_v4.py first"
+                         % M.SENS_RUNS.name)
+    rows = read_rows(M.SENS_RUNS)
+    if not rows:
+        raise SystemExit("empty %s" % M.SENS_RUNS.name)
+    cols = set(rows[0].keys())
+    factor_candidates = ("kind", "setting", "config", "scenario", "arm",
+                         "label", "condition", "variant", "case", "group")
+    factor_cols = [c for c in factor_candidates if c in cols]
+    keys = list(factor_cols)
+    if not keys:
+        raise SystemExit("sensitivity_v4_runs.csv has no setting/config column")
+    groups = {}
+    for r in rows:
+        k = tuple(r.get(c, "") for c in keys)
+        groups.setdefault(k, []).append(r)
+
+    def mean_ci(rs, aliases):
+        vals = []
+        for r in rs:
+            v = fnum(getv(r, *aliases))
+            if v is not None:
+                vals.append(v)
+        if not vals:
+            return None
+        b = M.S.cluster_bootstrap_mean(vals, nboot=M.NBOOT, seed=M.SEED)
+        return {"mean": b["estimate"], "lo": b["lo"], "hi": b["hi"],
+                "n": len(vals)}
+
+    metric_defs = (
+        ("down", M.B_METRIC_ALIASES["down"]),
+        ("mismatch_stuck", M.B_METRIC_ALIASES["mismatch_stuck"]),
+        ("kappa", M.B_METRIC_ALIASES["kappa"]),
+        ("osk_gt180", M.B_METRIC_ALIASES["osk_gt180"]),
+        ("frozen", M.B_METRIC_ALIASES["frozen"]),
+        ("one_stopped", M.B_METRIC_ALIASES["one_stopped"]),
+        ("write_fail", M.B_METRIC_ALIASES["psk_write_failures"]),
+        ("write_reorder", M.B_METRIC_ALIASES["write_reorder"]),
+        ("psk_writes", M.B_METRIC_ALIASES["psk_writes"]),
+    )
+    out = []
+    for k, rs in groups.items():
+        info = dict(zip(keys, k))
+        metrics = {}
+        for name, aliases in metric_defs:
+            metrics[name] = mean_ci(rs, aliases)
+        out.append((info, metrics, len(rs)))
+    return out
 
 
-def proverif_float():
-    res = json.loads((PV / "out" / "results.json").read_text(encoding="utf-8"))
-    body = []
-    for name in ["base", "mut_leak", "mut_static", "mut_kp_keep",
-                 "mut_fallback", "mut_kp_ghost"]:
-        r = res.get(name, {})
-        cells = []
-        for q in QUERY_ORDER:
-            v = r.get(q, {}).get("result")
-            if v is None:
-                cells.append("--")
-            elif v and name == "base" and q == "Q2":
-                # true because no rule emits the goal: the deadline is
-                # enforced by construction, not by a modelled timer
-                cells.append("$\\dagger$")
-            elif v:
-                cells.append("\\checkmark")
+def tab_sensitivity():
+    groups = _sens_groups()
+    lat = M.load_latency_cells()
+
+    def hours_cell(m):
+        if m is None:
+            return "--"
+        return "\\cim{%s}{%s}{%s}" % (fl(m["mean"] / 3600.0, 2),
+                                      fl(m["lo"] / 3600.0, 2),
+                                      fl(m["hi"] / 3600.0, 2))
+
+    def count_cell(m, nd=2):
+        if m is None:
+            return "--"
+        return "\\cim{%s}{%s}{%s}" % (fl(m["mean"], nd), fl(m["lo"], nd),
+                                      fl(m["hi"], nd))
+
+    def cfg_short(name):
+        info = M._parse_config_key(name)
+        if info["kind"] == "baseline":
+            return "baseline"
+        if info["kind"] == "crash":
+            mode = "one peer" if info["mode"] == "independent" else "both peers"
+            return "%s, %.2f/h" % (mode, info["rate"] or 0.0)
+        return name
+
+    sigma = [g for g in groups
+             if (g[0].get("kind", "").startswith("downtime")
+                 or g[0].get("setting", "").startswith("sigma"))]
+    write = [g for g in groups if g not in sigma]
+
+    def sigma_order(g):
+        info = g[0]
+        cfg = info.get("config", "")
+        setting = info.get("setting", "")
+        try:
+            sv = float(setting.split("=")[1])
+        except Exception:
+            sv = 0.0
+        return (0 if "ind" in cfg else 1 if "pair" in cfg else 2, sv)
+
+    def write_order(g):
+        info = g[0]
+        cfg = info.get("config", "")
+        order = {"D=0,f=0": 0, "D=0.5,f=0": 1, "D=0,f=0.01": 2,
+                 "D=0.5,f=0.01": 3, "reorder": 4}
+        return (0 if cfg == "baseline" else 1,
+                order.get(info.get("setting", ""), 9))
+
+    sigma = sorted(sigma, key=sigma_order)
+    write = sorted(write, key=write_order)
+    keep_write = {
+        ("crash-ind-0.20/h", "D=0,f=0"),
+        ("crash-ind-0.20/h", "D=0,f=0.01"),
+        ("crash-ind-0.20/h", "D=0.5,f=0.01"),
+        ("crash-ind-0.20/h", "reorder"),
+    }
+    write = [g for g in write
+             if (g[0].get("config", ""), g[0].get("setting", ""))
+             in keep_write]
+    # latency sensitivity is described in the prose; no latency rows in the
+    # table (page budget)
+    lat = []
+
+    tabs = []
+    if sigma:
+        rows = []
+        for info, m, _n in sigma:
+            rows.append("%s, %s & %s & %s & %s & %s & %s & %s \\\\"
+                        % (cfg_short(info.get("config", "")),
+                           info.get("setting", ""),
+                           hours_cell(m["down"]),
+                           hours_cell(m["mismatch_stuck"]),
+                           hours_cell(m["kappa"]),
+                           hours_cell(m["osk_gt180"]),
+                           hours_cell(m["frozen"]),
+                           hours_cell(m["one_stopped"])))
+        tabs.append(
+            "\\begin{tabular}{@{}lrrrrrr@{}}\n"
+            "\\toprule\n"
+            "\\multicolumn{7}{@{}l}{\\emph{Downtime shape (log-normal, median "
+            "$300$\\,s) at the highest crash rate}}\\\\\n"
+            "setting & down & stuck mismatch & $\\kappa>180$ & "
+            "OSK$>180$ & both stopped & $\\ge 1$ stopped \\\\\n"
+            "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}")
+
+    if write:
+        rows = []
+        for info, m, _n in write:
+            rows.append("%s, %s & %s & %s & %s & %s & %s & %s \\\\"
+                        % (cfg_short(info.get("config", "")),
+                           info.get("setting", ""),
+                           hours_cell(m["down"]),
+                           hours_cell(m["mismatch_stuck"]),
+                           hours_cell(m["kappa"]),
+                           hours_cell(m["osk_gt180"]),
+                           count_cell(m["write_fail"]),
+                           count_cell(m["write_reorder"])))
+        tabs.append(
+            "\\begin{tabular}{@{}lrrrrrr@{}}\n"
+            "\\toprule\n"
+            "\\multicolumn{7}{@{}l}{\\emph{Write pipeline: delay $D$ (s) and "
+            "per-write failure probability $f$}}\\\\\n"
+            "setting & down & stuck mismatch & $\\kappa>180$ & "
+            "OSK$>180$ & write fail. & reorders \\\\\n"
+            "\\midrule\n" + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}")
+
+    if lat:
+        rows = []
+        zero_lat = []
+        for c in lat:
+            if c["k"] == 0:
+                zero_lat.append(c)
+                rate_s = "0.000$^{\\dagger}$"
             else:
-                cells.append("\\textbf{\\textsf{x}}")
-        body.append(f"{ROW[name]} & " + " & ".join(cells) + " \\\\")
-    return r"""\begin{table*}[!tp]
-\caption{Upper block: ProVerif 2.05 results for the five queries of
-Section~\ref{s:models} against the base model and the five mutants.
-\checkmark{} = the query holds on every trace of the model; $\dagger$ = it
-holds because no rule emits the goal event, i.e.\ the deadline is enforced by
-construction rather than by a modelled timer (Q2, Section~\ref{s:models});
-\textbf{\textsf{x}} = a counterexample was found. The diagonal shows that the
-five queries are falsifiable and mutually discriminating \emph{with respect to
-the abstraction}; it is not a statement about the Rust implementation and does
-not identify a guard in it (Section~\ref{s:models}). Q2 is the restated
-fail-closed query: the model now carries a keypair object, so it can say
-``no packet on a keypair past its deadline'' instead of the unstatable ``no
-forwarding after an erasure''. Lower block: the status of each formal artefact
-and of the paper-level claims they are sometimes taken to support.}
-\label{tab:sym}
+                rate_s = M.pct_ci(c["rate"], c["boot_lo"], c["boot_hi"],
+                                  3 if c["rate"] < 0.01 else 2)
+            ch_s = ("independent" if c["channel"] == "independent"
+                    else "burst, $\\beta=%g$\\,s" % c["beta"])
+            rows.append("%g & %s & %s & %s & %s & %s & %s & %s \\\\"
+                        % (c["L"], ch_s, fint(c["N"]), fint(c["k"]),
+                           "%s/%s" % (fint(c["any_k"]), fint(c["R"])),
+                           rate_s,
+                           fl(c["win_mean"], 2)
+                           if c["win_mean"] is not None else "--",
+                           fl(c["att_mean"], 2)
+                           if c["att_mean"] is not None else "--"))
+        lat_foot = ""
+        if zero_lat:
+            R0 = zero_lat[0]["R"]
+            lat_foot = (
+                "\n\\par\\vspace{2pt}\n"
+                "\\begin{minipage}{\\linewidth}\\scriptsize\n"
+                "$^{\\dagger}$Zero cell: 0 erasures in %s runs; exact "
+                "one-sided 95\\% upper bound on the per-run probability of any "
+                "erasure $1-0.05^{1/R}=%s\\%%$ ($R=%s$).\n"
+                "\\end{minipage}\n" % (fint(R0), fl(_zero_bound_pct(R0), 2),
+                                      fint(R0)))
+        tabs.append(
+            "\\begin{tabular}{@{}lrrrrrrr@{}}\n"
+            "\\toprule\n"
+            "\\multicolumn{8}{@{}l}{\\emph{One-way latency $L$ at $p=30\\%$, "
+            "source arm}}\\\\\n"
+            "$L$ (s) & channel & cycles & erased & runs & rate (\\%) [95\\% CI] "
+            "& mean $W$ (s) & att. \\\\\n"
+            "\\midrule\n" + "\n".join(rows)
+            + "\n\\bottomrule\n\\end{tabular}" + lat_foot)
+
+    body = "\n\\smallskip\n".join(tabs)
+
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\providecommand{\cim}[3]{#1\,{\scriptsize[#2,\, #3]}}
+\begin{table*}[!tp]
+\caption{Sensitivity: downtime $\sigma$ at $1.00$\,h$^{-1}$ (one and both
+peers); write pipeline at one-peer $0.20$\,h$^{-1}$ (baseline values in text).
+Mean [run-level bootstrap $95\%$ CI]: hours per $24$\,h; write failures and
+reorders per run. Conditional scenario outputs, not measured distributions.
+Data: \code{data/sensitivity\_v4\_runs.csv}.}
+\label{tab:sensitivity}
 \centering
 \footnotesize
-\begin{minipage}{0.60\linewidth}
-\centering
-\begin{tabular}{@{}l*{5}{c}@{}}
-\toprule
-model & Q0 & Q1 & Q2 & Q3 & Q4 \\
-\midrule
-""" + "\n".join(body) + r"""
-\bottomrule
-\end{tabular}
-\end{minipage}
-
-\smallskip
-\noindent\emph{Queries:} Q0 the static PSK never reaches the wire; Q1 a key
-used while stale was delivered by a handshake; Q2 no packet rides a keypair
-past its deadline; Q3 classic mode only for a peer that never negotiated;
-Q4 every packet rides a keypair a handshake installed.
-
-\smallskip
-\begin{tabular}{@{}l p{11.6cm}@{}}
-\toprule
-\multicolumn{2}{@{}l}{\emph{Artefact status: what each one does and does not
-establish}}\\
-artefact & establishes / does not establish \\
-\midrule
-\code{proverif/rosenpass\_refresh.pv} & Q0, Q1, Q3, Q4 hold; Q2 holds
-structurally (the post-deadline forwarding rule does not exist). The model
-carries a keypair object, so post-erasure forwarding is now \emph{expressed}:
-\code{Forward} occurs between \code{Erased} and \code{KeypairExpired}.
-Bounded: retry loop unrolled once; no timers. Establishes nothing about the
-Rust code. \\
-\code{proverif/mutants/*.pv} & each of the five queries is falsifiable by a
-one-rule edit, including Q2 and Q4. Does not establish that any code guard is
-correctly modelled. \\
-\code{lean/Combiner.lean} & builds; no \code{sorry}; only \code{propext} and
-\code{Quot.sound}. Two-hop arithmetic over $\mathbb{N}$, counts not
-probabilities; coupling lemma not instantiated. \\
-\eqref{eq:additive}--\eqref{eq:anyone} & paper argument under assumption
-\textup{(Ext)}; the two per-component reductions are not given, so the
-combiner is \emph{not} proved IND-CCA. \\
-\bottomrule
-\end{tabular}
-\end{table*}
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.93}
 """
+    tail = "\n\\end{table*}\n"
+    return head + body + tail
+
+
+# ==========================================================================
+# tab_experiments
+# ==========================================================================
+def tab_experiments(exp):
+    rows = r"""E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs (mean \numEOneOutageMean\,s); last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
+E2: one daemon killed & Survivor erases, tunnel forwards one keypair lifetime, then stops; default logs empty. \emph{Falsifier}: no erasure, outage at the erasure, or nonzero logs. & Erase \numETwoEraseMin--\numETwoEraseMax\,s; down \numETwoWindowMin--\numETwoWindowMax\,s later (total \numETwoTotalMin--\numETwoTotalMax\,s); last hs \numETwoLastHsMin--\numETwoLastHsMax\,s before down; \numETwoLogBytes{} B logs \\
+E3: control port blocked on ingress & Same shape with both daemons alive; last handshake after the block; recovery within a handshake; logs empty. \emph{Falsifier}: outage before erasure, no recovery, or nonzero logs. & Erase \numEThreeEraseMin--\numEThreeEraseMax\,s; down \numEThreeTotalMin--\numEThreeTotalMax\,s after block; last hs \numEThreeHandshakeMin--\numEThreeHandshakeMax\,s before down; recovery \numEThreeRecoveryMin--\numEThreeRecoveryMax\,s; \numEThreeLogBytes{} B logs \\
+E4: write racing an in-flight handshake & Only an in-flight write costs one \WG{} rekey timeout; pre/post within baseline; no persistent half-open state. \emph{Falsifier}: extra retry in pre or post, no extra cost in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts, \numEFourHsDisagree{} epoch disagreements; \numEFourPingFail/\numEFourTrials{} ping failures incl.\ \numEFourBasePingFail/\numEFourBaseN{} baseline; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN, pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN; final check passes \\
+E5: back-to-back \code{wg set} & Request order does not determine the installed value; a delayed first write wins more often. \emph{Falsifier}: the newer write always wins in plain back-to-back trials. & Older value won \numEFivePlainK/\numEFivePlainN{} in plain trials (\numEFivePlainPct\%, 95\% Wilson \numEFivePlainLo--\numEFivePlainHi\%; blocks \numEFivePlainBlockMin--\numEFivePlainBlockMax/100); 50\,ms delay: \numEFiveDelayedK/\numEFiveDelayedN{} (\numEFiveDelayedPct\%); 200\,ms: \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} (\numEFiveDelayedTwoHundredPct\%) \\
+E6: both daemons stopped & Tunnel forwards, PSKs stay equal and unchanged, keypair advances, \OSK{} age exceeds $180$\,s; logs empty. \emph{Falsifier}: tunnel down, PSKs change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; last \OSK{} older than \numESixOskAgeS\,s; \numESixLogBytes{} B logs (\numESixRuns\ run) \\"""
+    head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\begin{table*}[!tp]
+\caption{E1--E6 on one host (two namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
+Measured = macros from \code{experiments/results/summary.json}; ranges are
+per-run min--max ($n>1$); not a deployment distribution. E5 is a per-trial
+Wilson interval and a kernel micro-benchmark.}
+\label{tab:experiments}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}p{8.9cm}@{}}
+\toprule
+Experiment & Prediction (falsifier) & Measured \\
+\midrule
+"""
+    tail = "\n\\bottomrule\n\\end{tabular}\n\\end{table*}\n"
+    return head + rows + tail
+
+
+# ==========================================================================
+# main
+# ==========================================================================
+def main():
+    A = ScenarioA()
+    B = ScenarioB()
+    exp = load_exp()
+    outputs = {
+        "tab_sens.tex": tab_sens(A),
+        "tab_burst.tex": tab_burst(A),
+        "tab_delta.tex": tab_delta(A),
+        "tab_sim.tex": tab_sim(B),
+        "tab_experiments.tex": tab_experiments(exp),
+    }
+    if M.SENS_RUNS.exists():
+        outputs["tab_sensitivity.tex"] = tab_sensitivity()
+    else:
+        print("WARNING: %s missing; tab_sensitivity.tex not written"
+              % M.SENS_RUNS.name)
+    for name, text in outputs.items():
+        (OUT / name).write_text(text, encoding="utf-8", newline="\n")
+        print("wrote: tables/%s" % name)
+    if WARNINGS:
+        print("WARNINGS:")
+        for w in WARNINGS:
+            print("  - " + w)
+    return 0
 
 
 if __name__ == "__main__":
-    b = scenario_b_rows()
-    (HERE / "tab_sim.tex").write_text(
-        SIM_HEAD + "\n".join(b) + "\n" + SIM_TAIL,
-        encoding="utf-8", newline="\n")
-    (HERE / "tab_proverif.tex").write_text(proverif_float(),
-                                           encoding="utf-8", newline="\n")
-    print(f"wrote tab_sim.tex ({len(b)} rows) and tab_proverif.tex")
-    print("tab_sens.tex and generated/numbers.tex come from make_numbers.py")
+    sys.exit(main())

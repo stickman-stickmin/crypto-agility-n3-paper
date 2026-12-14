@@ -1,143 +1,86 @@
-# paper.spec.yaml — 草案 v0.1（DRAFT，未经用户确认）
-# 生成：2026-12-13，DSH 依千问Go 会话 f1d93b80 的 Q1–Q16 定案重建
-# 人类关卡 1：spec_validate 通过后必须由用户确认，才可进入逐节写作。
-# 事实来源：Rosenpass v0.2.3 (commit 512fe426be9281366d92a910d391fe8ddd72bd10) 源码；
-#           参考文献经一手来源核实（见 论文生成流程报告.md 第 5 节）。
+# paper.spec.yaml — v8 (2026-12-14)
+# Revision of main @ 551f8b2 (v4/v7) per review.md, for IEEE Transactions
+# on Dependable and Secure Computing (TDSC), two-column IEEEtran.
 #
-# v2（2026-12-13，依审查报告修订）：C1 已撤回并改写为带条件的负结果；C2/C3 按
-# “PSK ≠ transport keypair”重述；新增 C4（联合状态模型）与 C5（v2 仿真工件）。
-# v3（2026-12-13，依 review-v2 修订）：图注/表格数字改为由 make_numbers.py 生成；
-# ProVerif 模型明示“无 keypair 词汇”并按此重述 Q2；mix_1/mix_2 区分；Table III 收窄范围；
-# 新增 biscuit-ck 段落、遮挡敏感度表（40%/50%）、相关工作对比表；车队比例改为名义 q。
-# 正文页数 19 → 21 → 22 → 23（本轮：模型效度小节及其浮标、24 h 预算的第五分段、
-# 符号/计算边界小节、上游分析对照小节；相关工作对比表改为文字）。budget 段仍为历史记录。
-# v7（2026-12-13，实验轮收尾）：E4（netem 拉宽窗口 + 两端同写）已运行，结果并入 §VII-G 与
-# Table IX，四个实验全部为 run；§I-D 的 (v) 与 §VIII-B 的模型形式段同步（原子性不再列为假设）。
-# v6（2026-12-13，实验轮续）：E3（接收侧封 RP 端口）已运行，结果并入 §VII-G 与 Table IX；
-# E4 只做了可行性核验（netem 1.41 s 窗口 + 定点写入），未作为结果上报；页数 24 → 25。
-# v5（2026-12-13，实验轮）：E1/E2 已在单机 netns 运行，新增 §VII-G（含 Table IX 的实测列）；
-# 证据边界 §I-D、限制 §VIII-B、P2/P4 评分与 §VI-C 待办项同步改写；页数 23 → 24。
-# v4（2026-12-13，依《论文深入同行评审报告》）：仿真改为双端 + 分阶段状态机（A1/A2），
-# 全部表图重跑；C2 的“进程停止即冻结”改为“两端同时停止才冻结”；C3 拆为单端/双端两种崩溃；
-# 新增 Table VI（三种抽象对照）与 §IV-C（符号充分性 vs 计算归约）；refs 改引 CSWP 39-upd1 等六项。
+# Evidence pins:
+#   Rosenpass v0.2.3 @ 512fe426be9281366d92a910d391fe8ddd72bd10;
+#   Linux 6.8 WireGuard tree; wireguard-tools 1.0.20210914.
+# Every number in the paper comes from generated/numbers.tex; see REPRO.md.
 meta:
-  venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)（课程硬要求 IEEE Trans 双栏；目标期刊待老师确认）"
+  venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)"
   template: IEEEtran
   language: en
   twocolumn: true
-  total_pages: 25          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
-  deadline: "2026-12-25"
-  direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
-  quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"
-
-# 页预算修订 v0.2（2026-12-13，全文落盘后实测）：
-# 草案 v0.1 给"讨论与文献"留 2 页，但 18 条参考文献实测已占约 1.2 页，
-# 再加上 Discussion/Limitations + Related Work + Conclusion，2 页物理上不可达。
-# 实际编译收敛为 3 / 5 / 4 / 3 = 15 页（块 2、块 4 各与草案差 1 页，净差 0）。
-# 本次修订只移动块的边界，总页数 15（课程硬要求）不变。
-budget:
-  sections:
-    - {name: 问题与主张, label: sec:problem, pages: [1, 3]}
-    - {name: 设计与形式化, label: sec:design, pages: [4, 8]}
-    - {name: 实验与分析, label: sec:eval, pages: [9, 13]}
-    - {name: 讨论与文献, label: sec:discussion, pages: [14, 22]}
+  page_limit_hard: 20
+  page_target: "<= 16 (hard limit 20, total PDF including references)"
+  total_pages: 18          # measured at the revision commit; update if recompiled
+  deadline: "not specified (revision prepared 2026-12-14)"
+  direction: "Key-refresh agility and lifecycle observability of the WireGuard-Rosenpass composition (fail-closed semantics, retransmission, experiments, observability)"
+  revision_basis: "review.md (review of 551f8b2)"
+  response_doc: REVISION-RESPONSE-v8.md
 
 claims:
   - id: C1
-    statement: "组合器：忠实密钥编排已按源码写出（mix(ck,x)=H(H(ck,L),x)，ck_init=H(H(0^32,D),L_ckinit)，13 个混合点见 Table III）。原“任一组件 IND-CCA 即整体 IND-CCA”结论撤回：在 (Ext)/dual-PRF + PRF 下可给出加性界与单组件界两个不等价命题，后者所需的逐组件归约未给出，故不声称 IND-CCA"
-    evidence: ["paper/main.tex §IV", "paper/tables/tab_proverif.tex", "lean/Combiner.lean", "lean/build.txt"]
-    verification: "源码逐行复核（protocol.rs L1228-1231/1397/1412/1426-1508；labeled_prf.rs L9-11/L41；prftree.rs L76-78）；Lean 4.36 编译且 #print axioms 仅 propext/Quot.sound；GHP18 与 X-Wing 原文核对"
+    statement: "Combiner: the key schedule is a sequential HMAC-BLAKE2b chain and the static RP PSK enters after the first McEliece secret. We do NOT claim an IND-CCA combiner or any security bound; the PRF reading does not cover the first secret-bearing input that is unknown while the chaining value is known (a dual-PRF/extractor-style assumption would). No reduction, no separation; proof-gap note only."
+    evidence: ["paper/main.tex Appendix A", "notes/source-facts.md", "lean/Combiner.lean", "proverif/"]
+    verification: "Source lines re-read; ProVerif 2.05 matrix re-run (six models, base + five single-rule controls; matrix unchanged); Lean 4.36 compiles with only propext/Quot.sound; X-Wing/dual-PRF attribution corrected (dual-PRF is Aviram et al. 2022)."
     risk: high
-    gap_note: "Lean 只检查两跳计数算术（adv 为计数、引理单侧、combiner_bound 未实例化 hop_le、无 PRF 项）；(Ext) 对 HMAC-BLAKE2b 未经分析；归约仅在文中描述"
+    status: NARROWED
+    gap_note: "No proof, no bound, no separation; the (Ext)/dual-PRF assumption for HMAC-BLAKE2b is not analysed. Lean checks counting arithmetic only; ProVerif is a query-sensitivity check, not a refinement."
   - id: C2
-    statement: "刷新语义：擦除 fail-closed（180 s 写入随机 PSK，无回退、无经典回退）；擦除只改配置 PSK，已装 keypair 不受影响，数据面在 keypair 自身 reject 时限（≤180 s）才中断；进程停止时冻结，组合年龄 κ 无界且无接口报告；分区≠冻结"
-    evidence: [source_analysis, proverif_model, "data/sim_v2.py", "data/sim_v2_summary.json"]
-    verification: "源码行号复核 + ProVerif 四查询/四变异（Q2 标注 vacuous）+ v2 离散事件仿真（三报文、双时钟、置信区间）；transport_key_age_gt_180 全场景为 0"
-    risk: medium
-    gap_note: "无真机实测；“PSK 写入不清除 keypair”为承重假设（WG 协议页 + netlink.c），E1/E2 未执行（Table VII）"
+    statement: "Retransmission semantics: only InitHello (L740) and InitConf (L811-812) are stored/retransmitted; RespHello and EmptyData are not. A lost RespHello is recovered by the next InitHello, whose backoff index continues; storing InitConf resets tx_count. The handshake is a two-stage machine (InitHello/RespHello round trip + InitConf; EmptyData is the ack)."
+    evidence: ["paper/main.tex Section III-C, Table III", "data/test_semantics.py", "data/rp_model.py", "notes/source-facts.md"]
+    verification: "Trajectory tests: 57 checks over all-delivered, InitHello/RespHello/InitConf/EmptyData losses, mixed loss, handshake death, duplicate InitConf, paired crash; 0 failed."
+    risk: low
+    status: DONE
+    gap_note: "Tests check the Python encoding of the source; they are not a refinement of Rust. Single in-flight handshake is a stated abstraction."
   - id: C3
-    statement: "降级与覆盖性：两条静默路径——从未协商（持久误配为 q×24 h 的输入量；瞬态不可达恢复后中位数 3.8 s 自愈）与控制平面死亡（0.105/0.397/1.791 h per 24 h，几乎全为 frozen）。会话内不存在静默回退到经典；阻断 Rosenpass 端口是唯一转成中断的失效模式"
-    evidence: [source_analysis, proverif_model, "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
-    verification: "源码行号复核 + ProVerif Q3/fallback 变异 + 场景 B（11 配置 × 400 次 24 h，均值带 95% 区间）"
+    statement: "Lifecycle and ages: usable keypair age is bounded by WG's 180 s rejection deadline. While both daemons run and writes succeed in order, kappa <= 180 s (+ write delay D); when both daemons stop, the last shared OSK remains configured and both per-peer OSK ages and kappa grow without bound while keepalive traffic keeps the tunnel up. One stopped daemon's OSK age can grow, but the survivor erases within Trej, agreement ends, and the tunnel goes down within one more keypair lifetime. Failed/overtaken writes are a second route to an unbounded shared old OSK."
+    evidence: ["paper/main.tex Sections II-B, III-D, VI-D", "data/sim_v4_summary.json", "experiments/results/e1,e2,e3,e6", "notes/source-facts.md"]
+    verification: "E1 (3 runs), E2 (2), E3 (2), E6 (1); Scenario B 14 configs x 400 runs; paired shared downtime; both_stopped vs one_stopped; max OSK age and max kappa reported separately."
     risk: medium
-    gap_note: "阻断端口→中断结构上界 360 s（180 到擦除 + 180 残余 keypair）；permanent 变体的 180 s 为相位对齐产物"
+    status: DONE
+    gap_note: "Host reboot is not modelled (daemon stop only); both-stopped tunnel stays up only with traffic/keepalive; two-initiator collision path not modelled."
   - id: C4
-    statement: "联合状态模型：Rosenpass 会话（young/stale/erased）× WireGuard keypair（created/rekeying/destroyed），三个年龄——OSK 年龄、keypair 年龄、组合年龄 κ；只有 κ 无界且不被任何接口报告"
-    evidence: [source_analysis, "paper/main.tex Table II"]
-    verification: "源码逐行复核（protocol.rs L663-682, L1069-1094；app_server.rs L539-540, L628-638）+ WG 规范常量对齐"
+    statement: "Observability and scoring: P4 fails on all three surfaces (E: conditional transition records only, F output-key with outfile / info! at Verbose+RUST_LOG>=info, neither reports kappa; Q: none; M: none). P5 fails overall but a wg show preshared-keys query can detect the all-zero PSK of a never-negotiated peer in the default configuration; latest-handshakes bounds keypair age only. P1(a) holds, P1(b) conditional; P2 conditional and fails when both stop or writes fail; P3 holds on the successful-write domain."
+    evidence: ["paper/main.tex Table I, Sections III-E/III-F", "experiments/results/e2,e3,e6", "notes/source-facts.md"]
+    verification: "Default-verbosity E2/E3/E6 daemon logs 0 bytes; source path audit of output-key/info!/wg show; E6 shows the frozen state with no record."
     risk: low
+    status: DONE
+    gap_note: "P4/P5 are source-path analyses with single-configuration data points; other integrations may differ."
   - id: C5
-    statement: "仿真工件：sim_v2.py 实现联合状态机，输出 refresh_v2.csv（279,429 行）、downgrade_v2.csv（4,400 行）与 sim_v2_summary.json；seed 20261213，两次运行字节一致；v1 工件原样保留作双臂对照"
-    evidence: ["data/sim_v2.py", "data/refresh_v2.csv", "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
-    verification: "两次运行 SHA-256 一致 + 不变量断言（kp>180 恒 0、q×24h 误差 0 等）"
+    statement: "Simulation artifact: source-faithful two-peer model (two-stage retransmission, split writes, WG replay, write pipeline, independent and burst channels, paired shared downtime). Scenario A: 1000 runs/cell independent, 500 burst; Scenario B: 400 runs/config; run-level cluster bootstrap; zero cells reported with exact one-sided run-level bounds; burst lengths 5-80 s and phase; latency 0-1 s; downtime sigma; write-fault/reorder sensitivity."
+    evidence: ["data/rp_model.py", "data/sim_v4.py", "data/test_semantics.py", "data/scenario_a_runs.csv", "data/scenario_a_cycles.csv", "data/scenario_b_runs.csv", "data/sensitivity_v4_runs.csv", "data/sensitivity_v4_latency.csv", "data/sim_v4_summary.json"]
+    verification: "Two runs byte-identical CSVs; all checks pass; stats.py self-test 9/9; independent recomputation by stats owner; summary JSON only elapsed_s differs."
+    risk: medium
+    status: DONE
+    gap_note: "Abstract model: single in-flight handshake, fixed one-way latency parameter, pair-level WG replay assuming rekey traffic, no data-plane loss, no host reboot. Model-form uncertainty exceeds sampling intervals."
+  - id: C6
+    statement: "Experiments E1-E6 on one host/two netns: E1 repeated 3x; E2 2x with both-end PSK fingerprints; E3 2x ingress-only; E4 2 directions x 4 conditions x 5 repeats (50 trials); E5 1200 trials (plain/delayed50/delayed200); E6 both daemons stopped, 480 s observation. Raw logs and per-poll/per-trial telemetry committed; summary parsed by analyze_results.py."
+    evidence: ["experiments/e1..e6", "experiments/results/", "experiments/results/summary.json"]
+    verification: "E5 plain 194/400 old wins (48.5%), delayed 400/400, delayed200 400/400; E4 in-flight median 6.73 s vs baseline 1.42 s (10/10 extra retry), 0 timeouts, 0 hs disagreement>2s; E1 outage 179.2-180.0 s (last-hs age 180.7-181.2 s, recovery 2.9-13.9 s); E2 erase 174.2-174.4 s, down 120.7-122.9 s later, last-hs->down 181.1-183.6 s; E3 erase 172.5-172.8 s, down 122.0-122.2 s later, last-hs->down 180.6-180.8 s, recovery 2.0-5.6 s; E6 observe 480.4 s, 201/201 polls ok, 4 rekeys, OSK age 483.5 s, logs 0 B."
+    risk: medium
+    status: DONE
+    gap_note: "Single host; no real loss/arrival process; E2/E3/E6 single-initiator; E4 window manufactured with netem; E5 micro-benchmark not a deployment rate; 13/50 E4 probe failures are virtualized-host stalls (in every case handshakes agree and PSKs match)."
+  - id: M1
+    statement: "Motivation: migration must be managed (NIST CSWP 39-upd1, RFC 7696); crypto-agility spans several dimensions; this paper studies key-refresh agility. 2026 lattice and ML-assisted cryptanalysis assessments do not break deployed PQC KEMs."
+    evidence: ["paper/main.tex Section I", "paper/refs.bib"]
+    verification: "Citations verified from primary sources; CIRG/Cloudflare items marked non-peer-reviewed; no claim depends on them."
     risk: low
+    status: DONE
+    gap_note: "Motivation only."
 
-motivation:
-  id: M1
-  statement: "密码敏捷性已从工程便利升级为安全必需：独立密码学家小组（CIRG）建议混合不同数学基础并设计可快速替换的敏捷系统；AI 辅助密码分析正在改变漏洞发现速度（限定：未威胁现行 ML-KEM/ML-DSA，禁止表述为“AI 已攻破加密”）"
-  evidence: ["CIRG statement 1", "eprint 2019/037", "Cloudflare pq-is-still-safe"]
-  usage: "仅用于引言动机段，不占技术主张编号，不进入 claim-evidence 技术矩阵"
-
-data:
-  source: "无真机实测（用户 2026-12-13 决定不装 WSL/Docker、不使用云端电脑）。证据 = Rosenpass v0.2.3 源码语义分析 + ProVerif 符号验证 + 离散事件仿真"
-  baseline: "原生 WireGuard（无 Rosenpass、无 PSK）"
-  environment: "Windows 11 + MiKTeX 25.12 + Lean 4.36.0 + ProVerif 2.05 (Windows)；详见 env.lock.json"
-  random_seed: "20261213（仿真脚本固定种子；每个场景≥1000 次重复）"
-  failure_samples: "必须如实报告：刷新停滞、wg set 失败、对端从未协商 三类失败样本，不得隐藏"
-  unseen_conditions: "丢包/高延迟/时钟漂移未做真机复验 → 写入 Limitations（仿真仅覆盖参数化模型）"
-  files:
-    - {path: "data/refresh_sim.csv", claim_ids: [C2], note: "v1 两报文家族，仅历史对照，无表图读取"}
-    - {path: "data/downgrade_sim.csv", claim_ids: [C3], note: "同上"}
-    - {path: "data/sensitivity_v2/refresh_v2_ext.csv", claim_ids: [C5], note: "p=40%/50% 扩展网格"}
-    - {path: "paper/generated/numbers.tex", claim_ids: [C2, C3, C5], note: "正文/图注数字的宏源"}
-    - {path: "data/sim_v2.py", claim_ids: [C2, C3, C5]}
-    - {path: "data/refresh_v2.csv", claim_ids: [C5]}
-    - {path: "data/downgrade_v2.csv", claim_ids: [C3, C5]}
-    - {path: "data/sim_v2_summary.json", claim_ids: [C2, C3, C5]}
-    - {path: "proverif/out/results.json", claim_ids: [C2, C3]}
-    - {path: "lean/Combiner.lean", claim_ids: [C1]}
-
-figures_tables:
-  - {id: fig1, claim_id: C2, source: "data/refresh_v2.csv", vector: true, readability: "双栏缩小后字号≥7pt"}
-  - {id: fig2, claim_id: C3, source: "data/sim_v2_summary.json", vector: true, readability: "双栏缩小后字号≥7pt"}
-  - {id: fig3, claim_id: C1, source: "源码结构 + 归约链", vector: true, readability: "双栏缩小后字号≥7pt"}
-  - {id: tab1, claim_id: C2, source: "源码证据映射表", vector: true, readability: "booktabs，10pt"}
-  - {id: tab2, claim_id: C3, source: "仿真场景与结果", vector: true, readability: "booktabs，10pt"}
-  - {id: tab3, claim_id: C1, source: "ProVerif/Lean 验证状态", vector: true, readability: "booktabs，10pt"}
-
-formalization:
-  division: "ProVerif=协议层符号分析（官方 Windows 二进制 2.05；事件序抽象，无实时时序）；Lean/VCVio=密码核心计算引理（档位 B 三引理链）；符号→计算可靠性缝隙显式声明未闭合（引 eprint 2025/1700）"
-  target_tier: B
-  floor_tier: A
-  stretch_tier: C
-  proverif_models:
-    - {path: "proverif/rosenpass_refresh.pv", status: TODO, properties: [refresh_freshness, stale_window_bound, no_silent_downgrade]}
-  lean_lemmas:
-    - {path: "lean/Combiner.lean", statement: "a 2 <= d 0 + d 1（两项；不是论文的三项界）", status: done_partial}
-  retry_policy: {max_rounds_per_prop: 3, max_days_per_prop: 1, on_limit: "冻结+sorry/断点清单进证据包+受影响主张降级标注+人工决策"}
-  coverage_boundary: "报告达到档位+覆盖边界+sorry清单；ProVerif 不含实时时序；无真机实测；禁止笼统写“已形式化”"
-
-evidence_package:
-  repo_url: "https://github.com/stickman-stickmin/crypto-agility-n3-paper（已推送；main 分支，首个提交 183bfc6，v2 修订 c0a7f57，v3 修订为工作区当前改动）"
-  commit_hash: "3584aab  # v2（review-v2 所审版本）；v3 尚未提交，改动清单见 REVISION-RESPONSE-v3.md"
-  repro_command: "见 REPRO.md"
+revision_history:
+  - "v8 (2026-12-14): rebuild from 551f8b2 per review.md: corrected retransmission machine and model; reran Scenario A/B and sensitivities; E1-E6 re-run with telemetry; E4 expanded; E5/E6 added; P4/P5 three-surface scoring; run-level statistics; TDSC two-column paper at 18 pages (8 tables + 1 figure + 27 references + Appendix A); docs and artifacts aligned."
+  - "v5-v7 (v4 commit 551f8b2): E1-E4 single-host experiments and the v3 two-sided stage model."
 
 human_review:
   spec_confirm: human
   conclusion_final: human
-  data_approval: human
   submission_decision: human
-  agent_decides: [节内措辞, 编译修复循环, 图表排版建议]
+  agent_decides: [wording, build loop, layout, table/figure formatting]
 
 ai_collaboration:
-  executor: "DeepSeek V4.1 Flash（DSH 会话，2026-12-13 接手写作与形式化）"
-  reviewers: ["GPT", "Gemini"]
-  review_gates: [spec_confirm, full_draft, pre_delivery]
-  log: "千问Go（qwen4-max）完成环境与选题决策（2026-12-11/13，Q1–Q16）；DSH 生成交接报告（2026-12-13）；DeepSeek V4.1 Flash 完成源码复核、ProVerif 模型+变异测试、两套仿真、Lean 开发与全文写作（2026-12-13）；参考文献核实由 DSH 子代理逐条对一手来源完成"
-
-compute_budget:
-  phases:
-    survey_modeling: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 2}
-    proof_retry: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 3}
-    writing_review: {token_cap: "未设硬上限（按会话推进）", time_cap_days: 4}
-  on_overrun: "触发降级路径（简化模型/换弱命题/接受部分形式化），不静默烧钱；额度由用户按千问高级会员积分给出"
+  executor: "DeepSeek Harness agent team (lead, source, sim, sim2, stats, exp, lit), 2026-12-14"
+  reviewers: ["review.md (third-party review of 551f8b2)"]
+  log: "Source facts: notes/source-facts.md; stats audit: notes/stats-audit.md; related work: notes/related-work.md; simulation: notes/sim-report.md; experiments: notes/exp-report.md."

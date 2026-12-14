@@ -1,0 +1,29 @@
+\begin{table*}[!tp]
+\caption{Source evidence. Each row is one behaviour the paper relies on, the
+exact location, and the observation that the location supports. Ranges are from
+Rosenpass v0.2.3, commit \code{512fe42} (\code{rosenpass/src/} unless stated);
+kernel ranges are from Linux 6.8 (\code{drivers/net/wireguard/}).}
+\label{tab:sources}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.3cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}p{7.6cm}@{}}
+\toprule
+\# & Behaviour & Location & Observation \\
+\midrule
+1 & KEMs, chained absorption, OSK extraction & \code{pqkem.rs} L70--74, L139--142; \code{protocol.rs} L1246--1254, L1427, L1496, L1499; \code{labeled\_prf.rs} L46--48; \code{protocol.rs} L1397 & Static leg is Classic McEliece--460896, ephemeral leg Kyber-512; each encaps adds pk, shared secret and ciphertext; the OSK is a labelled one-HMAC leaf. \\
+2 & Static \RP{} PSK enters after the first McEliece secret & L1437--1439, L1481--1482 & The PSK hedge depends on whether $\sigma_1$ is known (Appendix~\ref{app:formal}). \\
+3 & Role-specific retirement and rejection & L108--110, L644--682 & Responder retires at $120$\,s, initiator at $130$\,s; session and handshake die at $180$\,s. \\
+4 & Erasure on session death & L1074--1078; \code{app\_server.rs} L539--540 & Session deleted, then \code{output\_key(peer, Stale, \&SymKey::random())}; each peer draws its own value; no branch reinstates the old PSK. \\
+5 & Only \code{InitHello} and \code{InitConf} are stored; \code{RespHello} and \code{EmptyData} are not & L740, L793--799, L811--812, L820--826, L1117--1156 & \code{store\_msg\_for\_retransmission} resets \code{tx\_count} and schedules by it; call sites exist only at the two stored messages; the L767--768 comment is stale. \\
+6 & InitConf acceptance, duplicate ack, cancellation & L1634--1646, L1689--1730 & A strictly greater biscuit installs and writes; an equal one re-acks; accepting InitConf cancels the peer's outgoing handshake; EmptyData clears the initiator's handshake on receipt. \\
+7 & \code{wg set} is asynchronous & \code{app\_server.rs} L628--654; \code{cli.rs} L183, L200, L250; \code{main.rs} L7--13 & Spawn, key piped to stdin, child waited in a detached thread; non-zero exit logged at \code{error!} and not retried; a spawn/stdin error propagates through the CLI event loop to \code{main} and \code{exit(1)}; no lock, queue or sequence number. \\
+8 & Outfile record before the write & \code{app\_server.rs} L606--625 & \code{output-key peer <id> key-file "<path>" <exchanged|stale>} only with an outfile; printed before \code{wg} is spawned; a transition record, not interface state. \\
+9 & Default verbosity is \code{Quiet}; logger gate & \code{config.rs} L135; \code{app\_server.rs} L598--604, L648; \code{main.rs} L7 & \code{info!} rotation/erasure records need \code{Verbose} and \code{RUST\_LOG}$\ge$info (\code{env\_logger} with no filter defaults to \code{Error}); the \code{output-key} print is not verbosity-filtered; only \code{error!} on a failed \code{wg} call survives by default in wg mode. \\
+10 & A PSK update does not expire keypairs & kernel \code{netlink.c} L429--434; expiry calls \code{netlink.c} L575 and \code{device.c} L106 (notifier registered L449) & The PSK is a locked \code{memcpy}; \code{wg\_noise\_expire\_current\_peer\_keypairs} is reached from a private-key change and a VM-fork notification, not from the PSK update; it clears the handshake and invalidates sending on next/current keypairs. Full clears occur on PM suspend, device stop and peer removal. \\
+11 & Rejection, zeroing and rekey timing & kernel \code{messages.h} L43--46; \code{send.c} L96--97, L124--139, L363--367; \code{receive.c} L252--257, L345--349; \code{timers.c} L62, L181--187, L206 & Keypair is rejected at $180$\,s and material is zeroed at $540$\,s; the responder keypair is created at response creation (birthdate earlier than the initiator's) and is promoted on the first data packet, which sets its \code{latest-handshakes} time; rekey is initiator/data-driven with $5$\,s+jitter retries and gives up after about 18 attempts. The simulation's pair-level replay approximates this. \\
+12 & Process-local timers; no erasure at exit & \code{util.rs} L96--113; \code{protocol.rs} L709--715; \code{main.rs} L7--13; no shutdown hook or signal handler in the tree & Deadlines advance with no traffic; the error path calls \code{exit(1)}, which skips destructors; the only \code{Drop} implementations release memory. \\
+13 & Biscuit carries the chaining key; its key is random and rotated & \code{msgs.rs} L317--324; \code{protocol.rs} L115, L557--575, L620--638, L685--698, L1281--1283, L1339 & The biscuit plaintext contains \code{ck}; the key is generated in process (two rotating keys, \code{active\_biscuit\_key}) and rotated every $300$\,s (retained to $600$\,s), not configured. \\
+14 & Version label names the wrong hash & \code{labeled\_prf.rs} L9--11; \code{sodium.rs} L191--273; whitepaper L68, L184 & The label says BLAKE2s while the function is HMAC over keyed BLAKE2b; the label seeds the tree root, so editing it changes every derived key; the whitepaper repeats the same mismatch. \\
+\bottomrule
+\end{tabular}
+\end{table*}

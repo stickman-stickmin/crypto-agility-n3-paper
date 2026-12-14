@@ -1,26 +1,34 @@
+% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
-\caption{The same quantity under three abstractions. \emph{Stage} is the
-source's semantics (one message per stage, stage-local retransmission index,
-progress kept), \emph{burst} the same model with loss in $10$\,s bursts, and
-\emph{epoch} a handshake treated as three messages sharing one monotone
-backoff. Entry: erasures over cycles, then the rate. The coarse reading
-overstates the reachability of the fail-closed path by one to three orders of
-magnitude, and the overstatement grows with loss. Emitted by
-\code{tables/make\_numbers.py}.}
+\caption{Three retransmission readings at $30\%$ and $50\%$ independent loss
+(\numRunsA{} one-hour runs per cell): source-faithful (two-stage), perstage
+(the earlier v3 reading, responder retransmits \code{RespHello} on a timer),
+and epoch (one attempt = three messages, joint success $(1-p)^3$, monotone
+index). Rate: erased/cycles with run-level cluster bootstrap $95\%$ interval;
+mean $W$ over cycles (ratio of per-run window sums for perstage/epoch).
+$^{\dagger}$0 erasures in $R$ runs: exact one-sided 95\% run-level upper
+bound \numZeroRunUpperPct\% ($R=1{,}000$); the naive cycle-level Wilson limit
+(\numZeroNaiveCycleUpperPct\%) is not a run-level statement. Pointwise
+within-model intervals. Data: \code{data/scenario\_a\_*.csv}.}
 \label{tab:delta}
 \centering
 \footnotesize
-\begin{tabular}{@{}rrrrrrr@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}rlrrrrr@{}}
 \toprule
-$p$ & stage & rate & burst & rate & epoch & rate \\
+$p$ (\%) & arm & cycles & erased & runs & rate (\%) [95\% CI] & mean $W$ (s) \\
 \midrule
-0\% & $0/29,000$ & 0.000 & $0/29,000$ & 0.00 & $0/29,000$ & 0.00 \\
-5\% & $0/29,000$ & 0.000 & $5/29,000$ & 0.02 & $0/29,000$ & 0.00 \\
-10\% & $0/29,000$ & 0.000 & $15/28,996$ & 0.05 & $0/29,000$ & 0.00 \\
-20\% & $0/29,000$ & 0.000 & $40/28,867$ & 0.14 & $5/29,000$ & 0.02 \\
-30\% & $0/29,000$ & 0.000 & $67/28,549$ & 0.23 & $202/28,624$ & 0.71 \\
-40\% & $3/28,994$ & 0.010 & $160/28,126$ & 0.57 & $1547/27,049$ & 5.72 \\
-50\% & $23/28,769$ & 0.080 & $317/27,665$ & 1.15 & $5149/24,786$ & 20.77 \\
+30 & source-faithful & 29,911 & 13 & 13/1,000 & 0.043 [0.023, 0.067] & 3.01 \\
+30 & perstage & 30,000 & 0 & 0/1,000 & 0.000$^{\dagger}$ & 2.20 \\
+30 & epoch & 29,592 & 191 & 180/1,000 & 0.645 [0.557, 0.734] & 3.85 \\
+50 & source-faithful & 27,901 & 1,088 & 680/1,000 & 3.90 [3.68, 4.13] & 10.70 \\
+50 & perstage & 29,511 & 32 & 31/1,000 & 0.108 [0.071, 0.149] & 4.53 \\
+50 & epoch & 23,948 & 4,878 & 999/1,000 & 20.37 [19.86, 20.89] & 22.32 \\
 \bottomrule
 \end{tabular}
+
+\par\vspace{2pt}
+\begin{minipage}{\linewidth}\scriptsize
+$^{\dagger}$Zero cell: 0 erasures in 1,000 runs; exact one-sided 95\% upper bound on the per-run probability of any erasure $1-0.05^{1/R}=$ \numZeroRunUpperPct\% ($R=1,000$). The naive two-sided cycle-level Wilson limit (\numZeroNaiveCycleUpperPct\%) treats cycles as independent and understates that bound by \numZeroNaiveFactor$\times$; it is not used as a headline anywhere.
+\end{minipage}
 \end{table*}

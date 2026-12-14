@@ -1,0 +1,152 @@
+== E3: block Rosenpass UDP/9999 on ingress, both namespaces (both-end telemetry) ==
+date_utc: 2026-12-14T14:56:14Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+rosenpass: rosenpass 0.2.3
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+iptables: iptables v1.8.10 (nf_tables)
+cpu: 4  loadavg: 0.03 0.07 0.09
+config: two netns (e3-a/e3-b); WG endpoints on both peers; SINGLE-INITIATOR Rosenpass:
+        B has NO endpoint, only A initiates (NOT a two-initiator test).
+        verbosity = Quiet (default from 'rosenpass gen-config'), no outfile.
+trigger: iptables -I INPUT -p udp --dport 9999 -j DROP in BOTH namespaces (ingress only; no OUTPUT rule).
+baseline: fresh WG handshake forced under the shared OSK, then 5s settle.
+polling: ~1 s (both directions pinged in parallel, -W 3 against VM scheduling stalls);
+         stop = 2 consecutive failed A->B probes; down_time := launch of first of the two.
+csv: run,t_s,epoch,phase,psk_fp_a,psk_fp_b,hs_a,hs_b,ping_a2b,ping_b2a,event.
+fingerprints: 16-hex truncated sha256 of the base64 PSK; no key material logged.
+
+================ RUN 1/2 ================
+-- starting both daemons (verbosity=Quiet, no outfile) --
+daemon A pid=151736  daemon B pid=151737  (A initiates; B has no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match and are non-zero; psk_fp=501245267e74902a
+fresh WG handshake under the shared OSK: hs_A=1797260176 hs_B=1797260176 ; pings A->B rc=0 B->A rc=0 ; psk_fp A=501245267e74902a B=501245267e74902a
+T_BLOCK = 14:56:23.339 UTC : UDP/9999 DROP on INPUT in both namespaces
+  t+33.781s ping ok; psk_fp A=501245267e74902a B=501245267e74902a; hs_age A=41.1s B=41.1s; daemons A=alive B=alive
+  t+63.768s ping ok; psk_fp A=501245267e74902a B=501245267e74902a; hs_age A=71.1s B=71.1s; daemons A=alive B=alive
+  t+99.422s ping ok; psk_fp A=501245267e74902a B=501245267e74902a; hs_age A=106.8s B=106.8s; daemons A=alive B=alive
+  t+130.209s ping ok; psk_fp A=501245267e74902a B=501245267e74902a; hs_age A=16.5s B=16.5s; daemons A=alive B=alive
+  t+164.585s ping ok; psk_fp A=501245267e74902a B=501245267e74902a; hs_age A=50.9s B=50.9s; daemons A=alive B=alive
+ERASE at t+172.494s after block: psk_fp A=4d1b766f895626a4  B=14355fe56df7add2  (baseline=501245267e74902a)
+  A changed: yes; B changed: yes; A and B differ: yes
+  daemons: A=alive; B=alive
+  t+200.283s ping ok; psk_fp A=4d1b766f895626a4 B=14355fe56df7add2; hs_age A=86.6s B=86.6s; daemons A=alive B=alive
+  t+234.166s ping ok; psk_fp A=4d1b766f895626a4 B=14355fe56df7add2; hs_age A=120.5s B=120.5s; daemons A=alive B=alive
+  t+261.598s ping ok; psk_fp A=4d1b766f895626a4 B=14355fe56df7add2; hs_age A=147.9s B=147.9s; daemons A=alive B=alive
+failed A->B probe at t+294.479s after block (B->A ping failed); probing again
+down: first of two consecutive failed A->B probes at t+294.479s after block (confirmed at t+298.225s)
+
+-- state at outage --
+  A: interface: wg0
+  A:   public key: fG9OKh//54uwATgjU5511I8h3kh1giPVRVx3to7n9DM=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: EkO0TV4vIgPFMaYB4jZKxHoImMIyQDrrsoVz5WhV9Xo=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 7 seconds ago
+  A:   transfer: 69.80 KiB received, 71.86 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: EkO0TV4vIgPFMaYB4jZKxHoImMIyQDrrsoVz5WhV9Xo=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: fG9OKh//54uwATgjU5511I8h3kh1giPVRVx3to7n9DM=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 7 seconds ago
+  B:   transfer: 72.23 KiB received, 71.40 KiB sent
+  B:   persistent keepalive: every 5 seconds
+-- daemon logs at default verbosity (Quiet), no outfile: a.rp.log=0 bytes, b.rp.log=0 bytes --
+T_UNBLOCK = 15:01:24.859 UTC : rules removed
+recovered: forwarding again 1.987s after unblocking; psk_fp=51b045890b1ce16b ; hs A=1797260486 B=1797260486
+
+block -> erase      : 172.494s  (both daemons alive; each writes its own value)
+erase -> down       : 121.985s  (tunnel forwards while the two configured PSKs differ)
+block -> down       : 294.479s
+last WG handshake -> down : A-age=180.818s B-age=180.818s  (latest-handshake A=1797260297 B=1797260297; epoch quantisation +-1 s)
+  last WG handshake epoch A=1797260297 ; was it after the block? A: yes
+PSK at erase: A=4d1b766f895626a4 B=14355fe56df7add2; mismatch=1
+daemon log bytes: A=0 B=0
+RUN_SUMMARY run=1 block_to_erase_s=172.494 erase_to_down_s=121.985 block_to_down_s=294.479 last_hs_to_down_s=180.818 last_hs_to_down_a_s=180.818 last_hs_to_down_b_s=180.818 recovery_s=1.987 psk_fp_a_at_erase=4d1b766f895626a4 psk_fp_b_at_erase=14355fe56df7add2 psk_fp_baseline=501245267e74902a log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+================ RUN 2/2 ================
+-- starting both daemons (verbosity=Quiet, no outfile) --
+daemon A pid=159363  daemon B pid=159364  (A initiates; B has no endpoint)
+-- waiting for a PSK-protected baseline (<= 150s) --
+baseline: PSKs match and are non-zero; psk_fp=c87c2ae76f721400
+fresh WG handshake under the shared OSK: hs_A=1797260489 hs_B=1797260489 ; pings A->B rc=0 B->A rc=0 ; psk_fp A=c87c2ae76f721400 B=c87c2ae76f721400
+T_BLOCK = 15:01:35.661 UTC : UDP/9999 DROP on INPUT in both namespaces
+  t+31.920s ping ok; psk_fp A=c87c2ae76f721400 B=c87c2ae76f721400; hs_age A=38.6s B=38.6s; daemons A=alive B=alive
+  t+71.144s ping ok; psk_fp A=c87c2ae76f721400 B=c87c2ae76f721400; hs_age A=77.8s B=77.8s; daemons A=alive B=alive
+  t+101.339s ping ok; psk_fp A=c87c2ae76f721400 B=c87c2ae76f721400; hs_age A=108.0s B=108.0s; daemons A=alive B=alive
+  t+138.350s ping ok; psk_fp A=c87c2ae76f721400 B=c87c2ae76f721400; hs_age A=24.0s B=24.0s; daemons A=alive B=alive
+ERASE at t+172.764s after block: psk_fp A=f0f355f2074b36d6  B=0780c928a983b927  (baseline=c87c2ae76f721400)
+  A changed: yes; B changed: yes; A and B differ: yes
+  daemons: A=alive; B=alive
+  t+178.502s ping ok; psk_fp A=f0f355f2074b36d6 B=0780c928a983b927; hs_age A=64.2s B=64.2s; daemons A=alive B=alive
+  t+211.099s ping ok; psk_fp A=f0f355f2074b36d6 B=0780c928a983b927; hs_age A=96.8s B=96.8s; daemons A=alive B=alive
+  t+251.496s ping ok; psk_fp A=f0f355f2074b36d6 B=0780c928a983b927; hs_age A=137.2s B=137.2s; daemons A=alive B=alive
+  t+282.337s ping ok; psk_fp A=f0f355f2074b36d6 B=0780c928a983b927; hs_age A=168.0s B=168.0s; daemons A=alive B=alive
+failed A->B probe at t+294.981s after block (B->A ping failed); probing again
+down: first of two consecutive failed A->B probes at t+294.981s after block (confirmed at t+299.351s)
+
+-- state at outage --
+  A: interface: wg0
+  A:   public key: LXHnHLA6xpvbyC6emb2yEyiqsJzUN1pu8MHRU7XZywM=
+  A:   private key: (hidden)
+  A:   listening port: 51831
+  A: 
+  A: peer: 9iXjnrxwOLNrmvbCrrXbbIIBvfC0+VU9Zwa3hQF65AU=
+  A:   preshared key: (hidden)
+  A:   endpoint: 10.99.0.2:51832
+  A:   allowed ips: 10.99.1.2/32
+  A:   latest handshake: 3 minutes, 9 seconds ago
+  A:   transfer: 65.84 KiB received, 67.89 KiB sent
+  A:   persistent keepalive: every 5 seconds
+  B: interface: wg0
+  B:   public key: 9iXjnrxwOLNrmvbCrrXbbIIBvfC0+VU9Zwa3hQF65AU=
+  B:   private key: (hidden)
+  B:   listening port: 51832
+  B: 
+  B: peer: LXHnHLA6xpvbyC6emb2yEyiqsJzUN1pu8MHRU7XZywM=
+  B:   preshared key: (hidden)
+  B:   endpoint: 10.99.0.1:51831
+  B:   allowed ips: 10.99.1.1/32
+  B:   latest handshake: 3 minutes, 9 seconds ago
+  B:   transfer: 68.26 KiB received, 67.43 KiB sent
+  B:   persistent keepalive: every 5 seconds
+-- daemon logs at default verbosity (Quiet), no outfile: a.rp.log=0 bytes, b.rp.log=0 bytes --
+T_UNBLOCK = 15:06:39.055 UTC : rules removed
+recovered: forwarding again 5.635s after unblocking; psk_fp=5815e94c98033bdc ; hs A=1797260804 B=1797260804
+
+block -> erase      : 172.764s  (both daemons alive; each writes its own value)
+erase -> down       : 122.218s  (tunnel forwards while the two configured PSKs differ)
+block -> down       : 294.981s
+last WG handshake -> down : A-age=180.642s B-age=180.642s  (latest-handshake A=1797260610 B=1797260610; epoch quantisation +-1 s)
+  last WG handshake epoch A=1797260610 ; was it after the block? A: yes
+PSK at erase: A=f0f355f2074b36d6 B=0780c928a983b927; mismatch=1
+daemon log bytes: A=0 B=0
+RUN_SUMMARY run=2 block_to_erase_s=172.764 erase_to_down_s=122.218 block_to_down_s=294.981 last_hs_to_down_s=180.642 last_hs_to_down_a_s=180.642 last_hs_to_down_b_s=180.642 recovery_s=5.635 psk_fp_a_at_erase=f0f355f2074b36d6 psk_fp_b_at_erase=0780c928a983b927 psk_fp_baseline=c87c2ae76f721400 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+================ E3 SUMMARY ================
+RUN_SUMMARY run=1 block_to_erase_s=172.494 erase_to_down_s=121.985 block_to_down_s=294.479 last_hs_to_down_s=180.818 last_hs_to_down_a_s=180.818 last_hs_to_down_b_s=180.818 recovery_s=1.987 psk_fp_a_at_erase=4d1b766f895626a4 psk_fp_b_at_erase=14355fe56df7add2 psk_fp_baseline=501245267e74902a log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+RUN_SUMMARY run=2 block_to_erase_s=172.764 erase_to_down_s=122.218 block_to_down_s=294.981 last_hs_to_down_s=180.642 last_hs_to_down_a_s=180.642 last_hs_to_down_b_s=180.642 recovery_s=5.635 psk_fp_a_at_erase=f0f355f2074b36d6 psk_fp_b_at_erase=0780c928a983b927 psk_fp_baseline=c87c2ae76f721400 log_bytes_a=0 log_bytes_b=0 psk_mismatch=1 timeout=0
+
+-- aggregate over completed runs (parsed from RUN_SUMMARY lines) --
+  block_to_erase_s: n=2 min=172.494 max=172.764 mean=172.629
+  erase_to_down_s: n=2 min=121.985 max=122.218 mean=122.102
+  block_to_down_s: n=2 min=294.479 max=294.981 mean=294.730
+  last_hs_to_down_s: n=2 min=180.642 max=180.818 mean=180.730
+  recovery_s: n=2 min=1.987 max=5.635 mean=3.811
+
+VERDICT: an ingress-only control-port block leaves both daemons alive and costs an outage one keypair later;
+         both ends erase to different values, the tunnel forwards while they disagree, and unblocking restores it;
+         both daemon logs at the default verbosity are 0 bytes.
+log: /tmp/e3-out/e3_20261214T145614Z.log
+csv: /tmp/e3-out/e3_20261214T145614Z.csv

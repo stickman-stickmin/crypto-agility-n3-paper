@@ -1,39 +1,45 @@
+% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
+\providecommand{\cim}[3]{#1\,{\scriptsize[#2,\, #3]}}
 \begin{table*}[!tp]
-\caption{Scenario~B: $400$ runs of $24$\,h per configuration, hours per
-$24$\,h averaged over runs. Output of the abstract model of
-Section~\ref{s:simulation}, not a measurement of a tunnel; intervals in the
-artefact are within-model. Row labels carry the \emph{nominal} fleet fraction
-$q$; the ``never'' column is the \emph{realised} fraction, a property of the
-sampler. The three silent columns partition forwarding time that no interface
-reports: no post-quantum material, a shared key older than $180$\,s, and a
-disagreement between the two configured values---the state in which the tunnel
-still forwards and the next \WG{} handshake cannot succeed. No configuration
-produces a data-plane key older than $180$\,s, so that column does not appear.
-``One peer'' and ``both peers'' are the two crash regimes of
-Section~\ref{s:simulation}. Emitted from \code{data/sim\_v3\_summary.json}
-by \code{tables/make\_tables.py}.}
+\caption{Scenario~B: \numRunsB{} runs of $24$\,h per configuration; hours per
+$24$\,h, mean [run-level bootstrap $95\%$ CI]; \emph{conditional scenario
+outputs} (5\% loss; crash rates per peer or per pair per hour; log-normal
+downtime median $300$\,s, $\sigma=0.8$, shared by the pair; pair-level never
+draws). ``both/$\ge1$ stopped'': no/at least one daemon evaluating deadlines
+(equal in the both-peers arm); ``OSK$>180$'': forwarding on an \OSK{} older
+than $180$\,s; ``mismatch'': stuck disagreement (normal $\approx0.5$\,s
+split-write transient, \numBaseMismatchTotalHours\,h/24\,h at baseline, folded
+into ``healthy''). No data-plane key exceeds $180$\,s (replay invariant);
+``never'' hours $=$ realised fraction $\times24$\,h. Data:
+\code{scenario\_b\_runs.csv}.}
 \label{tab:sim}
 \centering
 \footnotesize
-\begin{tabular}{@{}lrrrrrr@{}}
+\setlength{\tabcolsep}{2.0pt}
+\renewcommand{\arraystretch}{0.93}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-configuration & never & no PQ key & $\kappa>180$\,s & PSK mismatch & down &
-silent \\
+configuration & no PQ & $\kappa>180$ & mismatch & down & both stopped & $\ge 1$ stopped & OSK$>180$ \\
 \midrule
-baseline                                     & 0.0\% & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 \\
-never negotiated, $q=5\%$, persistent        & 5.2\% & 1.26 & 0.00 & 0.00 & 0.00 & 1.26 \\
-never negotiated, $q=25\%$, persistent       & 29.0\% & 6.96 & 0.00 & 0.00 & 0.00 & 6.96 \\
-never negotiated, $q=5\%$, transient         & 5.0\% & 0.04 & 0.00 & 0.00 & 0.00 & 0.04 \\
-never negotiated, $q=25\%$, transient        & 26.8\% & 0.24 & 0.00 & 0.00 & 0.00 & 0.24 \\
-crash, one peer, $0.05$\,h$^{-1}$            & 0.0\% & 0.00 & 0.00 & 0.06 & 0.14 & 0.06 \\
-crash, one peer, $0.20$\,h$^{-1}$            & 0.0\% & 0.00 & 0.01 & 0.22 & 0.55 & 0.22 \\
-crash, one peer, $1.00$\,h$^{-1}$            & 0.0\% & 0.00 & 0.18 & 0.94 & 2.38 & 1.11 \\
-crash, both peers, $0.05$\,h$^{-1}$          & 0.0\% & 0.00 & 0.16 & 0.00 & 0.00 & 0.16 \\
-crash, both peers, $0.20$\,h$^{-1}$          & 0.0\% & 0.00 & 0.62 & 0.00 & 0.00 & 0.62 \\
-crash, both peers, $1.00$\,h$^{-1}$          & 0.0\% & 0.00 & 2.70 & 0.00 & 0.00 & 2.70 \\
-port blocked, permanent                      & 0.0\% & 0.00 & 0.00 & 0.03 & 22.95 & 0.03 \\
-port blocked, transient                      & 0.0\% & 0.00 & 0.00 & 0.03 & 0.89 & 0.03 \\
-mixed                                        & 9.2\% & 0.11 & 0.01 & 0.21 & 0.53 & 0.33 \\
+baseline & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+\midrule
+never negotiated, $q=5\%$, persistent & \cim{1.08}{0.60}{1.62} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+never negotiated, $q=25\%$, persistent & \cim{6.00}{4.98}{7.02} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+never negotiated, $q=5\%$, transient & \cim{0.05}{0.02}{0.08} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+never negotiated, $q=25\%$, transient & \cim{0.25}{0.19}{0.31} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+\midrule
+crash, one peer, $0.05$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.06}{0.06}{0.06} & \cim{0.14}{0.13}{0.16} & \cim{0.00}{0.00}{0.00} & \cim{0.27}{0.25}{0.30} & \cim{0.20}{0.18}{0.22} \\
+crash, one peer, $0.20$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{0.01}{0.01}{0.02} & \cim{0.22}{0.21}{0.23} & \cim{0.54}{0.51}{0.57} & \cim{0.02}{0.01}{0.02} & \cim{1.05}{1.00}{1.09} & \cim{0.77}{0.73}{0.80} \\
+crash, one peer, $1.00$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{0.16}{0.14}{0.19} & \cim{0.90}{0.88}{0.91} & \cim{2.52}{2.46}{2.59} & \cim{0.26}{0.24}{0.28} & \cim{4.75}{4.66}{4.83} & \cim{3.57}{3.49}{3.64} \\
+\midrule
+crash, both peers, $0.05$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{0.09}{0.08}{0.10} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.13}{0.11}{0.14} & \cim{0.13}{0.11}{0.14} & \cim{0.09}{0.08}{0.10} \\
+crash, both peers, $0.20$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{0.39}{0.36}{0.42} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.55}{0.51}{0.58} & \cim{0.55}{0.51}{0.58} & \cim{0.39}{0.37}{0.42} \\
+crash, both peers, $1.00$\,h$^{-1}$ & \cim{0.00}{0.00}{0.00} & \cim{1.83}{1.77}{1.88} & \cim{0.00}{0.00}{0.00} & \cim{0.01}{0.00}{0.01} & \cim{2.52}{2.46}{2.58} & \cim{2.52}{2.46}{2.58} & \cim{1.84}{1.78}{1.89} \\
+\midrule
+control port blocked, permanent & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.02}{0.02}{0.02} & \cim{22.95}{22.95}{22.95} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+control port blocked, transient & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.03}{0.03}{0.03} & \cim{0.85}{0.77}{0.94} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} & \cim{0.00}{0.00}{0.00} \\
+\midrule
+never negotiated, $q=10\%$, transient & \cim{0.08}{0.05}{0.12} & \cim{0.01}{0.00}{0.01} & \cim{0.22}{0.22}{0.23} & \cim{0.58}{0.54}{0.61} & \cim{0.01}{0.01}{0.02} & \cim{1.08}{1.04}{1.13} & \cim{0.80}{0.76}{0.84} \\
 \bottomrule
 \end{tabular}
 \end{table*}

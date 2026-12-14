@@ -1,32 +1,32 @@
 /-
-  Combiner.lean -- machine-checked core of the hybrid-KEM combiner bound.
+  Combiner.lean -- machine-checked finite counting arithmetic for a hybrid
+  KEM bound.  This file is the arithmetic that an earlier version of the
+  paper presented as claim C1.  The paper has withdrawn that reading: it
+  does NOT prove the Rosenpass combiner IND-CCA, and no IND-CCA reduction
+  is claimed or formalised here.
 
-  Claim C1 of the paper states that the Rosenpass combiner (two
-  Classic McEliece encapsulations, one Kyber-512 encapsulation and the
-  initial PSK, all absorbed into a chained HMAC-BLAKE2b key) is IND-CCA
-  as soon as one component KEM is IND-CCA, and that the reduction is the
-  one of Giacon, Heuer and Poettering (PKC 2018).  We claim no new
-  cryptographic result.
+  What is machine-checked is the *combinatorial* part only, with no external
+  dependencies (no mathlib):
 
-  What is machine-checked here is exactly the *combinatorial* part of that
-  reduction, with no external dependencies (no mathlib):
-
-    L1/L2  `hop_le`        -- coupling lemma: if two Boolean games agree on
-                              every point outside a set S, their advantages
-                              differ by at most |S|.  This is the step that
-                              turns "the two games differ when the component
-                              KEM is broken" into an additive loss term.
+    L1/L2  `hop_le`        -- counting/coupling inequality: if two Boolean
+                              games agree on every point outside a set S,
+                              their counted advantages differ by at most |S|.
+                              (The paper does not instantiate this lemma.)
     L3     `telescope`     -- the losses of a chain of hops add up.
-    `combiner_advantage`   -- instantiates the chain for the combiner: the
-                              advantage of the real game is at most the sum
-                              of the two component hop losses.
+    `combiner_advantage`   -- two-hop instantiation: the advantage of the
+                              final game is at most the sum of the two hop
+                              losses; the per-hop inequalities are hypotheses.
+    `combiner_bound`       -- the same with an ideal starting game of
+                              advantage zero.
 
-  Boundary (stated in the paper, see Section V and Limitations):
-  the cryptographic step is *not* formalised.  That the S of the McEliece
-  hop equals the distinguishing advantage against McEliece, and likewise
-  for Kyber, is the content of the GHP18 theorem and is taken as a
-  hypothesis here.  There is no sorry and no axiom in this file; check it
-  with the `#print axioms` lines at the end.
+  Boundary (paper: Appendix A and Limitations): the cryptographic step is
+  *not* formalised.  That the bad sets S of the McEliece and Kyber hops
+  correspond to the component distinguishing advantages is the content of
+  the GHP18 theorem and is taken as a hypothesis here.  The checked bound
+  has two hop terms and no extraction/PRF term.  There is no sorry and no
+  axiom in this file; check it with the `#print axioms` lines at the end.
+  The L1/L2 reading is a counting inequality over an explicit finite list;
+  the paper describes it that way and claims nothing cryptographic for it.
 -/
 
 namespace Combiner

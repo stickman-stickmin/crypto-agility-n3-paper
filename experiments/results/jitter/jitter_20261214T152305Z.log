@@ -1,0 +1,49 @@
+== scheduling-jitter diagnostic on the lab VM (not a protocol experiment) ==
+date_utc: 2026-12-14T15:23:05Z
+host: Linux 6.8.0-155-generic x86_64  kernel: 6.8.0-155-generic  nproc: 4
+loadavg start: 0.04 0.08 0.08
+tests: 12 sequential sleep 2.3 s; one background sleep 3.0 s + 8 s parent loop (20 ms sleep); 10 staggered background sleep 2.3 s children.
+csv: kind,trial,expected_s,actual_s,overshoot_s
+
+-- sequential sleep 2.3 s (no other load from this script) --
+  seq 1: 2.304s (overshoot 0.004s)
+  seq 2: 2.308s (overshoot 0.008s)
+  seq 3: 2.307s (overshoot 0.007s)
+  seq 4: 2.398s (overshoot 0.098s)
+  seq 5: 2.460s (overshoot 0.160s)
+  seq 6: 2.309s (overshoot 0.009s)
+  seq 7: 2.303s (overshoot 0.003s)
+  seq 8: 3.554s (overshoot 1.254s)
+  seq 9: 2.739s (overshoot 0.439s)
+  seq 10: 2.366s (overshoot 0.066s)
+  seq 11: 2.441s (overshoot 0.141s)
+  seq 12: 2.788s (overshoot 0.488s)
+
+-- background sleep 3.0 s + parent 20 ms loop for 8 s --
+  parent loop: 229 iterations, max gap 0.1351s
+  background sleep 3.0: 3.003s (overshoot 0.003s)
+
+-- 10 staggered background sleep 2.3 s children (0.2 s apart) --
+  child 1: 2.310s (overshoot 0.010s)
+  child 2: 2.641s (overshoot 0.341s)
+  child 3: 5.230s (overshoot 2.930s)
+  child 4: 5.024s (overshoot 2.724s)
+  child 5: 2.886s (overshoot 0.586s)
+  child 6: 2.306s (overshoot 0.006s)
+  child 7: 2.911s (overshoot 0.611s)
+  child 8: 2.323s (overshoot 0.023s)
+  child 9: 3.024s (overshoot 0.724s)
+  child 10: 2.664s (overshoot 0.364s)
+
+-- summary --
+  bg: n=1 overshoot>0.6s: 0/1 max_overshoot=0.003s mean_overshoot=0.003s
+  seq: n=12 overshoot>0.6s: 1/12 max_overshoot=1.254s mean_overshoot=0.223s
+  child: n=10 overshoot>0.6s: 4/10 max_overshoot=2.930s mean_overshoot=0.832s
+  total overshoot>0.6s: 5/23
+  (a 2.3 s sleep overshoot > 0.6 s is what can move an E4 post write past +2.9 s;
+   a >0.6 s delay during a 1.4 s RTT ping can exceed the -W 2 reply timeout.)
+
+NOTE: this is a harness diagnostic for interpreting E4; it is not evidence about
+      WireGuard or Rosenpass and is not a timing experiment about the protocol.
+log: /tmp/jitter-out/jitter_20261214T152305Z.log
+csv: /tmp/jitter-out/jitter_20261214T152305Z.csv

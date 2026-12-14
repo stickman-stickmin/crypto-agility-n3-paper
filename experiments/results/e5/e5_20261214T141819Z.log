@@ -1,0 +1,57 @@
+== E5: back-to-back wg set (preshared-key /dev/stdin) ordering ==
+date_utc: 2026-12-14T14:18:19Z
+host: Linux 6.8.0-155-generic x86_64
+kernel: 6.8.0-155-generic
+wg: wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+bash: 5.2.21(1)-release
+cpu: 4  loadavg: 0.06 0.04 0.01
+rosenpass: rosenpass 0.2.3
+config: one netns (e5-ns), one WireGuard interface (wg0), one peer; no daemon
+variants: plain (0 s), delayed (first/old child sleeps 0.05 s), delayed200 (0.2 s)
+trials: 100 per block x 4 blocks per variant (interleaved blocks)
+command shape: printf '%s\n' <psk> | ip netns exec e5-ns wg set wg0 peer <pub> preshared-key /dev/stdin
+old/new psk fingerprints: old=3a3553b69c29ce9e new=c6f2e6520c894671 (16-hex truncated sha256 of the base64 PSK; no key material logged)
+initial read-back fp: 3a3553b69c29ce9e (expect old 3a3553b69c29ce9e)
+
+-- running trials (blocks interleaved: plain, delayed, delayed200 per block) --
+  block 1  plain: old=41/100  new=59  other=0  write_errors=0
+  block 1  delayed: old=100/100  new=0  other=0  write_errors=0
+  block 1  delayed200: old=100/100  new=0  other=0  write_errors=0
+  block 2  plain: old=50/100  new=50  other=0  write_errors=0
+  block 2  delayed: old=100/100  new=0  other=0  write_errors=0
+  block 2  delayed200: old=100/100  new=0  other=0  write_errors=0
+  block 3  plain: old=55/100  new=45  other=0  write_errors=0
+  block 3  delayed: old=100/100  new=0  other=0  write_errors=0
+  block 3  delayed200: old=100/100  new=0  other=0  write_errors=0
+  block 4  plain: old=48/100  new=52  other=0  write_errors=0
+  block 4  delayed: old=100/100  new=0  other=0  write_errors=0
+  block 4  delayed200: old=100/100  new=0  other=0  write_errors=0
+trial loop wall time: 273.4 s
+
+-- per-variant summary (k = trials in which the OLD value won) --
+  plain: n=400 old_wins=194 new_wins=206 other=0 write_errors=0 rate=48.50% wilson95=[43.64%, 53.39%]
+  delayed: n=400 old_wins=400 new_wins=0 other=0 write_errors=0 rate=100.00% wilson95=[99.05%, 100.00%]
+  delayed200: n=400 old_wins=400 new_wins=0 other=0 write_errors=0 rate=100.00% wilson95=[99.05%, 100.00%]
+  all variants: n=1200 old_wins=994 rate=82.83% wilson95=[80.60%, 84.86%]
+
+-- per-block counts (old_wins/n) --
+  plain: block1=41/100 block2=50/100 block3=55/100 block4=48/100
+  delayed: block1=100/100 block2=100/100 block3=100/100 block4=100/100
+  delayed200: block1=100/100 block2=100/100 block3=100/100 block4=100/100
+
+-- timing sanity from the CSV (medians relative to trial start, seconds) --
+  plain: start old/new 0.0014/0.0017  write-start old/new 0.0023/0.0026  end old/new 0.0082/0.0082
+  delayed: start old/new 0.0014/0.0017  write-start old/new 0.0687/0.0026  end old/new 0.0742/0.0078
+  delayed200: start old/new 0.0014/0.0017  write-start old/new 0.3996/0.0026  end old/new 0.4052/0.0075
+  (old = first/older-value write; new = second/newer-value write)
+  child stderr: empty
+
+VERDICT: two back-to-back wg set calls are not ordered by request order on this kernel.
+  plain      : request order did not determine the installed value in 194/400 back-to-back trials (old value won)
+  delayed    : old value won in 400/400 trials when the first child was delayed by 0.05 s
+  delayed200 : old value won in 400/400 trials with a 0.2 s delay on the first child
+  write errors (non-zero wg exit): 0 across all trials
+  This is a micro-benchmark of overlapping writes, not a rate for real rotations;
+  the plain variant is not a floor and not a maximally-overlapping schedule.
+CSV: /tmp/e5-out/e5_20261214T141819Z.csv
+log: /tmp/e5-out/e5_20261214T141819Z.log

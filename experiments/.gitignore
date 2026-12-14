@@ -1,0 +1,6 @@
+# The repository root ignores *.log; experiment evidence under this directory is
+# committed on purpose (raw logs, telemetry CSVs, summary.json, README notes).
+!results/**/*.log
+!results/**/*.csv
+!results/**/*.json
+!results/**/*.md

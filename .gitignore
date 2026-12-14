@@ -1,4 +1,4 @@
-# 密钥与凭据
+# secrets and credentials
 .env
 .env.*
 *.key
@@ -7,7 +7,7 @@
 secrets*
 *credential*
 
-# Python / 缓存
+# Python / caches
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -17,7 +17,7 @@ __pycache__/
 **/build/
 *.olean
 
-# LaTeX 中间产物
+# LaTeX intermediates (main.pdf is committed)
 *.aux
 *.log
 *.out
@@ -28,19 +28,14 @@ __pycache__/
 *.fdb_latexmk
 *.fls
 
-# 例外：E1/E2 的实验日志是论文 §VII-G 与 Table IX 数字的唯一来源，
-# paper/tables/make_numbers.py 直接解析它们，所以必须随仓库提交。
-!experiments/results/*.log
-
-# 证据包产物（manifest.json 需要随仓库提交）
+# Experiment evidence under experiments/results/ is committed; the nested
+# experiments/.gitignore re-includes its logs/CSVs. Here we only ignore local
+# scratch archives.
 evidence.zip
+*.zip
 
-# 系统
+# OS noise
 Thumbs.db
 desktop.ini
-
-# 预览图与证据包
 preview/
 figures/preview/
-*.zip
-!manifest.json

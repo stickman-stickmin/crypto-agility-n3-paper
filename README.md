@@ -2,239 +2,220 @@
 
 **Key-Refresh Agility and Lifecycle Observability in Hybrid WireGuard–Rosenpass VPNs**
 
-> 研究论文草稿及其可复现证据包：WireGuard–Rosenpass 混合后量子 VPN 中 PSK 刷新、降级语义与可观测性的源码级分析。
-> 当前版本 **v7**：v4 依《论文深入同行评审报告》修订（逐条回应见 `REVISION-RESPONSE-v4.md`）；
-> v5 报告 E1/E2；v6 增加 E3（封端口）；v7 完成 E4（握手在途时写 PSK）。四个实验全部已运行，
-> 见 §VII-G 与 Table IX。
+> Research paper and reproducible evidence package. **Version v8** (2026-12-14):
+> a full revision of `main @ 551f8b2` (v4/v7) in response to `review.md`,
+> retargeted to **IEEE Transactions on Dependable and Secure Computing (TDSC)**,
+> two-column IEEEtran, hard limit 20 pages (target ≤16; 18 at this commit).
+> The point-by-point response is [`REVISION-RESPONSE-v8.md`](REVISION-RESPONSE-v8.md).
+>
+> The previous version's 25-page draft and v1–v3 simulation family were
+> superseded and removed from the tree; the 2026-12-13 logs are archived under
+> `experiments/results/legacy/` and are not used as evidence. Git history keeps
+> the old tree. See "What changed in v8" below.
 
-本仓库包含论文的 LaTeX 源稿与编译产物、仿真脚本与数据、ProVerif 2.05 模型（基模型 + 5 个变异体）、
-Lean 4 开发、主张—证据映射、证据清单（manifest）及其校验工具。**论文里的比例、小时数与计数由脚本
-从已提交的 CSV/JSON 生成**（`paper/generated/numbers.tex`），正文不含手写数字。
+The repository contains the LaTeX source and built PDF
+(`paper/main.tex`, `paper/main.pdf`), the source-faithful simulation and its
+run-level statistics (`data/`), the six single-host experiments and their raw
+logs/telemetry (`experiments/`), the ProVerif query-sensitivity model and Lean
+counting development (`proverif/`, `lean/`), a claim–evidence map
+(`claim_evidence.csv`), the specification (`paper.spec.yaml`) and the evidence
+manifest (`manifest.json`).
 
-> **状态：匿名投稿稿。** `paper/main.tex` 的作者块为匿名占位（双盲评审用），不以虚构姓名填充；
-> 投稿时由作者替换为真实姓名、单位、通讯作者声明与基金信息。
+## 1. What the paper asks
 
----
+Not "is hybrid post-quantum key exchange secure" (there is ample literature),
+but: **what does the implementation of the key lifecycle do to the data plane,
+and can an operator tell from outside when it stops doing it?** The objects are
+WireGuard with Rosenpass v0.2.3 at a pinned commit (`512fe42`).
 
-## 一、论文回答的问题
+- What does writing the Rosenpass output session key (OSK) into the WireGuard
+  PSK field do to the installed transport keypair? **Nothing immediately**: the
+  keypair keeps forwarding until its own 180 s rejection deadline. Erasure acts
+  on the PSK, not the data plane.
+- Which ages are bounded? The **usable keypair age** is bounded by WireGuard;
+  while both daemons run (and writes succeed in order) the composition age
+  κ ≤ 180 s; when **both** daemons stop, the last shared OSK remains configured
+  and **both per-peer OSK ages and κ grow without bound** while keepalive traffic
+  keeps the tunnel up. One stopped daemon is repaired into an **outage** by the
+  survivor's erasure within two keypair lifetimes.
+- What is the retransmission machine? **Two-stage**: only `InitHello` and
+  `InitConf` are stored and retransmitted; `RespHello` and `EmptyData` are not.
+  A lost `RespHello` is recovered by the next `InitHello` (backoff index
+  continues); storing `InitConf` resets the index.
+- Does packet loss reach the fail-closed path? In the source-faithful model,
+  independent loss at 30% is **reachable but rare** (13 erasures in 29,911
+  cycles, 1.3% of runs); at 0–10% none was observed in 30,000 cycles per level
+  (run-level one-sided 95% bound 0.30%). Burst length governs the rate: at 30%
+  average loss, mean bursts of 5 s give 0.014% and 80 s give 14.3%.
+- Can an operator see it? **No** on any of the three surfaces. The built-in
+  records are transitions only and conditional (`output-key` with an `outfile`,
+  or `info!` at `Verbose` with `RUST_LOG ≥ info`); no query or monitor reports
+  κ. `wg show preshared-keys` exposes PSK bytes and can detect the all-zero PSK
+  of a never-negotiated peer, but not provenance or age.
 
-不是"混合后量子密钥交换是否安全"（已有充分文献），而是：**密钥生命周期的实现，在运行时对数据面
-到底做了什么；运维者能否从外部判断它何时停止工作。**
+## 2. What changed in v8 (response to `review.md`)
 
-- Rosenpass 把 OSK 写入 WireGuard PSK 的刷新语义是什么？
-- 刷新失败时是沿用旧 PSK、擦除、还是静默降级？（答案：擦除，fail-closed，但只作用于 PSK）
-- "无告警窗口"由哪个计时器决定？（答案：Rosenpass 的 $\Trej-\Treq$，上限 60 s，不是 WireGuard 的 180 s）
-- 控制进程停止后，密钥新鲜度还有上界吗？（答案：数据面密钥有；**组合年龄 κ 只在两端守护进程同时停止时才无界**）
-- 丢包能把系统推到 fail-closed 吗？（答案：按源码的分阶段重传语义，独立丢包在 ≤30% 时**不能**）
-
-四条纠正性结论：
-
-1. 擦除不在擦除时刻断流：断流在之后的 0–180 s，机制是下一次握手失败。
-2. 单端崩溃会被存活端的擦除"修成一次中断"（响的、但不可归因）；只有两端同时停止才留下静默无界的 κ。
-3. 冻结是"对"的状态，不是"进程"的状态——这是把模型从单端改成双端后唯一的实质性结论变化。
-4. fail-closed 路径的可达性由**重传语义 + 丢包的时间相关性**决定，而不由平均丢包率决定。
-
-## 二、证据边界（先读这一节）
-
-本仓库**不含真机测量**，且没有任何一处把模型输出写成实测：
-
-| 证据 | 它是什么 | 它不是什么 |
-| --- | --- | --- |
-| 源码分析 | 对 Rosenpass v0.2.3（`512fe42`）逐行阅读，18 条行为→行号映射 | 不是运行观测；PSK 写入不影响 keypair 的假设来自内核 `netlink.c` 与协议文档 |
-| ProVerif 2.05 | 事件序抽象上的**查询敏感性检查**：5 个查询 × 5 个单规则变异体 | 不是对 Rust 代码的 refinement 证明；无实时时序；无双端 |
-| 离散事件仿真 | 双端、分阶段状态机的抽象模型输出（种子 `20261213`，可字节级复现） | 不是部署流量；数据面无丢包，故中断时长是**下界**；模型形式误差远大于表内区间 |
-| Lean 4 | 装配两项损失界的**算术** | 不是 IND-CCA 归约；(Ext) 假设未被证明 |
-| 单机 netns 实验（E1–E4） | 一台机器、两个 network namespace、软件 WireGuard 接口；只测**若干时间间隔** | 不是双主机 testbed；无路由/MTU/NAT 差异、无丢包到达过程；E4 的窗口是 netem 造的，不是网络给的 |
-
-四类工件之间**没有** refinement 或一致性定理；各自的边界写在正文 §I-D 与 §V-G。
-E1–E4 已在单机 netns 上运行（`experiments/results/`），只证实"哪个事件在前、大致相隔多久"；
-丢包与突发行为是单机环境**无法产生**的量，仍是模型输入。
-
-## 二之二、已运行的实验（v5–v6）
-
-| 实验 | 做法 | 结果 | 论文预测 |
-| --- | --- | --- | --- |
-| **E1** | 隧道建立后，向一端写入对端不共享的 PSK，逐秒轮询可达性 | **178.7 s** 后断流；断流瞬间握手已 3 min 1 s，即 keypair 在写入前约 2 s 安装；恢复共享 PSK 即恢复 | 断流落在 keypair 自身 180 s 期限，而非写入时刻 ✓ |
-| **E2** | 两端 daemon 运行、PSK 匹配后 `SIGKILL` 一端，逐秒看两端 PSK 与可达性 | 存活端 **170.2 s** 后擦除，隧道又转发 **120.3 s**（两端值不同），**290.4 s** 后断；两端日志共 **0 字节** | 擦除 ≤180 s、断流 ≤360 s、全程无记录 ✓ |
-| **E3** | 两端 PSK 匹配后，**在接收侧**丢弃 RP 的 UDP 端口，逐秒看两端 PSK 与可达性 | **170.9 s** 后两端各自擦除且值**不同**；隧道再转发 **119.7 s**，**290.5 s** 后断，且断流点是**最后一次成功握手后 180.8 s**；解封后 **5.1 s** 恢复；两端日志 0 字节 | 断流不落在封端口时刻，而落在 keypair 自身期限 ✓ |
-| **E4** | 用 netem 把在途窗口拉到 1.4 s，在不同偏移上**两端同写**同一个新 PSK | 窗口内写入 **6.50 s**（= baseline 1.41 + 一个重传间隔）；窗口外与写入前均为 **1.41–1.44 s**；结束后隧道正常转发 | 最多一个重试间隔的瞬时空洞，无半开状态 ✓ |
-
-四个副作用需要记住：单端崩溃**确实会断**（推翻旧模型的"可用性不受影响"）；擦除到断流之间的
-~120 s 就是 §III-C 的 pending-outage 状态第一次被直接观察到；默认 verbosity 下 E2/E3 的
-kill/封端口 + 擦除 + 断流，日志都是 0 字节（P4 唯一实测点，且只是一种配置）；E3 还显示
-**WG 在封端口之后仍能靠仍匹配的 PSK 重钥匙**，所以"最后一次握手"发生在封端口之后——这正是
-断流比封端口晚 ~290 s 而非 180 s 的原因。
-
-### E3 的触发方式是被修正过的
-
-第一次 E3 用 `iptables -D OUTPUT --dport 9999` 打掉**出向**包：本内核让 `sendto` 返回 `EPERM`，
-而 Rosenpass 0.2.3 把发送错误当致命，initiator 在 `T_stale`（约 120 s）就退出了，只剩 responder 擦除，
-解封后也无法恢复（没人发起握手）。那次运行存在 `experiments/results/negative/` 并附说明；
-正式运行改为**只在接收侧丢弃**（`INPUT --dport 9999`），`sendto` 全部成功，两端 daemon 都能走到自己的定时器。
-这不是措辞问题：它决定 daemon 是否还在、以及"擦除"到底由谁执行。
-
-### E4 的关键设计：两端同写，否则测的是"不一致"而不是"竞态"
-
-| 对照组 | 写入位置 | 握手完成耗时 |
-| --- | --- | --- |
-| baseline | 不写 | **1.41 s** |
-| pre-arrival | +0.6 s（对端还没收到 initiation） | **1.44 s** |
-| **in flight** | +1.0 s（对端已回应，响应在途中） | **6.50 s** |
-| post | +2.5 s（握手已完成） | **1.41 s** |
-
-窗口用 `tc netem delay 700ms`（两侧）从亚毫秒拉到约 **1.4 s**，所以写入可以定点放进窗口。
-结论：**写入确实会打断一个在途握手**（模型假设的"原子性"不成立），代价是**一个重传间隔**
-（6.50 − 1.41 ≈ 5.09 s ≈ `REKEY_TIMEOUT`），之后自愈，没有半开状态、没有静默 AEAD 失败。
-写成"两端同写"是必须的：只写一端等于制造 PSK 不一致，隧道会一直不通，那是另一回事。
-
-## 三、目录结构
-
-```text
-.
-├── paper/
-│   ├── main.tex                  # IEEEtran 源稿（v6，25 页）
-│   ├── main.pdf                  # 编译产物
-│   ├── refs.bib                  # 26 条，逐条带 % verified: 一手来源注释
-│   ├── generated/numbers.tex     # 正文/图注数字的宏（由 make_numbers.py 生成）
-│   ├── figures/
-│   │   ├── make_figures.py       # 由 CSV/JSON 生成三张矢量图
-│   │   └── *.pdf
-│   └── tables/
-│       ├── make_tables.py        # -> tab_sim.tex, tab_proverif.tex
-│       ├── make_numbers.py       # -> numbers.tex, tab_sens.tex, tab_delta.tex
-│       ├── tab_sim.tex           # 表 VIII：场景 B（24 h 预算，5 个分段）
-│       ├── tab_sens.tex          # 表 VII：场景 A 丢包扫描（独立/突发两臂）
-│       ├── tab_delta.tex         # 表 VI：同一量的三种抽象（阶段/突发/epoch）
-│       └── tab_proverif.tex      # 表 IV：5×5 查询矩阵 + 工件状态
-├── data/
-│   ├── sim_v3.py                 # 论文所报模型（双端 + 分阶段状态机 + 对照臂）
-│   ├── refresh_v3.csv            # 场景 A 逐周期行（3 臂 × 7 个丢包档）
-│   ├── downgrade_v3.csv          # 场景 B 逐运行行（14 配置 × 400 运行）
-│   ├── sim_v3_summary.json       # 表格与图的数据源
-│   ├── sensitivity_v3/           # p=40%/50% 扩展网格
-│   ├── sim_v2.py / refresh_v2.csv / downgrade_v2.csv   # 上一版模型，保留作对照
-│   └── sim_refresh.py / sim_downgrade.py / sim_sensitivity.py   # v1 家族，仅历史对照
-├── proverif/
-│   ├── gen_model.py              # 由单一模型源生成基模型 + 5 个变异体
-│   ├── run_proverif.py           # 运行并写出 results.json / results.md
-│   ├── rosenpass_refresh.pv      # 基模型（含 keypair 对象）
-│   ├── mutants/                  # mut_leak / mut_static / mut_kp_keep / mut_fallback / mut_kp_ghost
-│   └── out/                      # 6 份 ProVerif 原始输出 + 结果矩阵
-├── lean/                         # Combiner.lean（两项界的算术），build.txt
-├── experiments/
-│   ├── precheck.sh               # 30 秒判定：这台机器能否跑 E1–E4（不运行实验）
-│   ├── e1_psk_swap.sh            # E1：单机两 netns，测 PSK 写入后的断流时刻（已运行）
-│   ├── e2_kill_one.sh            # E2：SIGKILL 一端 daemon，测擦除与断流（已运行）
-│   ├── e3_block_port.sh          # E3：接收侧封 RP 端口，测擦除/断流/恢复（已运行）
-│   ├── e4_psk_race.sh            # E4：netem 拉宽窗口，两端同写 PSK 卡进在途握手（已运行）
-│   └── results/                  # 实测日志（论文数字由此解析）；negative/ 存无效触发的对照
-├── tools/
-│   ├── build_manifest.py         # 重建 manifest.json（LF 归一化哈希）
-│   └── verify_manifest.py        # 校验：逐条报告，跨平台一致
-├── TESTING.md                    # 实验方案与踩坑记录（E1–E4 已按此执行并留档）
-├── REPRO.md                      # 完整复现说明、页数记录、manifest 设计
-├── REVISION-RESPONSE-v4.md       # 本轮修订的逐条说明与回应表
-├── claim_evidence.csv            # 主张—证据—风险映射
-├── paper.spec.yaml               # 草案规格与页预算
-├── manifest.json                 # 证据清单：sha256(LF 归一化内容) + 字节数
-└── reviewer_report.md            # 历史自审记录（已标注过期）
-```
-
-## 四、快速开始
-
-```bash
-# 1) 仿真（场景 A+B 约 35 s，扩展网格约 4 s）
-python data/sim_v3.py                                                  # refresh_v3.csv, downgrade_v3.csv, sim_v3_summary.json
-python data/sim_v3.py --only a --ext --out-dir data/sensitivity_v3     # refresh_v3_ext.csv
-
-# 2) 符号模型（需要 ProVerif 2.05；未随仓库分发）
-python proverif/gen_model.py
-python proverif/run_proverif.py          # 期望：6 个模型全部 OK，对角线成立
-
-# 3) 表格、数字宏、图（图需要 matplotlib）
-python paper/tables/make_tables.py       # tab_sim.tex / tab_proverif.tex
-python paper/tables/make_numbers.py      # numbers.tex / tab_sens.tex / tab_delta.tex
-python paper/figures/make_figures.py     # 三张 PDF
-
-# 4) 编译（25 页；顺序必须是 pdflatex -> bibtex -> pdflatex x2）
-cd paper && pdflatex -interaction=nonstopmode main.tex && bibtex main \
-  && pdflatex -interaction=nonstopmode main.tex \
-  && pdflatex -interaction=nonstopmode main.tex && cd ..
-
-# 5) 校验证据清单（任何改动之后都要重跑第 5 步；须在仓库根目录运行）
-python tools/build_manifest.py
-python tools/verify_manifest.py          # 期望：0 failed
-```
-
-`run_proverif.py` 在 `_CANDIDATES` 中查找 `proverif.exe`（作者环境为
-`../tools/proverif/proverif2.05/proverif.exe`）；其它路径请自行修改该列表或设置环境变量。
-`verify_manifest.py` 以**仓库根目录**为基准解析 `manifest.json`，用绝对路径从别处调用会找不到清单。
-
-## 五、主张与证据
-
-| ID | 主张 | 主要证据 | 状态 |
-| --- | --- | --- | --- |
-| C1 | 组合器**未被**证明为"任一组件安全即整体 IND-CCA"；缺口是 (Ext)/dual-PRF 型提取假设；与上游符号分析不矛盾 | `main.tex` §IV；`lean/Combiner.lean` | 负结果（已按定位性结果标注） |
-| C2 | 擦除 fail-closed 但只作用于 PSK；断流在 keypair 自身 180 s 期限；κ 只在两端同时停止时无界 | 源码分析；ProVerif Q1/Q2/Q4；`refresh_v3.csv`/`downgrade_v3.csv`；**E1/E2 实测** | 成立，且两个时间间隔已实测（178.7 s / 170.2+120.3 s），单机 netns |
-| C3 | 降级与覆盖性：从未协商（输入量）＋单端崩溃（响的中断）＋双端停止（静默无界） | ProVerif Q3；`downgrade_v3.csv`；`silent_*` 三列 | 成立（模型内） |
-| C4 | 联合状态模型与三个年龄（OSK / keypair / composition） | `main.tex` §II-C、§III；表 II | 描述性贡献 |
-| C5 | 仿真工件：双端/分阶段/两信道/两崩溃模式/对照臂 | `sim_v3.py` + CSV/JSON | 可字节复现 |
-
-缺口与逐条证据以 `claim_evidence.csv` 为准。
-
-## 六、论文里几个可被独立复核的数字
-
-| 量 | 值 | 来源 |
-| --- | --- | --- |
-| 30% 丢包、独立信道、按源码分阶段重传下的擦除数 | **0 / 29,000**（Wilson 95% 上界 0.013%） | `refresh_v3.csv`，`arm=stage` |
-| 同一丢包率、10 s 突发信道的擦除率 | 67 / 28,549 = 0.235% | 同上，`arm=burst` |
-| 更粗的 epoch 抽象在同一档的擦除率 | 202 / 28,624 = 0.706% | 同上，`arm=epoch`（表 VI） |
-| 静默窗口 W 的均值 / p95 / 上限 | 0.80 s / 2.9 s / 48.9 s（cap 60 s） | 同上 |
-| 单端崩溃 1.00 h⁻¹ 的停机与不一致时长 | 2.38 h / 0.94 h 每 24 h；57% 的崩溃转成中断 | `downgrade_v3.csv`，`crash-ind-*` |
-| 双端停止 1.00 h⁻¹ 的 κ>180 s 与停机 | 2.70 h / 0.00 h 每 24 h；最长单次 OSK 年龄 6314 s | 同上，`crash-pair-*` |
-| 永久封端口：到擦除 / 擦除到断流 / 停机 | 62 s / 118.3 s / 22.95 h | 同上，`rpblocked-perm` |
-| 基线每 24 h 的密钥易手次数 | 1,438（719 次 PSK 写入 + 719 次 keypair 替换） | 同上，`baseline` |
-| PSK 写入到断流（实测） | **178.7 s**，落在 keypair 自身期限上 | `experiments/results/e1_*.log` |
-| SIGKILL 一端后：擦除 / 断流 / 合计（实测） | **170.2 s / 120.3 s / 290.4 s**；两端日志 0 字节 | `experiments/results/e2_*.log` |
-
-## 七、现在能做什么、还不能做什么
-
-| | 状态 |
+| review.md item | v8 change |
 | --- | --- |
-| 论文 + 全部表图 + PDF | ✅ 可一键重建（25 页，0 undefined reference，0 overfull hbox） |
-| 仿真可复现性 | ✅ 固定种子，两次运行字节一致 |
-| ProVerif 5×5 矩阵 | ✅ 已在本机用 2.05 二进制跑通，对角线成立，transcript 已提交 |
-| manifest 跨平台校验 | ✅ LF 归一化哈希；转 CRLF 后仍全部通过 |
-| E1（PSK 写入是否使 keypair 失效） | ✅ 已运行（单机 netns，Ubuntu 24.04 / 内核 6.8）：断流 178.7 s |
-| E2（SIGKILL 一个控制面） | ✅ 已运行：擦除 170.2 s、断流 120.3 s 后、日志 0 字节 |
-| E3（封 RP 的 UDP 端口） | ✅ 已运行：擦除 170.9 s、断流 290.5 s（最后一次握手后 180.8 s）、恢复 5.1 s、日志 0 字节 |
-| E4（握手在途时写 PSK） | ✅ 已运行：窗口内写入 6.50 s vs 无写入 1.41 s，代价恰为一个重传间隔；无半开状态 |
-| 作者块 / 基金 / AI 披露口径 | ⛔ 匿名占位，需作者提供真实信息 |
-| 上游 BLAKE2s 文档 PR | ⛔ 未提交（需作者账号与网络） |
+| 1. RespHello retransmission (blocker) | Rebuilt the message-level state machine in `data/rp_model.py`: only `InitHello`/`InitConf` stored; lost `RespHello` recovered by the next `InitHello` without resetting the index; `InitConf` reset; `EmptyData` ack-only. `data/test_semantics.py` has 57 scripted-trajectory checks; all Scenario A/B data and the comparison table were re-run. The corrected model is *not* zero at 30%: 13/29,911 cycles. |
+| 2. "Zero observed" = "unreachable" | Deleted. Zero cells (p = 0/5/10%) are reported as 0/30,000 cycles, 0/1,000 runs, with the exact one-sided 95% run-level bound 0.30% (and the naive cycle-level Wilson limit 0.013% is shown only as a labelled comparison). At p = 30% the path is observed. |
+| 3. "Only κ unbounded" | Corrected: usable keypair age bounded; OSK ages and κ unbounded when both daemons stop; one stopped daemon → survivor erasure → agreement ends → outage ≤ 2 keypair lifetimes. P2 is conditional and names its process and write conditions; the contract says "both". E6 observes the both-stopped state for 480 s. |
+| 4. `wg set` asynchronous | New E5 (1,200 trials): plain 194/400 (48.5%) old value wins; delayed 50 ms 400/400; delayed 200 ms 400/400. Model gains a write pipeline (delay, failure, completion-order application, reorder counting); the "only residual path" wording is removed and the three residual paths are listed. |
+| 5. E4 under-evidenced | Rewritten E4: 2 directions × {baseline 10, pre 5, inflight 5, post 5} = 50 trials; both-end `latest-handshakes`, PSK fingerprints, 3-ping probes, final tunnel check. In-flight median 6.73 s vs baseline 1.42 s, 10/10 extra retry, 0 timeouts, 0 handshake-epoch disagreements; 13/50 probe failures are reported honestly (incl. 6/20 baseline; virtualized-host stalls). |
+| 6. Statistics | Run-level cluster bootstrap (2,000 resamples) for rates/means; exact run-level zero bounds; burst lengths 5–80 s; stationary vs up initial phase; latency 0–1 s; downtime σ ∈ {0, 0.8, 1.2}; Scenario B labelled conditional; 33.3 s burst cycle; never-negotiated realised fraction reported; paired crash shares one downtime draw and counts once. |
+| 7. P4/P5 scoring | Table I separates E / Q / M for P4 and P5: P4 overall **no** (conditional transition records only; neither reports κ); P5 overall **no** (Q is partial: `wg show` detects all-zero PSK; `latest-handshakes` bounds keypair age only). P3 is restricted to the successful-write domain. |
+| minor 1–8 | Version/status drift fixed across `paper`, `README`, `REPRO`, `TESTING`, `claim_evidence.csv`, `paper.spec.yaml`; `lean/` and `proverif/` headers aligned; abstract's log claim limited to E2/E3/E6 default-verbosity daemons; raw per-poll/per-trial telemetry and environment headers added; CSV byte-reproducibility separated from the JSON `elapsed_s` caveat; formal details in Appendix A; superseded v1–v3 simulations removed and old logs archived under `experiments/results/legacy/`. |
+| Related work | Added key rotation/updatable encryption/PCS, key-management guidance, IKEv2/IPsec SAD comparison, crypto-agility and PRF/HKDF strands; corrected the X-Wing/dual-PRF attribution (dual-PRF is Aviram et al. 2022); verified all 44 bib entries from primary sources. |
 
-## 八、版本钉定
+## 3. Evidence boundary (read this first)
 
-论文中所有针对 Rosenpass 的 `file:line` 引用均指向：
+**There is no deployed VPN measurement in this repository.** No packet capture
+on a production link, no two-host testbed, no real loss process.
 
-```text
-repository: https://github.com/rosenpass/rosenpass
-tag:        v0.2.3
-commit:     512fe426be9281366d92a910d391fe8ddd72bd10
-date:       2026-08-03
+| evidence | what it is | what it is not |
+| --- | --- | --- |
+| source analysis | line-pinned read of Rosenpass v0.2.3 `512fe42` and Linux 6.8 WireGuard | not runtime observation; the PSK-write-does-not-expire-keypair assumption is from the kernel netlink path and is tested in E1 |
+| ProVerif 2.05 | query-sensitivity check: 5 queries × 5 generated single-rule controls | not a refinement of Rust; no timers, no second stateful peer |
+| discrete-event simulation | source-faithful two-peer model (two-stage machine, split writes, WG replay, write faults) | not deployment traffic; single in-flight handshake; no data-plane loss; no host reboot; model-form error exceeds sampling intervals |
+| Lean 4 | finite counting arithmetic (129 lines, no imports, no `sorry`) | not a probability argument, not a cryptographic bound |
+| E1–E6 | one host, two network namespaces, software WireGuard; a handful of intervals per run | not a two-host testbed; no routing/MTU/NAT variation; E4's window is manufactured with netem; E2/E3/E6 use a single-initiator configuration |
+
+The four kinds of artefact are **not** related by a refinement or consistency
+theorem; each section states its own scope. The formal artefacts are collected
+in Appendix A and do not carry the paper's quantitative claims.
+
+## 4. Experiments at a glance
+
+Raw logs and per-poll/per-trial telemetry are in `experiments/results/<eN>/`;
+`experiments/results/summary.json` is parsed from them by
+`experiments/analyze_results.py` and is the only experiment input to the number
+generator.
+
+| id | what was done | headline result (see `summary.json` / Table IV) |
+| --- | --- | --- |
+| E1 | write a PSK one side does not share; 3 repeats, both-end telemetry | traffic stops 179.2–180.0 s after the write (mean 179.6); at the first failed probe the last handshake on both ends is 180.7–181.2 s old; restoring the shared PSK on A alone recovers in 2.9–13.9 s |
+| E2 | `SIGKILL` one daemon; 2 repeats, both-end PSK fingerprints | survivor erases 174.2–174.4 s after the kill; A's kernel still holds the old PSK; tunnel forwards 120.7–122.9 s more; down 295.0–297.3 s after the kill; last handshake → down 181.1–183.6 s (180 s deadline + poll latency); 0 bytes of daemon log |
+| E3 | drop RP UDP/9999 on ingress in both namespaces; 2 repeats | erase 172.5–172.8 s after the block, both ends hold different values; down 122.0–122.2 s later (294.5–295.0 s after the block); last handshake 180.6–180.8 s before down and after the block; recovery 2.0–5.6 s after unblock; 0 bytes of daemon log |
+| E4 | PSK write pre/inflight/post, both directions, 5 repeats + baseline; 50 trials | baseline 1.42 s; in-flight 6.73 s (one rekey timeout, 10/10 extra retry); pre/post 1.42 s; 0 timeouts, 0 epoch disagreements; 13/50 probe-window failures (6/20 baseline, virtualized-host stalls) |
+| E5 | two back-to-back `wg set` writes; 4 blocks × 100 × {plain, delayed 50 ms, delayed 200 ms} | old value wins 194/400 (48.5%, Wilson [43.6, 53.4]) plain; 400/400 delayed 50 ms; 400/400 delayed 200 ms; 0 write errors |
+| E6 | kill both daemons after a refresh (refresh observed at +130.5 s after baseline); observe 480.4 s; one run | tunnel forwards throughout (201/201 health polls); PSK equal and unchanged; WG rekeys 4× under the same OSK; OSK age 483.5 s at end (range 483.5–485.6); 0 bytes of daemon log |
+
+See `TESTING.md` for VM rules and exact commands. Timing runs are exclusive on
+the VM; E1/E2/E3/E6 use `-W 3` health pings and a two-consecutive-failure rule.
+`experiments/jitter_diagnostic.sh` is the harness diagnostic behind the E4
+probe-stall interpretation (not a protocol experiment); the E3 egress negative
+control is under `experiments/results/e3/negative/`.
+
+## 5. Simulation at a glance
+
+- `data/rp_model.py` — two-peer message-level machine, split writes, WG keypair
+  replay, write pipeline, independent/burst channel, paired shared downtime.
+- `data/sim_v4.py` — Scenario A (1000 runs/cell independent, 500 burst),
+  Scenario B (14 configs × 400 runs × 24 h), latency/downtime/write-fault
+  sensitivity; writes CSVs + `sim_v4_summary.json`.
+- `data/test_semantics.py` — 57 scripted trajectory checks; all pass.
+- `data/stats.py` — run-level cluster bootstrap, exact bounds, Wilson/CP;
+  self-test 9/9.
+- `paper/tables/make_numbers.py`, `make_tables.py`,
+  `paper/figures/make_figures.py` — every number, table and figure in the paper
+  is generated from the committed artefacts.
+
+Headline Scenario A numbers (source arm, 1 h runs): at p = 30% independent,
+13 erasures / 29,911 cycles (13/1,000 runs); p = 40%: 189/29,146; p = 50%:
+1,088/27,901. Zero at p = 0/5/10 (0/30,000 cycles each). Burst at p = 30%:
+β=5 s: 2/14,684; β=10: 66/14,509; β=20: 400/14,167; β=40: 1,213/13,534;
+β=80: 1,820/12,728. The old v3 "per-stage" reading gives 0 up to 40% and
+32/29,511 at 50%; the epoch reading gives 191/29,592 at 30% and 4,878/23,948 at
+50% — both wrong, in opposite directions.
+
+Scenario B (conditional 24 h budgets): paired crash at 1.00/h gives 1.83 h/day
+of κ > 180 s, 2.52 h/day with both daemons stopped, 0.00 h/day stuck mismatch
+and 0.01 h/day down (36 of 8,738 pair crashes land in the split-write window);
+independent crash at 1.00/h gives 2.52 h/day down and 0.90 h/day in the
+pending-outage state. Never-negotiated exposure is an input (persistent 5% /
+25% nominal → 1.08 h / 6.00 h). Permanent RP-port block → 22.95 h/day down.
+
+## 6. Quick start
+
+```powershell
+# 1) simulation + tests (about 10 min total: full sim ~9 min)
+cd data
+python test_semantics.py
+python sim_v4.py
+python stats.py --self-test
+
+# 2) tables, number macros, figures
+cd ..
+python paper/tables/make_numbers.py
+python paper/tables/make_tables.py
+python paper/figures/make_figures.py
+
+# 3) paper (pdflatex -> bibtex -> pdflatex x2); 18 pages
+cd paper
+pdflatex -interaction=nonstopmode main.tex
+bibtex main
+pdflatex -interaction=nonstopmode main.tex
+pdflatex -interaction=nonstopmode main.tex
+cd ..
+
+# 4) manifest (after any change; run from the repository root)
+python tools/build_manifest.py
+python tools/verify_manifest.py
 ```
 
-该源码树不在本仓库中（避免 artifact 膨胀）；复核 `file:line` 请单独检出上述提交。
+Experiments E1–E6 are run on the lab VM; see `TESTING.md` and
+`E:\vmware\说明.md`. `REPRO.md` is the full operational map, including the VM
+commands, the ProVerif/Lean builds and the byte-reproducibility caveats.
 
-## 九、使用注意
+## 7. Repository map
 
-- 不要把这些仿真输出当作真实隧道的部署测量；中断时长是下界，恢复时间偏乐观。
-- 不要把 ProVerif 结果当作实时时序证明；秒数来自源码常量与仿真。
-- 不要把 Lean 结果当作完整密码学归约；它只检查装配两项界的算术。
-- 不要把表内 95% 区间当作总误差：它们只覆盖抽样误差，模型形式误差大 1–3 个数量级（§VII-B）。
-- 修改图中的域分隔标签（`"…BLAKE2s"`）、PSK 注入位置或重传常量会改变协议语义与互操作性，
-  不只是排版调整。
-- 任何文件改动后都要最后重跑 `tools/build_manifest.py`，否则 manifest 会立刻与树不一致。
+```text
+paper/
+  main.tex                  IEEEtran journal source (v8); sections/ inputs
+  main.pdf                  built paper (18 pages)
+  refs.bib                  27 verified entries (IEEEtran)
+  sections/                 abstract, introduction, background, semantics,
+                            experiments, simulation, discussion, related,
+                            conclusion, appendix
+  generated/numbers.tex     every number quoted in prose/captions
+  tables/                   make_numbers.py, make_tables.py, tab_*.tex,
+                            audit_v5.py (730 independent checks; 0 failures)
+  figures/                  make_figures.py, refresh_timeline.pdf (in paper),
+                            downgrade_paths.pdf (24 h view, artifact)
+data/
+  rp_model.py               source-faithful two-peer model
+  sim_v4.py                 scenario drivers
+  test_semantics.py         57 trajectory checks
+  stats.py                  run-level statistics (self-test)
+  scenario_a_{runs,cycles}.csv, scenario_b_runs.csv,
+  sensitivity_v4_{runs,latency}.csv, sim_v4_summary.json
+experiments/
+  e1..e6, precheck.sh, analyze_results.py, jitter_diagnostic.sh
+  results/{e1..e6}/         logs + telemetry
+  results/summary.json      parsed experiment evidence
+  results/e3/negative/      egress-drop negative control (EPERM at +126 s)
+  results/jitter/           harness scheduling-stall diagnostic (E4 probes)
+proverif/                   gen_model.py, rosenpass_refresh.pv, mutants/, out/
+lean/                       Combiner.lean (129 lines), build.txt, README
+tools/                      build_manifest.py, verify_manifest.py
+claim_evidence.csv          claim -> evidence -> verification -> risk/gap
+paper.spec.yaml             revision specification and claims
+README.md, REPRO.md, TESTING.md
+REVISION-RESPONSE-v8.md     point-by-point response to review.md
+manifest.json               LF-normalised SHA-256 of every tracked file
+```
 
-## 十、引用与许可
+## 8. Version pinning and limits
 
-论文尚未定稿，作者信息与投稿状态待确认。当前未指定许可证；公开发布或引用前请由作者明确选择。
+- Rosenpass v0.2.3, tag `v0.2.3`, commit `512fe426be9281366d92a910d391fe8ddd72bd10`
+  (2026-08-03); paths in the paper are relative to `rosenpass/src/`.
+- Linux 6.8 WireGuard source (`drivers/net/wireguard/`); the VM runs 6.8.0-155
+  with `wireguard-tools` 1.0.20210914.
+- The old v1–v3 simulation data (`sim_v2.py`, `sim_v3.py`, `refresh_v3.csv`, …)
+  and the 2026-12-13 experiment logs are removed; git history retains them. No
+  table or macro reads them.
+- The paper is an anonymous submission draft: replace the author block for
+  camera-ready.
+- The source-analysis, ProVerif/Lean artefacts and first draft were produced
+  with LLM assistance used as drafting and coding tools; the human authors are
+  responsible for every claim, number and citation. See the Acknowledgment.

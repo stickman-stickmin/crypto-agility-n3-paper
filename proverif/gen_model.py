@@ -29,9 +29,11 @@ restated query is about a behaviour the model actually exhibits.
 Because a query whose goal no rule can emit is only as good as its mutant, a
 fifth query (Q4) checks the provenance of the new vocabulary -- every Forward
 event is preceded by the Keypair event that installed that keypair -- and a
-fifth mutant (kp_ghost) forwards on a keypair no handshake ever installed.  Q4
-is true in the base model for a substantive reason, which is what Q2 alone
-could not demonstrate.
+fifth mutant (kp_ghost) forwards on a keypair no handshake ever installed.  Q4's
+goal event is reachable in the base model (unlike Q2's), but the correspondence
+itself still follows from rule construction: every base rule that emits
+Forward(kp) emits Keypair(kp) first.  The mutant shows the query would catch a
+rule that does not.
 
 Usage:  python gen_model.py [--outdir DIR]
 """
@@ -58,15 +60,22 @@ HEADER = """\
      source constants and from the discrete-event simulation, never from
      this model.
    * The KEM is an ideal black box (`encap`/`decap`).  Its concrete
-     composition is verified separately (Lean, C1); here it only has to
-     behave like an IND-CCA KEM.
-   * `mix` is the HMAC-BLAKE2b-256 chained key derivation of the combiner
-     (prftree.rs `mix`, protocol.rs L1246-1254).  It is modelled as an
-     opaque one-way function: no equations, hence unforgeable and
-     non-invertible in the symbolic model.
+     composition is *not* verified by any artefact here: the Lean development
+     checks only finite counting arithmetic, not the combiner.  The KEM only
+     has to behave like an ideal KEM in this symbolic model.
+   * `mix` is the chained key derivation of the combiner: the implementation
+     applies HandshakeState::mix (protocol.rs L1228-1231, two HMACs over
+     HMAC-BLAKE2b) at each encaps_and_mix/decaps_and_mix step (L1246-1265).
+     Here it is modelled as an opaque one-way function: no equations, hence
+     unforgeable and non-invertible in the symbolic model.
    * The adversary is the standard Dolev-Yao adversary: it controls the
      public channel `c` and can therefore drop, replay and reorder every
      Rosenpass message.  It cannot read or write the local state of a peer.
+   * Query readings: Q0 is a secrecy query on a private name; Q1, Q3 and Q4
+     are marker-event correspondences that hold by rule construction (their
+     goal events are reachable); Q2 is unreachability of an event that no
+     base rule emits.  The matrix's content is mutation sensitivity on this
+     encoding, not a proof about the Rust code.
    ========================================================================= *)
 
 free c: channel.
