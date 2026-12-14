@@ -234,6 +234,12 @@ readings, Section VI-E scans the burst axis and carries Table VIII, and the
 side by side. `README.md` and `paper.spec.yaml` state the same number; the page
 count is recorded here rather than treated as a correction item.
 
+Repository size: `data/refresh_v3.csv` is 66 MB (580,000 cycle rows: four
+readings x five loss levels x 1,000 runs), above GitHub's 50 MB advisory and
+under its 100 MB limit. It is the per-cycle evidence behind Table VI; a reader
+who wants only the aggregates can use `sim_v3_summary.json` (110 kB) and never
+open the CSV.
+
 Reproduction warnings: no overfull hbox and no undefined reference, but 77
 `Underfull \hbox` warnings remain. They come from long monospaced identifiers
 (`WGPEER_A_PRESHARED_KEY`, `store_msg_for_retransmission`) that TeX cannot
