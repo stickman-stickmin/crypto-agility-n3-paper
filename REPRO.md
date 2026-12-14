@@ -1,8 +1,8 @@
 # Reproducing everything in the paper
 
 Paper: *Fail-Closed but Unobserved: Key-Refresh Agility and Lifecycle
-Observability in Hybrid WireGuard–Rosenpass VPNs* (v5, revision after the third
-review round; 27 pages, recorded in §9).
+Observability in Hybrid WireGuard–Rosenpass VPNs* (v6, revision after the third
+review round; 28 pages, recorded in §9).
 
 Every number in the paper is produced by one of the commands below from the
 artefacts committed in this repository. Nothing is transcribed by hand:
@@ -24,7 +24,7 @@ the comparison arm and because the reviewer's objections are checkable against
 it. `data/sim_refresh.py`, `data/sim_downgrade.py` and `data/sim_sensitivity.py`
 are the original two-message family; no table or figure reads their output.
 `data/sim_v3.py --only a --ext --out-dir data/sensitivity_v3` extends the loss
-grid to p = 40% and 50% (Table VII, last two rows).
+grid to p = 40% and 50% (the sensitivity table, last two rows).
 
 ## 0. Environment
 
@@ -55,13 +55,14 @@ produced the shipped `main.pdf` (25 pages, no overfull hbox, no undefined
 references, no overfull `\vbox`). Do not switch to `latexmk` without installing
 Perl.
 
-## 2. The simulations the paper reports (Tables VI-VIII; Figs. 1 and 3)
+## 2. The simulations the paper reports (the simulation, sensitivity and
+burst tables; Figs. 1 and 3)
 
 ```bash
 cd repo/data
-python sim_v3.py                                    # ~40 s, Tables VI-VII
+python sim_v3.py                                    # ~40 s, sim + sensitivity
 python sim_v3.py --ext --out-dir sensitivity_v3      # ~30 s, the 40%/50% rows
-python sim_v3.py --burst-scan                        # ~15 s, Table VIII
+python sim_v3.py --burst-scan                        # ~15 s, burst table
 python test_semantics.py                             # asserts; exit 0 = ok
 ```
 
@@ -124,18 +125,18 @@ than repeated.
 
 ```powershell
 cd repo/paper
-python tables/make_tables.py     # -> tables/tab_sim.tex (Table VIII), tables/tab_proverif.tex (Table IV)
-python tables/make_numbers.py    # -> generated/numbers.tex, tab_sens.tex (VII), tab_delta.tex (VI)
+python tables/make_tables.py     # -> tab_sim.tex (simulation), tab_proverif.tex (matrix)
+python tables/make_numbers.py    # -> generated/numbers.tex, tab_sens.tex, tab_burst.tex
 python figures/make_figures.py   # -> figures/*.pdf (+ preview/*.png)
 ```
 
 The three generators read only the CSVs, `data/sim_v3_summary.json` and
 `proverif/out/results.json`. Rebuilding the PDF afterwards picks up the
-regenerated floats. Tables I--III, V and IX are hand-written LaTeX in `main.tex`;
-they contain no computed numbers except the line numbers and the source
-constants they cite.
+regenerated floats. The remaining tables are hand-written LaTeX in `main.tex`
+and in the two appendices; they contain no computed numbers except the line
+numbers and the source constants they cite.
 
-## 5. The symbolic model (Table VII, upper block)
+## 5. The symbolic model (the matrix, upper block)
 
 ```bash
 cd repo/proverif
@@ -166,7 +167,7 @@ To run a single model by hand:
 
 No testbed is needed for this section.
 
-## 6. The Lean development (Table VI, lower block)
+## 6. The Lean development (the lower block of the matrix table)
 
 ```powershell
 cd repo/lean
@@ -192,7 +193,7 @@ Every `file:line` reference in the paper points into Rosenpass v0.2.3, tag
 `v0.2.3`, commit `512fe426be9281366d92a910d391fe8ddd72bd10` (2026-08-03).
 A copy of that tree is kept next to this repository (not committed, to keep
 the paper repository small); paths in the paper are relative to
-`rosenpass/src/`. To re-check any row of Table IV:
+`rosenpass/src/`. To re-check any row of the source table:
 
 ```powershell
 cd research/rosenpass-src
@@ -217,7 +218,7 @@ keypairs are expired only when the device private key changes).
 - **The combiner is not proved IND-CCA.** The additive bound and the
   per-component bound are paper arguments under an extraction/dual-PRF
   assumption on HMAC-BLAKE2b; the two per-component reductions are described
-  but not written out. Section IV says so explicitly.
+  but not written out. Section IV-A and Appendix A say so explicitly.
 - **No end-to-end formalisation.** There is no machine-checked bridge between
   the ProVerif abstraction and the Lean arithmetic.
 - **The VCVio route** was attempted and abandoned for the reason recorded in
@@ -226,17 +227,20 @@ keypairs are expired only when the device private key changes).
 
 ## 9. Page budget
 
-The compiled paper is **27 pages**. It grew from 25 with the correction of the
-retransmission machine: Section III-D now states two phases and two timers,
-Section VI-A adds the trace test, Section VI-C is rewritten around the four
-readings, Section VI-E scans the burst axis and carries Table VIII, and the
-`tab_delta` float was merged into `tab_sens` so that the four readings appear
-side by side. `README.md` and `paper.spec.yaml` state the same number; the page
+The compiled paper is **28 pages**. It grew from 27 in v6, and the growth is
+entirely appendix: the combiner and the symbolic analysis were reduced to one
+main-text section (Section IV) that states what each establishes and what it
+does not, with the key schedule, the reduction, the Lean statements, the
+ProVerif matrix and the counterexample traces moved to Appendix A and
+Appendix B. The main line is now the lifecycle, the source analysis, the
+simulation with its experiments, and the operational contract, as the third
+review asked. `README.md` and `paper.spec.yaml` state the same number; the page
 count is recorded here rather than treated as a correction item.
 
 Repository size: `data/refresh_v3.csv` is 66 MB (580,000 cycle rows: four
 readings x five loss levels x 1,000 runs), above GitHub's 50 MB advisory and
-under its 100 MB limit. It is the per-cycle evidence behind Table VI; a reader
+under its 100 MB limit. It is the per-cycle evidence behind the simulation
+table; a reader
 who wants only the aggregates can use `sim_v3_summary.json` (110 kB) and never
 open the CSV.
 
@@ -295,12 +299,28 @@ tarball):
 | E4 | `experiments/e4_psk_race.sh` | in-flight write cost 6.50 s against a 1.41 s baseline | `experiments/results/e4_20261213T134244.log` |
 
 `paper/tables/make_numbers.py` parses those logs into the number macros, so the
-intervals in the prose and in Table IX are not transcribed by hand.
+intervals in the prose and in the experiments table are not
+transcribed by hand.
 
-E5 (`experiments/e5_wgset_order.sh`) is **open**: it asks whether two
-`wg set ... preshared-key` calls issued back to back can land out of order,
-which is path (ii) of Section III-C. It needs the same host and no Rosenpass;
-it has not been run, and the paper says so rather than asserting the answer.
+| E5 | `experiments/e5_wgset_order.sh` | 161/400 back-to-back trials left the first-issued PSK installed; 400/400 with a 50 ms delay on the first child | `experiments/results/e5/e5_run2_*.log`, `e5_run3_*.log` |
+
+E5 answers the question path (ii) of Section III-C leaves open: whether two
+`wg set ... preshared-key` calls issued back to back can land out of order. It
+needs one host, root, and neither Rosenpass nor a peer, so it runs anywhere the
+kernel has WireGuard. **It has been run**: two clean runs of 200 trials each
+plus the pooled count above, on the lab VM (Ubuntu 24.04, kernel 6.8.0-155,
+`wg-tools` 1.0.20210914). The delayed variant is the control that fixes the
+direction---a write that is *applied* later wins regardless of when it was
+*requested*---and the plain variant is the code-relevant number, because the
+two writes are launched back to back with nothing to order them.
+
+The first two attempts to run it failed on bugs in the script, both now fixed
+and both worth knowing: `ip -n <ns> wg set` is not a command (`ip` has no `wg`
+object; it has to be `ip netns exec`), and a peer whose public key equals the
+device's own is silently dropped by `wg` with exit status 0, which makes every
+read-back look like a lost write. Logs are only committed from runs after both
+fixes.
+
 What E4 does **not** establish is also recorded: one trial per offset, one
 direction, one side's `latest-handshakes`, no AEAD accounting---so the paper no
 longer claims "no half-open state".

@@ -113,7 +113,9 @@ write; a killed daemon cost the tunnel \numETwoTotal\,s; a blocked control port
 cost \numEThreeTotal\,s, with the outage \numEThreeHandshake\,s after the last
 handshake; and a write placed inside an in-flight handshake cost one
 retransmission interval (\numEFourWin\,s against \numEFourBase\,s), which is a
-cost this paper's model does not claim to predict. The two daemons in the crash
+cost this paper's model does not claim to predict; and two PSK writes issued
+back to back are not ordered either, the first-issued value surviving in
+\numEFivePlain{} of \numEFiveTrials{} maximally overlapping trials. The two daemons in the crash
 and block experiments, at default verbosity, wrote no log at all.
 \end{abstract}
 
@@ -247,9 +249,11 @@ erase.
       security bound is claimed: the key schedule is written out faithfully
       from the source, the assumption that the ``any one component'' reading
       needs is identified precisely, and that reading is shown \emph{not} to
-      follow from a PRF assumption on the chained MAC
-      (Section~\ref{s:combiner}). What the section delivers is the location of
-      the gap and the shape of the reduction that would close it.
+      follow from a PRF assumption on the chained MAC. It is summarised in one
+      paragraph of Section~\ref{s:combiner} and derived in
+      Appendix~\ref{s:appcombiner}, which is where a result of this kind
+      belongs in a paper about lifecycle behaviour: what the main line needs
+      from it is the location of the gap, not the game-hopping.
 \item \emph{Four artefacts with explicitly stated reach}, and no refinement
       relation between them: source analysis at a pinned commit; a ProVerif
       model used as a \emph{query-sensitivity check}---five queries against
@@ -265,7 +269,10 @@ erase.
       \code{store\_msg\_for\_retransmission} call sites
       (Section~\ref{s:simulation}); and a Lean development that proves
       arithmetic assembling a hybrid bound and nothing about cryptography
-      (Section~\ref{s:leanreach}).
+      (Appendix~\ref{s:appcombiner}). The combiner's schedule, the ProVerif
+      matrix and the Lean statements are carried in
+      Appendices~\ref{s:appcombiner} and~\ref{s:appsym}; the main text keeps
+      what each of them does and does not establish.
 \end{enumerate}
 
 \subsection{Evidence Boundary}
@@ -335,16 +342,18 @@ that the reader can hold us to them:
 Section~\ref{s:background} fixes notation, the threat model and the five
 refresh-agility properties. Section~\ref{s:refresh} gives the joint state
 model, including the state in which a composition stops ageing because nothing
-is evaluating the deadlines. Section~\ref{s:combiner} treats the combiner, and
-retracts the reading that it is a ``one of three'' combiner.
-Section~\ref{s:models} reports the symbolic analysis together with the bounds on
-what it can establish. Sections~\ref{s:analysis} and~\ref{s:simulation} report
-the source analysis and the simulation, each with its own scope statement, the
-latter closing with the four experiments that have been run
-(Section~\ref{s:experiments}); Section~\ref{s:simulation} also quantifies what
-three coarser readings of the same protocol would have said. Section~\ref{sec:discussion} proposes a checkable
-agility contract, lists the experiments that would overturn the model, and
-states the limitations; Section~\ref{s:related} covers related work.
+is evaluating the deadlines. Section~\ref{s:combiner} summarises the two formal
+checks---the combiner, where the reading that it is a ``one of three''
+combiner is retracted, and the symbolic model, where what the matrix can and
+cannot establish is stated---and carries the details of both in
+Appendices~\ref{s:appcombiner} and~\ref{s:appsym}. Sections~\ref{s:analysis}
+and~\ref{s:simulation} report the source analysis and the simulation, each with
+its own scope statement, the latter closing with the four experiments that have
+been run (Section~\ref{s:experiments}); it also quantifies what three coarser
+readings of the same protocol would have said.
+Section~\ref{sec:discussion} prices the migration the schedule implies, proposes
+a checkable agility contract, lists the experiments that would overturn the
+model, and states the limitations; Section~\ref{s:related} covers related work.
 
 % =========================================================================
 \section{Background, Threat Model, and Agility Properties}
@@ -697,15 +706,29 @@ success record is a \code{debug!} emitted after the child exits, the log order
 need not match the write order, so an operator cannot use the log to decide
 which value won.
 
-We do not know how wide window (ii) is, and this paper does not measure it: the
-model treats a write as atomic and ordered, which is an assumption of
-Section~\ref{s:simulation} and one that E4 already falsifies in a different
-direction (a write does disturb a handshake that is in flight). What can be
-said from the source is that no serialisation exists to be relied on, and that
-the failure is silent at the default verbosity: (i) and (iii) are the only
-paths that produce a record, and one of them is at \code{debug!}. An experiment
-that writes twice in quick succession and reads back the installed value is in
-the tree (\code{experiments/e5\_wgset\_order.sh}), not yet run here.
+Window (ii) was an open question in an earlier version of this paper; it is now
+measured. \code{experiments/e5\_wgset\_order.sh} issues the two calls the way
+the daemon does---the key piped to the child, the child started and not waited
+for---and reads the installed value back after both children have exited.
+Across \numEFiveRuns{} runs on a stock Ubuntu 24.04 kernel with \code{wg-tools}
+1.0.20210914, the first-issued value was the one left installed in
+\numEFivePlain{} of \numEFiveTrials{} trials with the two calls started back to
+back (\numEFivePlainPct\%), and in \numEFiveDelayed{} of \numEFiveTrials{} when
+the first child was delayed by $50$\,ms before reading its key. The second
+figure fixes the direction: a write that is \emph{applied} later wins
+regardless of when it was \emph{requested}, which is what ``no serialisation''
+means operationally. The first is the one that bears on the code: at maximum
+overlap---the only regime in which window (ii) exists at all---the outcome is
+decided by fork and scheduler order on an otherwise idle host, so we read
+\numEFivePlainPct\% as a floor rather than a ceiling.
+
+Two qualifications keep that from being read as a defect that shows up in
+practice. The daemon writes once per rotation, every $120$\,s, so an overlap
+needs a child that is slow for that long or a rotation that fires early: the
+window is narrow, and it is unguarded rather than bounded. And the record does
+not distinguish the two outcomes. Both children exit zero, so path (iii) emits
+its \code{debug!} twice, and an operator reading the log sees two successful
+writes with no way to tell which value the interface kept.
 
 The design intent is worth stating because it explains the trade: a key that
 has exceeded its rejection time is, in \WG{}'s model, a key whose peer may
@@ -854,7 +877,7 @@ We state this precisely because it is where our own model stops: the ProVerif
 model of Section~\ref{s:models} does not model biscuits at all, so the
 symbolic results do not cover replay of a recent biscuit and we do not claim
 that they do. A second consequence is cryptographic rather than temporal: the
-biscuit plaintext carries the chaining key (Section~\ref{s:combiner}).
+biscuit plaintext carries the chaining key (Appendix~\ref{s:appcombiner}).
 
 \subsection{The Fourth State, and Whose State It Is}
 
@@ -1077,583 +1100,92 @@ repair is to fix the documentation (and, in a coordinated version bump, the
 label), not to edit it in place.
 
 % =========================================================================
-\section{The Combiner, and What the PRF Assumption Does Not Give}
+\section{The Two Formal Checks, and What They Do Not Give}
 \label{s:combiner}
-% =========================================================================
-
-The previous section treated the \textsc{osk} as an opaque secret. Opening it
-up is necessary, because a natural claim about this construction---and one we
-made ourselves---is that it is a KEM combiner: that the \textsc{osk} is
-IND-CCA whenever \emph{any one} of its three component KEMs is IND-CCA. This
-section does three things. It writes the key schedule out faithfully from the
-source (Section~\ref{s:schedule}); it states what a reduction would have to
-assume and isolates the step where the assumption normally cited is not the
-one the construction uses (Section~\ref{s:assumption}); and it separates what
-the Lean development checks from what it does not
-(Section~\ref{s:leanreach}). We do not claim that \RP{}'s combiner is
-IND-CCA, and no security bound is claimed anywhere in this section. We claim
-the derivation below, the precise gap, and the assumption that would close it.
-
-\subsection{The Key Schedule, as Implemented}
-\label{s:schedule}
-
-Write $H$ for keyed BLAKE2b-256 with a 32-byte key, as implemented by
-\code{hmac\_into}: a manual ipad/opad construction over libsodium's
-\code{crypto\_generichash\_blake2b} (\code{sodium.rs} L191--273). A chaining
-value is 32 bytes. The source has two operations that are both called
-\code{mix}, and conflating them is a mistake this paper avoids:
-$\mixtwo$ absorbs transcript data and applies $H$ \emph{twice},
-\begin{equation}
-  \mixtwo(\mathsf{ck}, x) \;=\;
-  H\bigl(H(\mathsf{ck},\,L_{\mathrm{mix}}),\; x\bigr),
-  \label{eq:mixop}
-\end{equation}
-where $L_{\mathrm{mix}}$ is the 32-byte \code{"mix"} leaf of the protocol's
-label tree (\code{labeled\_prf.rs} L41; \code{protocol.rs} L1228--1231);
-$\mixone$ is the extraction leaf of the PRF tree (\code{PrfTree::mix},
-\code{prftree.rs} L76--78) and applies $H$ \emph{once}, keyed directly with the
-chaining value,
-\begin{equation}
-  \mixone(\mathsf{ck}, v) \;=\; H(\mathsf{ck},\, v).
-  \label{eq:mix1}
-\end{equation}
-The chain does not start from a fixed constant either: the initial value is
-itself a labelled derivation,
-\begin{equation}
-  \mathsf{ck}_{\mathrm{init}} \;=\;
-  H\bigl(H(0^{32},\,D),\; L_{\mathrm{ckinit}}\bigr),
-  \label{eq:ckinit}
-\end{equation}
-with $D$ the version string
-\code{"Rosenpass v1 mceliece460896 Kyber512 ChaChaPoly1305 BLAKE2s"}
-(\code{labeled\_prf.rs} L9--11) and $L_{\mathrm{ckinit}}$ the
-\code{"chaining key init"} leaf. The first value mixed is the peer's static
-public key (\code{protocol.rs} L1412, L1460), and the \textsc{osk} is one
-further labelled derivation of the final chaining value
-(\code{protocol.rs} L1397), which is a single keyed hash and not a second
-$\mixtwo$:
-\begin{equation}
-  \mathsf{OSK} \;=\; \mixone\bigl(\mathsf{ck}_{n},\,
-  \ell_{\mathrm{osk}}\bigr),
-  \label{eq:osk}
-\end{equation}
-with $\ell_{\mathrm{osk}}$ the \code{"wireguard psk"} leaf under
-\code{"user"}$/$\code{"rosenpass.eu"}.
-
-Table~\ref{tab:schedule} lists the segment of the schedule that produces
-$\mathsf{ck}_n$ and hence the \textsc{osk}. It is \emph{not} the complete
-schedule of the handshake: two further segments exist and are named in the
-caption. The table is organised as one execution path per column, responder
-side---the initiator's mirror of the same values is a separate path, and the
-first and second line ranges in the IHI rows are the two ends of that mirror.
-
-\begin{table*}[!tp]
-\caption{The key schedule feeding the extraction, in the order the source
-applies it, along the responder's path. ``Class'' is the value's status from
-the adversary's point of view: $P$ public or adversarially known, $S$ secret.
-Line numbers are \code{protocol.rs} unless stated, all in Rosenpass v0.2.3;
-where an IHI row has two ranges, the first is where the initiator mixes the
-value and the second where the responder mixes the same value on receipt.
-\textbf{Scope.} This is the InitHello/RespHello segment only. It omits (i) the
-initiator's own steps RHI3--RHI7 and ICI3--ICI4 (L1560--1594), which include a
-second McEliece decapsulation at RHI5, and (ii) the responder's InitConf
-handling ICR1--ICR4 (L1617--1640), where \code{load\_biscuit} (L1344) mixes the
-biscuit ciphertext into the recovered chain. Neither is tabulated because the
-table states one path. The first secret to enter the chain is a McEliece
-shared secret ($\sigma_1$); the PSK enters after it, and the Kyber secret
-($\sigma_e$) only after that. The static public keys appear twice on each side
-because both \code{init} and the encapsulation step mix them.}
-\label{tab:schedule}
-\centering
-\footnotesize
-\begin{tabular}{@{}lllll@{}}
-\toprule
-step & value mixed, in order & class & lines \\
-\midrule
---- & $\mathsf{ck}_{\mathrm{init}}$, \eqref{eq:ckinit} & $P$ &
-  \code{labeled\_prf.rs} L9--11 \\
-IHI1 & $\mathsf{spk}_r$ (responder static pk) & $P$ & L1412, L1460 \\
-IHI4 & $\mathrm{sid}_i$, $\mathrm{epk}_i$ & $P$, $P$ & L1423, L1463 \\
-IHI5 & $\mathsf{spk}_r$, $\sigma_1$, $\mathrm{sctr}$ &
-  $P$, $\boldsymbol{S}$, $P$ & L1426--1430, L1466--1470 \\
-IHI6 & $\mathrm{pid}_i$ (AEAD) & $P$ & L1433, L1475 \\
-IHI7 & $\mathsf{spk}_i$, $\mathrm{psk}$ & $P$, $\boldsymbol{S}$ &
-  L1437--1439, L1481--1482 \\
-IHI8 & $\mathrm{auth}_i$ (AEAD) & $P$ & L1442, L1485 \\
-RHR3 & $\mathrm{sid}_r$, $\mathrm{sid}_i$ & $P$, $P$ & L1493 \\
-RHR4 & $\mathrm{epk}_i$, $\sigma_e$, $\mathrm{ecti}$ &
-  $P$, $\boldsymbol{S}$, $P$ & L1496 \\
-RHR5 & $\mathsf{spk}_i$, $\sigma_2$, $\mathrm{scti}$ &
-  $P$, $\boldsymbol{S}$, $P$ & L1499--1502 \\
-RHR6 & $\mathrm{biscuit}$ (AEAD) & $P$ & L1505 \\
-RHR7 & $\mathrm{auth}_r$ (AEAD) & $P$ & L1508 \\
---- & $\ell_{\mathrm{osk}}$, \eqref{eq:osk} & $P$ & L1397 \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-Three features of the real schedule differ from an idealized description of a
-KEM combiner. Each encapsulation contributes \emph{three separate} mix
-calls---the public key, then the shared secret, then the ciphertext
-(\code{protocol.rs} L1246--1254)---not one hash of a concatenated triple. The
-static public keys are \emph{local configuration and are never transmitted}:
-the wire carries the ciphertexts and the ephemeral Kyber public key, and little
-else of substance (\code{pqkem.rs} L51--53; \code{msgs.rs} L269--280). And, most
-important for what follows, the chain interleaves public and secret values,
-and \emph{the first secret to enter it is the McEliece static shared secret}
-$\sigma_1$: everything mixed before it is public, so at that point the
-chaining value is a deterministic function of public data.
-
-Two properties hold whatever the analysis says. The \emph{transcript is
-absorbed}, so a re-encapsulation---even one that reaches the same shared
-secret---changes every subsequent value and therefore the \textsc{osk}; and
-the chain is \emph{domain-separated}, so a value mixed at one position cannot
-be reinterpreted at another.
-
-\paragraph{The biscuit carries the chaining key.} One dependency in this
-schedule changes a recommendation. The Biscuit plaintext contains
-\code{pidi}, \code{biscuit\_no} and, with them, the chaining key \code{ck}
-(\code{msgs.rs} L317--324); it is written at \code{protocol.rs} L1281--1283
-and read back at L1339. Every value mixed into the chain after RHR5 is
-public---the biscuit ciphertext itself, \code{rh.auth}, the session
-identifiers, \code{ic.auth}---so an adversary that can decrypt a recorded
-\code{RespHello} recovers $\mathsf{ck}_n$ and evaluates \eqref{eq:osk}
-directly. It never has to touch any of the three KEM encapsulations.
-
-The confidentiality of the \textsc{osk} therefore rests on the three KEM
-secrets \emph{and} on the biscuit key (XAEAD, rotated every $300$\,s,
-\code{protocol.rs} L115). Our threat model excludes a local root attacker and
-that exclusion stands---the biscuit key is a 32-byte symmetric key installed by
-configuration, not a privilege---but the dependency set is larger than ``three
-KEMs'', and the cost of leaking one such key is not one session: it is every
-\textsc{osk} whose \code{RespHello} was recorded while that key was in use,
-and hence every PSK \RP{} wrote in that window. We state this as a property of
-the schedule rather than as an attack, and it moves the biscuit key into the
-same trust domain as the long-term KEM keys: it should be provisioned,
-rotated and handled as key material, not as an implementation detail.
-
-\begin{figure*}[!tp]
-\centering
-\includegraphics[width=0.92\textwidth]{figures/combiner.pdf}
-\caption{The key schedule as a dataflow (upper part) and the status of the
-argument about it (lower part). The three encapsulations and the initial PSK
-enter the chaining value in the order of Table~\ref{tab:schedule}; the
-\textsc{osk} is extracted by a labelled derivation and written as the \WG{}
-PSK. The lower part states what is assumed, what is argued on paper, and what
-is machine-checked: the extraction step is an assumption on $H$, the
-per-component reductions are arguments we describe but do not give, and the
-arithmetic that assembles assumed losses is the only part checked in Lean.
-Schematic; exact line numbers are in Table~\ref{tab:sources}.}
-\label{fig:combiner}
-\end{figure*}
-
-\subsection{What a Reduction Would Have to Assume}
-\label{s:assumption}
-
-Fix an IND-CCA adversary against the \textsc{osk}: it chooses two challenge
-encapsulations, receives the resulting \textsc{osk} or a uniform value, and
-may query a decapsulation oracle that is consistent with the PSK in use. The
-schedule of Table~\ref{tab:schedule} lets a value enter the chain in two ways,
-and they need different assumptions. Conflating them yields a bound that
-looks like a resilience claim and is not one.
-
-\emph{Case A: the key is secret.} If $\mathsf{ck}$ is uniformly random in the
-adversary's view and $H$ is a PRF, then $\mixtwo(\mathsf{ck},x)$ is
-pseudorandom for any $x$ the adversary chooses, by \eqref{eq:mixop}. Once any
-secret has entered the chain, every later step is safe by this argument---and,
-equally, every later value mixed in adds \emph{nothing} to the secrecy of the
-result. After $\sigma_1$ enters, the Kyber secret $\sigma_e$ and the second
-McEliece secret $\sigma_2$ are redundant from a PRF point of view.
-
-\emph{Case B: the key is known.} Before any secret enters, $\mathsf{ck}$ is a
-deterministic function of public values. Then
-$\mixtwo(\mathsf{ck},\sigma_1) = H(H(\mathsf{ck},L_{\mathrm{mix}}),
-\sigma_1)$ is a keyed hash whose \emph{key} the adversary knows and whose
-\emph{message} contains the secret $\sigma_1$. A PRF assumption says nothing
-about this case, because PRF security quantifies over secret keys; the
-security of the first hop rests on $H$ behaving, when keyed with a known
-value, as a random oracle or a strong extractor for high-entropy messages.
-Call this assumption \textup{(Ext)}.
-
-\textup{(Ext)} is not exotic, and it has a name in this literature. X-Wing's
-proof assumes that SHA3-256 is a \emph{dual-PRF}: pseudorandom when
-\emph{either} its key or its message is uniformly random and the other is
-adversarially chosen~\cite{barbosa2024xwing}. A dual-PRF is exactly what
-Case B needs, since the secret $\sigma_1$ is the message and only the key is
-known. What does \emph{not} follow from a PRF assumption is the endpoint
-step of the natural argument, which cites ``$H$ is a PRF'' when the case at
-hand is Case B.
-
-Under \textup{(Ext)} together with PRF security, the game-hopping argument
-does go through, and it supports two statements that are \emph{not}
-equivalent.
-
-\emph{The additive statement.} Replace each $\sigma_i$ by a uniform value in
-turn. Because a dual-PRF is pseudorandom under a known key and a PRF is
-pseudorandom under a secret key, each hop costs one component advantage:
-\begin{equation}
-  \mathsf{Adv}^{\mathrm{comb}}_{\mathrm{IND\text{-}CCA}}(\mathcal{A})
-  \;\le\; 2\,\varepsilon_{\mathrm{M}} + \varepsilon_{\mathrm{K}}
-  + \varepsilon_{H},
-  \label{eq:additive}
-\end{equation}
-where $\varepsilon_H$ collects the \textup{(Ext)} and PRF terms.
-
-\emph{The any-one statement.} Fix the one component $i$ that is assumed
-secure, replace only $\sigma_i$ by a uniform value, and observe that the
-chain from that point on is a PRF chain under a secret key. That argument
-costs $\varepsilon_i$ and nothing else:
-\begin{equation}
-  \mathsf{Adv}^{\mathrm{comb}}_{\mathrm{IND\text{-}CCA}}(\mathcal{A})
-  \;\le\; \varepsilon_{i} + \varepsilon_{H},
-  \qquad i\in\{\sigma_1,\sigma_e,\sigma_2\}.
-  \label{eq:anyone}
-\end{equation}
-
-The two statements are not the same, and reading \eqref{eq:anyone} off
-\eqref{eq:additive} is invalid. If one component is completely broken then
-its term in \eqref{eq:additive} is $1$ and the bound is vacuous---which is
-precisely the case \eqref{eq:anyone} is supposed to cover. The correct reading
-of \eqref{eq:additive} is a conjunction: it is informative only when all three
-terms are small, and it is a statement about a deployment in which nothing is
-broken. The support for a resilience claim is \eqref{eq:anyone}, which needs
-its own reduction, one per component, and those reductions we do not give.
-
-Two caveats attach to \eqref{eq:anyone}. It assumes \textup{(Ext)}, a
-dual-PRF-style property of HMAC-BLAKE2b that to our knowledge has not been
-analysed for this construction, applied once per secret where X-Wing applies
-it once to a pair. And it is oracle-consistent only if the KEM games share the
-decapsulation oracle, which is a detail of a reduction we do not give. We
-therefore present \eqref{eq:additive}--\eqref{eq:anyone} as the shape of a
-correct argument, not as a result.
-
-\paragraph{Relation to GHP18 and to X-Wing.}
-Giacon, Heuer and Poettering~\cite{giacon2018kem} give named combiners with
-an IND-CCA bound for each, and every proof is written for its own construction
-rather than for an abstract ``hash chain''. Ours is not one of theirs
-verbatim; what carries over is the shape---transcript absorption supplies
-binding, and one secret suffices for pseudorandomness \emph{provided} the hash
-extracts from it. The X-Wing analysis~\cite{barbosa2024xwing} is the closest
-industrial relative, and the substitution it licenses is narrower than the
-natural one: a one-shot hash of two secrets under a dual-PRF is not
-interchangeable with a chain in which the adversary may know the intermediate
-value at every step.
-
-\subsection{Symbolic Sufficiency Is Not a Computational Reduction}
-\label{s:symcomp}
-
-The \RP{} project ships its own symbolic analysis of the protocol at the
-pinned commit: \code{analyze.sh} runs ProVerif over
-\code{analysis/01\_secrecy.entry.mpv} and
-\code{analysis/02\_availability.entry.mpv}, and the project whitepaper states
-the corresponding claim in prose---\emph{a single secure encapsulation is
-sufficient to provide secrecy}~\cite{varner2025rosenpass,rosenpass2026analysis}. That claim and
-the negative result above are not in conflict, and because a reader will
-reasonably ask, it is worth writing out why.
-
-The upstream analysis is a Dolev--Yao argument: the KEM is an ideal
-encapsulation pair, the hash an opaque one-way function, and the question is
-whether an event ordering exists in which the adversary learns a term it
-should not. In that setting one unbroken component \emph{is} sufficient,
-because the term the adversary cannot compute never enters its knowledge set.
-A computational reduction asks a different question: whether a
-\emph{distinguisher} with a budget can tell the real \textsc{osk} from random
-when a component is broken, and the answer depends on how the hash behaves
-when the adversary knows the intermediate value. Sufficiency in the symbolic
-model does not imply a bound in the computational one; that direction is
-exactly what computationally sound symbolic cryptography is
-for~\cite{dziembowski2025symbolic}, and it is not instantiated here.
-
-Three consequences follow for this paper. First, we do not claim to have
-found a flaw in \RP{}'s secrecy argument; we claim that the \emph{computational}
-statement its documentation invites---resilience to the break of any single
-component, with a bound---is not established by the schedule, and that the
-missing step is a dual-PRF property stated in \eqref{eq:anyone}. Second, our
-own ProVerif model (Section~\ref{s:models}) is a different and smaller model
-than the upstream one: it abstracts the same four-state lifecycle but has no
-key-confirmation adversary worth the name and no adversary-controlled
-ephemerality, and its purpose is query sensitivity rather than protocol
-secrecy. Third, the honest summary of the relation is that the upstream model
-covers the handshake and ours covers the lifecycle; neither is a refinement of
-the Rust code, and neither subsumes the other.
-
-\subsection{What the Lean Development Checks}
-\label{s:leanreach}
-
-The Lean development (\code{lean/Combiner.lean}, 129 lines, no \code{sorry},
-no imports, \code{\#print axioms} reporting only \code{propext} and
-\code{Quot.sound}) checks four arithmetic facts and nothing cryptographic. A
-game is a Boolean predicate on a finite \emph{list} of points, and advantage is
-the \emph{number} of winning points, not a normalised probability. The four
-facts are a coupling lemma (if $g$ and $h$ agree wherever $s$ is false then
-$\mathsf{adv}(g)\le\mathsf{adv}(h)+\mathsf{adv}(s)$), a telescoping lemma (if
-$a(i+1)\le a(i)+d(i)$ for all $i<k$ then $a(k)\le a(0)+\sum_{i<k}d(i)$), and
-two instantiations: \code{combiner\_advantage} composes two hops, and
-\code{combiner\_bound} adds the hypothesis that the ideal \emph{starting} point
-has advantage zero, giving $a(2)\le d(0)+d(1)$.
-
-The reach of that development is narrow in three specific ways. The lemmas are
-over \emph{counts} and one-sided inequalities, while \eqref{eq:additive} is
-about \emph{probabilities} and absolute differences, and no formal bridge
-between the two is built. The coupling lemma is proved but \emph{not
-instantiated} by the combiner theorems, which take their per-hop inequalities
-as hypotheses, so \code{hop\_le} is formally disconnected from
-\code{combiner\_bound}. And the checked bound has two loss terms where
-\eqref{eq:additive} has three. What the development establishes is the
-arithmetic of assembling assumed per-hop losses into an additive
-bound---the least interesting part of a combiner proof, and we do not describe
-it as more. The cryptographic content is
-\eqref{eq:additive}--\eqref{eq:anyone}, and it is a paper argument.
-
-\subsection{The Static PSK as a Hedge}
-
-The initial PSK enters the chain at IHI7 (\code{protocol.rs} L1437--1439) and
-IHR7 (L1481--1482), after $\sigma_1$ has been mixed. From the schedule alone
-one might conclude that a configured PSK therefore protects the \textsc{osk}
-even if every KEM secret is recovered. The correct statement is narrower and
-depends on the case.
-
-If at least one KEM secret is unknown to the adversary, then $\mathsf{ck}$ is
-already secret when the PSK is mixed, and $\mixtwo(\mathsf{ck},
-\mathrm{psk})$ is pseudorandom by Case~A: the PRF assumption suffices, and
-the PSK genuinely protects the \textsc{osk} against a break of every
-\emph{later} component. If \emph{all} three KEM secrets are known---the
-scenario the hedge is supposed to cover---then $\mathsf{ck}$ is known at IHI7
-and the PSK's protection falls back on \textup{(Ext)}, exactly as
-$\sigma_1$'s did at IHI5. The PSK hedge is therefore not independent of the
-KEMs: it is independent of them under \textup{(Ext)}, and it is the
-assumption, not the PSK, that carries the hedge.
-
-Two practical points survive and do not depend on the cryptography. The hedge
-requires a PSK to be configured: with none set the code mixes the all-zero
-value (\code{protocol.rs} L479), the contribution is absent, and nothing
-distinguishes such a peer from one with a PSK except the PSK bytes
-themselves. And because the PSK is mixed at a fixed position after the first
-secret, its marginal value is greatest in exactly the scenario where the
-extraction assumption has to do the work.
-
-\subsection{Configuration Cost, and Why the Shape Matters for Migration}
-
-The three encapsulations are not distributed symmetrically: two use Classic
-McEliece--460896 and one uses Kyber-512, and both static key pairs are
-code-based (\code{pqkem.rs} L69--74 against L138--142). For an attack on one
-component the asymmetry is not the issue; it matters for migration. Per
-handshake the wire carries two 188-byte McEliece ciphertexts, the 800-byte
-ephemeral Kyber public key, its 768-byte ciphertext, and authentication
-overhead---about 1.1\,kB in each direction, inside 2.5\,kB buffers
-(\code{msgs.rs} L350). At a two-minute rotation that is
-$1.1\,\mathrm{kB}/120\,\mathrm{s}\approx 9$\,B/s \emph{in each direction}, or
-about $18$\,B/s for the peer pair counting both directions. It is not a
-bandwidth problem at any plausible rate, and not a reason to cache or reuse
-key material.
-
-The real cost is paid at \emph{provisioning} and at \emph{migration}, in bytes
-that never move. A Classic McEliece--460896 public key is 524{,}160 bytes and
-must be provisioned on every peer that will be verified against it: small
-handshake traffic, about half a megabyte of key material per peer pair, and,
-if code-based cryptography has to be retired---the fourth-round report records
-Classic McEliece as not selected~\cite{nist2025ir8545}---a migration in which
-two of three encapsulations and \emph{all} long-term public keys change. That
-is a protocol-version migration and a re-provisioning exercise, not a
-parameter swap.
-
-% =========================================================================
-\section{The Symbolic Analysis and Its Reach}
 \label{s:models}
 % =========================================================================
 
-The ProVerif model (\code{proverif/}\allowbreak\code{rosenpass\_refresh.pv},
-generated from one source by \code{gen\_model.py}) encodes the transition
-system that Section~\ref{s:refresh} reads out of the code, with each rule
-annotated by the line range it abstracts. Two abstractions do the work.
-\emph{Time becomes event order}: the constants $120$, $130$ and $180$\,s
-appear only as the order in which \code{RekeyDue}, \code{UsingStale},
-\code{Expire} and \code{KeypairExpired} can occur, so quantitative statements
-about seconds are not entailed by the model and come from
-Section~\ref{s:simulation}. \emph{Cryptography becomes abstract}: the KEM is an
-ideal encapsulation pair, the chained MAC is an opaque one-way function, and
-key confirmation is symmetric encryption, so the model says nothing about
-\eqref{eq:additive} and is not meant to.
+Two of the paper's artefacts are formal: a symbolic model of the lifecycle,
+used to check that the properties the main line rests on are falsifiable at
+all, and a Lean development of the arithmetic that assembles a hybrid bound.
+Neither is a proof about the program, and neither carries the weight of the
+lifecycle analysis or of the experiments. Both are summarised here and given at
+full length in Appendices~\ref{s:appcombiner} and~\ref{s:appsym}. The summary
+is short because what the main line needs from these artefacts is their
+\emph{reach}, not their derivation; the appendices exist because a reader who
+wants to check that a green cell means something should be able to read the
+matrix and the counterexamples without leaving the paper.
 
-\subsection{The Five Queries}
+\subsection{The Combiner: What the PRF Assumption Does Not Give}
+\label{s:combinershort}
 
-Five properties are queried: (Q0) the static PSK never appears on the wire, a
-negative control that the channel really is adversary-controlled; (Q1) any key
-used while stale was delivered by a completed handshake; (Q2) no packet rides a
-keypair past that keypair's own deadline; (Q3) classic mode is reachable only
-for a peer that never negotiated; and (Q4) every packet rides a keypair that
-some handshake installed. Q0 is a secrecy query, Q1, Q3 and Q4 are
-correspondences, and Q2 is a reachability query---three kinds of obligation
-whose evidential value is not uniform. The process is unrolled into four
-stages (\code{StageNEVER}, \code{ACTIVE}, \code{STALE}, \code{DEAD}), because
-ProVerif macros are not recursive; at each step the adversary either forwards a
-valid confirmation or sends a distinguished \code{timeout} token, which is how
-a dropped or delayed refresh enters the model.
+The \textsc{osk} is not an opaque secret. It is one labelled hash of a chaining
+value into which three KEM secrets and the configured PSK have been mixed in a
+fixed order (Table~\ref{tab:schedule}, in Appendix~\ref{s:appcombiner}). A
+natural
+claim about such a construction---one we made ourselves---is that it is a
+\emph{KEM combiner}: IND-CCA whenever \emph{any one} of its three components is
+IND-CCA. Appendix~\ref{s:appcombiner} shows why that reading does not follow
+from a PRF assumption on the chained MAC, and what would be needed for it to
+follow.
 
-\emph{The keypair object, and what it changes.} The model carries a transport
-keypair (\code{type kp}, \code{mk\_kp(psk)}): the object a \WG{} handshake
-installs around an \textsc{osk}. It is separate from the configured PSK on
-purpose, because the two have different lifetimes---a PSK write is a
-\code{memcpy} and the keypair lives until its own rejection deadline. With it
-the model can express the sentence that matters: \emph{a packet is not carried
-on a keypair older than $\Trej$}. The base model therefore \emph{does} forward
-after the erasure (event \code{Forward} between \code{Erased} and
-\code{KeypairExpired}), which is what the code does, and Q2 is the statement
-that no rule forwards after the deadline. Q2 is true
-\emph{structurally}---the deadline is enforced by the absence of a rule, not by
-a modelled timer---which is why it is paired with Q4: a correspondence that is
-non-vacuously true, because \code{Forward} is reachable and its provenance is
-something the model has to establish.
+The reason is not a defect of the hash but the shape of the chain. Everything
+mixed before the first secret $\sigma_1$ is public, so at that point the
+chaining value is a deterministic function of public data, and the first hop is
+a keyed hash whose \emph{key} the adversary knows and whose message carries the
+secret. A PRF assumption quantifies over secret keys and says nothing here;
+what the hop needs is a dual-PRF property---the one X-Wing's analysis assumes of
+SHA3-256~\cite{barbosa2024xwing}---which we call \textup{(Ext)}. Under
+\textup{(Ext)} the game-hopping argument goes through and supports the additive
+bound \eqref{eq:additive}, informative only when \emph{all three} components are
+unbroken; the resilience reading needs \eqref{eq:anyone}, one reduction per
+component, and those we do not give. No security bound is claimed. What the
+appendix delivers is the location of the gap, the assumption that would close
+it, and the observation that the endpoint step usually justified by ``$H$ is a
+PRF'' is the one case in which that justification does not apply.
 
-\subsection{The Matrix, and How to Read a Green Cell}
+Two consequences belong on the main line. The static PSK does not rescue the
+combination for free: mixed after $\sigma_1$, it protects the \textsc{osk} by a
+PRF argument when at least one KEM secret is unknown and only under
+\textup{(Ext)} when all three are known, so it is independent of the KEMs
+exactly to the extent that the KEMs are independent of each other. And the
+biscuit plaintext carries the chaining key, so the confidentiality of the
+\textsc{osk} rests on the three KEM secrets \emph{and} on the biscuit key---which
+moves that key into the trust domain of long-term key material
+(Appendix~\ref{s:appcombiner}).
 
-Table~\ref{tab:sym}, upper block, is the complete result of running the five
-queries against the base model and against the five mutants, with ProVerif
-2.05. The base model satisfies all five. Each mutant falsifies exactly one
-query---its own---and leaves the other four satisfied. The whole run takes
-about a second and the transcripts are committed alongside the models.
+\subsection{The Symbolic Check: a Sensitivity Matrix, Not a Refinement}
+\label{s:symbolicbrief}
 
-The diagonal is the point, and it is a weaker point than the word
-``verification'' suggests. One of the five (Q2) is satisfied because the
-abstraction enforces the deadline by construction---no rule emits its
-goal---so a green Q2 says only that the rule is absent. The other four are
-decided by arguments in which the offending event \emph{is} reachable:
-ProVerif prints a goal-reachability derivation for Q1, Q3 and Q4 in the base
-run, and Q0 is a secrecy result. The matrix shows that each query can fail, on
-a model that differs from the base by one rule, which makes the five
-falsifiable and mutually discriminating with respect to the abstraction. It
-does not make them a refinement proof, and it does not identify a guard in the
-Rust source: the mutants edit rules in our model, not branches in the program.
+The ProVerif model encodes the transition system that Section~\ref{s:refresh}
+reads out of the code, each rule annotated with the line range it abstracts,
+and it abstracts exactly two things: real time becomes event order, and
+cryptography becomes an ideal encapsulation pair plus an opaque chained MAC. It
+carries a transport-keypair object separate from the configured PSK, which is
+what lets it state the sentence the main line needs---\emph{a packet is not
+carried on a keypair older than $\Trej$}---rather than only the statement about
+the configuration value.
 
-The base Q2 result is the weakest cell. Q2 is expressible---the model has a
-keypair object and the base run does forward after the erasure---but it is true
-because \emph{no rule in the \code{DEAD} stage forwards after
-\code{KeypairExpired}}. That is enforcement by construction: the deadline lives
-in the shape of the process, not in a timer. The solver's transcript for the
-base run accordingly contains no reachability derivation for
-\code{ForwardAfterExpiry}, which the table marks with $\dagger$ so that the
-cell is not read as an ordinary green. Two things follow. The estimate of the
-implementation's fail-closed behaviour in Section~\ref{s:refresh} does not rest
-on Q2; and a structural Q2 needs a companion query that is \emph{not}
-structural, which is what Q4 is for. Q2 without Q4 would be a green cell with
-better vocabulary and no more content.
+Five properties are queried, and each is paired with a one-rule mutant that
+falsifies exactly it, so that a green cell arrives with evidence that the cell
+could have been red. The matrix of Appendix~\ref{s:appsym} is the whole result:
+the base model satisfies all five, each mutant breaks its own query and no
+other, and the run takes about a second. One cell has to be read differently.
+The deadline query (Q2) is true \emph{by construction}---the \code{DEAD} stage
+contains no rule that forwards after \code{KeypairExpired}---so its green says
+only that such a rule is absent, and it is therefore paired with a provenance
+query (Q4) that is non-vacuously true, because forwarding \emph{is} reachable
+and its provenance has to be established. Q2 without Q4 would be a green cell
+with better vocabulary and no more content.
 
-\subsection{Reading the Counterexamples}
-
-The mutants do not merely flip a result; each produces a trace short enough
-to quote, and the shortness tells us that the corresponding behaviour is
-localised in one rule of the model.
-
-\emph{Q3, silent fallback.} The trace is two steps:
-\code{in(c, timeout) at \{20\}} followed by
-\code{event ClassicMode at \{22\} (goal)}. The adversary drops the refresh,
-the fallback rule fires once, and the peer is in classic mode with no
-preceding \code{NeverNegotiated} event. There is no coordination and no
-second message: one wrong rule after one dropped message.
-
-\emph{Q2, and what the keep-mutant models.} In the base run the \code{DEAD}
-stage reads: \code{\{30\} Erased}, \code{\{31\} Forward(kp)},
-\code{\{32\} KeypairExpired(kp)}, and nothing after. That is the corrected
-semantics in one line: the configuration value is erased, the installed keypair
-keeps carrying packets, and then its own deadline ends them. The mutant adds
-two events after \code{KeypairExpired}---\code{\{33\} Forward(kp)} and
-\code{\{34\} ForwardAfterExpiry}---so its trace differs from the base by
-exactly the rule the deadline is supposed to prevent. It is a calibration of
-the deadline, not a description of a bug the source avoids, and its comment in
-\code{proverif/mutants/mut\_kp\_keep.pv} says so.
-
-\emph{Q4, and why the pair is stronger than either.} Q4 asks that every
-\code{Forward} be preceded by the \code{Keypair} event that installed that
-keypair. In the base run ProVerif prints a reachability derivation for it in
-five shapes (first handshake, second rekey, late rekey, and the two stale-window
-outcomes), so the query is exercised rather than merely satisfied. The ghost
-mutant falsifies it at \code{\{81\}}: a packet is emitted on
-\code{mk\_kp(psk0)} without any handshake---the smallest possible violation of
-provenance, and the one Q2's structural green cannot detect. Together the two
-queries say what the paper needs: the deadline is enforced, and the vocabulary
-the enforcement is stated in is itself checked.
-
-\emph{Q1 and Q0.} The static-key mutant violates the provenance query at the
-first stale use, because the key it installs never came out of a handshake.
-The leak mutant violates the secrecy query with a one-step trace in which
-\code{psk0} appears as an argument of \code{out}. Both are uninteresting as
-attacks and useful as calibrations: they show that the two queries would
-notice the corresponding defect if it were present.
-
-\subsection{What the Matrix Establishes}
-
-It establishes two things. The five queries do not collapse into each other:
-the abstraction distinguishes the five behaviours it was built to distinguish,
-which is what the diagonal measures. And each query is \emph{sensitive} to the
-behaviour it names, in the weak sense that a one-rule edit of the model makes
-it fail---for Q2 that is the whole of what the green cell can mean, because the
-base result is structural.
-
-What it does not establish is that a green result is informative about the
-code. Q2 holds because the abstraction threads the state so that the offending
-event is unreachable, and unreachability by construction is exactly what a
-vacuous query looks like from the outside; the other four hold for reasons that
-survive the same objection only because their goal \emph{is} reachable, which
-the transcripts show. The matrix is a check on our encoding, not a proof about
-the program: ProVerif analyses what we wrote, not the Rust, and closing that
-gap is a code-to-model refinement problem which we do not address. It also says
-nothing about timing: the $60$\,s figure comes from the constants in
-Table~\ref{tab:sources}, rows 6--7, and the distribution of realised windows
-from Section~\ref{s:simulation}. The honest summary of this artefact is: our
-reading of the code is internally consistent, and the parts of it the model
-cannot express are named in Section~\ref{s:symbolic-future}.
-
-\subsection{What This Model Adds to the Project's Own Analysis}
-
-The pinned commit also contains an upstream symbolic analysis---\code{analyze.sh},
-\code{analysis/01\_secrecy.entry.mpv},
-\code{analysis/02\_availability.entry.mpv}---which we did not write and which
-our model does not replace~\cite{rosenpass2026analysis}. The two differ in
-what they quantify over, and stating the difference is the point of this
-subsection.
-
-The upstream model asks about \emph{protocol} properties: secrecy of the
-chaining key and of the output key given an ideal KEM, sufficiency of one
-unbroken encapsulation, non-interruptability of the three handshake messages,
-and uniqueness of a session. Its vocabulary is a set of \code{@lemma},
-\code{@query} and \code{@reachable} obligations over a term algebra, and its
-adversary is a standard Dolev--Yao attacker on the wire. Ours asks about
-\emph{lifecycle} properties: it adds a transport-keypair object, a
-configuration value that is not a protocol term, a PSK that is written out of
-band, and an expiry that is enforced by the shape of the process. Three of our
-five queries (Q1, Q2, Q4) have no counterpart upstream because the objects they
-mention do not exist there, and two of the upstream lemmas have no counterpart
-here because our model has no term-level adversary worth the name.
-
-What our matrix adds to that is a \emph{sensitivity} discipline: each query is
-paired with a one-rule mutant that falsifies exactly it, so a green cell is
-accompanied by evidence that the cell could have been red. That is a
-methodological addition, not a stronger theorem, and it does not bear on the
-upstream secrecy result---as Section~\ref{s:symcomp} explains, symbolic
-sufficiency and computational resilience are different statements, and neither
-of these models settles the other.
-
-\subsection{What a Stronger Analysis Would Require}
-\label{s:symbolic-future}
-
-Four gaps remain, because each has a known route and none is closed by more
-effort along the lines we used. \emph{Unbounded execution}: our model is
-unrolled, so it covers every state and transition at least once but not
-arbitrarily many repetitions; a recursive process calculus whose Horn encoding
-terminates would recover the state machine instead of unrolling it.
-\emph{Code-to-model refinement}: ProVerif analyses our encoding, not the
-source, and closing that needs either a semantics for the relevant Rust
-fragment or a state machine extracted from the source and proved equivalent to
-the model---for a four-state lifecycle, a realistic project and the one we
-would undertake first. \emph{Timing as a first-class object}: a timed or
-probabilistic model checker would turn the staleness bound into a theorem about
-the implementation rather than a corollary of constants plus a simulation. And
-\emph{the pair}: our model, like the upstream one, has no notion of two peers
-whose processes fail independently, which is exactly the distinction that
-Section~\ref{s:refresh} shows to be decisive; a two-process encoding is the
-natural next artefact. The biscuit replay mechanism of Section~\ref{s:refresh}
-is also outside the model entirely; adding it needs a monotone counter with an
-equality allowance, which a stateful model with a global cell can express.
+What the matrix establishes is that the five queries are mutually
+discriminating and individually falsifiable \emph{with respect to our
+encoding}. What it does not establish is that a green cell is informative about
+the Rust: ProVerif analyses what we wrote, and closing that gap is a
+code-to-model refinement problem we do not address. The model also says nothing
+about seconds, about the biscuit replay mechanism, or about two peers whose
+processes fail independently---the last being precisely the distinction that
+Section~\ref{s:refresh} shows to be decisive.
 
 \subsection{The Reach of the Four Artefacts}
 \label{s:reach}
@@ -1678,8 +1210,6 @@ queries are shown to be falsifiable, the timing is simulated from source
 constants, and the arithmetic that assembles assumed losses into a bound is
 machine-checked. The reductions are paper arguments, and one of them---the
 extraction step \eqref{eq:additive} rests on---is not even written out.
-
-\input{tables/tab_proverif.tex}
 
 % =========================================================================
 \section{Source-Level Analysis}
@@ -1779,7 +1309,7 @@ are from Rosenpass v0.2.3, commit \code{512fe42}.}
   L1281--1283, L1339 & \code{Biscuit} plaintext holds \code{pidi},
   \code{biscuit\_no} and \code{ck}. Since everything mixed after RHR5 is
   public, the \textsc{osk} of a recorded \code{RespHello} is recoverable by
-  whoever holds the biscuit key (Section~\ref{s:combiner}).
+  whoever holds the biscuit key (Appendix~\ref{s:appcombiner}).
   \\
 \bottomrule
 \end{tabular}
@@ -1954,8 +1484,8 @@ schedule is the only source of delay. The \emph{data plane does not lose
 packets}, so every outage duration reported below is a \emph{lower} bound and
 every recovery time is optimistically short. A \code{wg set} succeeds, is
 atomic and is ordered with respect to the next one---three separate claims, of
-which the source supports none unconditionally (Section~\ref{s:refresh}) and
-E4 contradicts the atomicity of. A responder answers every
+which the source supports none unconditionally (Section~\ref{s:refresh}), E4
+contradicts the atomicity of, and E5 the ordering of. A responder answers every
 \code{InitHello} it receives, including a duplicate, which the source does and
 which is what makes the recovery path of Section~\ref{s:retrans} work. At most
 one handshake is in flight, so two peers that initiate simultaneously lose one
@@ -2288,10 +1818,12 @@ namespace, \code{wireguard-tools} 1.0.20210914, and the \RP{} 0.2.3 release
 binary, with each daemon's default-verbosity output redirected to a file. The
 scripts are \code{experiments/e1\_psk\_swap.sh},
 \code{experiments/e2\_kill\_one.sh}, \code{experiments/e3\_block\_port.sh} and
-\code{experiments/e4\_psk\_race.sh};
-the logs they produced are committed under \code{experiments/results/} and the
-intervals below are parsed from them by \code{tables/make\_numbers.py} rather
-than transcribed.
+\code{experiments/e4\_psk\_race.sh}; a fifth,
+\code{experiments/e5\_wgset\_order.sh}, probes the kernel rather than the
+tunnel---it needs no peer, no daemon and no second namespace---and is reported
+where the claim it tests is made (Section~\ref{s:refresh}). The logs are
+committed under \code{experiments/results/} and the intervals below are parsed
+from them by \code{tables/make\_numbers.py} rather than transcribed.
 
 \emph{E1: the write does not invalidate the keypair, and the deadline does.}
 With the tunnel established under a shared PSK, we wrote a PSK to one side that
@@ -2367,6 +1899,8 @@ trial had finished, the tunnel answered again.
 \emph{What that does and does not establish.} It establishes the direction---a
 write does disturb a handshake that is already in flight, so the atomicity this
 model assumes is false---and it puts a cost on the disturbance for that trial.
+The ordering that the model also assumes is false as well, and E5 measures how
+often (Section~\ref{s:refresh}).
 It does not establish that no half-open state occurred, and the earlier version
 of this paragraph said that it did: the harness watched one side's
 \code{latest-handshakes} and a final ping, not both ends' keypair state during
@@ -2445,6 +1979,31 @@ last trial. Half-open and AEAD failure not observed for---one side's view. \\
 \label{s:discussion}
 % =========================================================================
 
+\subsection{What the Shape of the Combiner Costs at Migration}
+
+The three encapsulations are not distributed symmetrically: two use Classic
+McEliece--460896 and one uses Kyber-512, and both static key pairs are
+code-based (\code{pqkem.rs} L69--74 against L138--142). For an attack on one
+component the asymmetry is not the issue; it matters for migration. Per
+handshake the wire carries two 188-byte McEliece ciphertexts, the 800-byte
+ephemeral Kyber public key, its 768-byte ciphertext, and authentication
+overhead---about 1.1\,kB in each direction, inside 2.5\,kB buffers
+(\code{msgs.rs} L350). At a two-minute rotation that is
+$1.1\,\mathrm{kB}/120\,\mathrm{s}\approx 9$\,B/s \emph{in each direction}, or
+about $18$\,B/s for the peer pair counting both directions. It is not a
+bandwidth problem at any plausible rate, and not a reason to cache or reuse
+key material.
+
+The real cost is paid at \emph{provisioning} and at \emph{migration}, in bytes
+that never move. A Classic McEliece--460896 public key is 524{,}160 bytes and
+must be provisioned on every peer that will be verified against it: small
+handshake traffic, about half a megabyte of key material per peer pair, and,
+if code-based cryptography has to be retired---the fourth-round report records
+Classic McEliece as not selected~\cite{nist2025ir8545}---a migration in which
+two of three encapsulations and \emph{all} long-term public keys change. That
+is a protocol-version migration and a re-provisioning exercise, not a
+parameter swap.
+
 \subsection{An Agility Contract}
 
 The findings generalise into a form more useful than a verdict on one
@@ -2521,9 +2080,11 @@ throughout Section~\ref{s:simulation} are an order of magnitude narrower than
 that. The choices quantified here are the ones we found, not the ones that
 exist: single
 handshake in flight, zero attempt latency and zero data-plane loss are all still
-in the model, and each is argued rather than measured. The atomicity of a PSK
-write against a handshake is no longer among them: E4 shows it does not hold,
-and prices the violation at one retransmission interval in a single trial. A
+in the model, and each is argued rather than measured. Neither the atomicity of a PSK
+write against a handshake nor the order of two writes is still assumed: E4 shows
+the first does not hold and prices the violation at one retransmission interval
+in a single trial, and E5 shows the second does not hold in
+\numEFivePlainPct\% of \numEFiveTrials{} maximally overlapping trials. A
 reader should treat the direction of our numbers as better supported than their
 magnitude, and the magnitude of the erasure rate as conditional on a
 retransmission semantics and a burst distribution that the paper states.
@@ -2553,7 +2114,7 @@ the probabilistic semantics, which the current file does not have.
 \textup{(Ext)}, a dual-PRF-style assumption on HMAC-BLAKE2b that we neither
 prove nor cite an analysis for, and the two per-component reductions it needs
 are not written out. A reader who wants a security verdict on the construction
-should treat Section~\ref{s:combiner} as a precise statement of what is
+should treat Appendix~\ref{s:appcombiner} as a precise statement of what is
 missing, not as a proof.
 
 \emph{Two axes only.} Section~\ref{s:simulation} scans loss and burst length
@@ -2572,7 +2133,7 @@ are construction-specific: Giacon, Heuer and Poettering~\cite{giacon2018kem}
 give several named combiners with IND-CCA bounds, and X-Wing's analysis rests
 on a dual-PRF assumption for the hash that consumes both
 secrets~\cite{barbosa2024xwing}. Our contribution is not a combiner theorem
-and, after Section~\ref{s:combiner}, not a claim that one applies. It is the
+and, after Appendix~\ref{s:appcombiner}, not a claim that one applies. It is the
 observation that the deployed instantiation is a sequential keyed-MAC chain
 whose \emph{first} secret enters under an adversary-known chaining value; that
 this is the step a PRF assumption does not cover; and that the assumption
@@ -2642,7 +2203,7 @@ already covers ML-KEM and KEM--DEM, HOPSCOTCH~\cite{dziembowski2026hopscotch}
 provides game hopping, and the EasyCrypt ML-KEM
 development~\cite{almeida2024mlkem} is the reference point for what a full
 formalisation of one component would look like. Our Lean development is
-deliberately smaller, and Section~\ref{s:leanreach} states how much smaller.
+deliberately smaller, and Appendix~\ref{s:appcombiner} states how much smaller.
 
 \emph{Agility as a security requirement.} Framing agility as a requirement
 rather than a convenience comes from the policy and incident-response side
@@ -2703,6 +2264,564 @@ this paper reports all four readings instead of the flattering one. None of the 
 they required reading the code, checking an abstraction against mutants of
 itself, simulating what two sets of constants imply when composed, and saying,
 for each sentence, which of the three supports it.
+
+% =========================================================================
+\appendices
+% =========================================================================
+
+\section{The Combiner: the Key Schedule, the Gap, and the Lean Development}
+\label{s:appcombiner}
+% =========================================================================
+
+This appendix carries, at full length, the material summarised in
+Section~\ref{s:combinershort}. It writes the key schedule out from the source
+and tabulates the segment that produces the \textsc{osk}; states what a
+reduction for the ``any one component'' reading would have to assume, and
+isolates the step where the assumption usually cited is not the one the
+construction uses; separates the symbolic sufficiency the upstream project
+establishes from a computational reduction; records what the Lean development
+checks and what it does not; and states what the schedule implies for the static
+PSK as a hedge. Nothing in it is a new cryptographic theorem, and no security
+bound is claimed anywhere in it.
+
+\subsection*{The Key Schedule, as Implemented}
+
+Write $H$ for keyed BLAKE2b-256 with a 32-byte key, as implemented by
+\code{hmac\_into}: a manual ipad/opad construction over libsodium's
+\code{crypto\_generichash\_blake2b} (\code{sodium.rs} L191--273). A chaining
+value is 32 bytes. The source has two operations that are both called
+\code{mix}, and conflating them is a mistake this paper avoids:
+$\mixtwo$ absorbs transcript data and applies $H$ \emph{twice},
+\begin{equation}
+  \mixtwo(\mathsf{ck}, x) \;=\;
+  H\bigl(H(\mathsf{ck},\,L_{\mathrm{mix}}),\; x\bigr),
+  \label{eq:mixop}
+\end{equation}
+where $L_{\mathrm{mix}}$ is the 32-byte \code{"mix"} leaf of the protocol's
+label tree (\code{labeled\_prf.rs} L41; \code{protocol.rs} L1228--1231);
+$\mixone$ is the extraction leaf of the PRF tree (\code{PrfTree::mix},
+\code{prftree.rs} L76--78) and applies $H$ \emph{once}, keyed directly with the
+chaining value,
+\begin{equation}
+  \mixone(\mathsf{ck}, v) \;=\; H(\mathsf{ck},\, v).
+  \label{eq:mix1}
+\end{equation}
+The chain does not start from a fixed constant either: the initial value is
+itself a labelled derivation,
+\begin{equation}
+  \mathsf{ck}_{\mathrm{init}} \;=\;
+  H\bigl(H(0^{32},\,D),\; L_{\mathrm{ckinit}}\bigr),
+  \label{eq:ckinit}
+\end{equation}
+with $D$ the version string
+\code{"Rosenpass v1 mceliece460896 Kyber512 ChaChaPoly1305 BLAKE2s"}
+(\code{labeled\_prf.rs} L9--11) and $L_{\mathrm{ckinit}}$ the
+\code{"chaining key init"} leaf. The first value mixed is the peer's static
+public key (\code{protocol.rs} L1412, L1460), and the \textsc{osk} is one
+further labelled derivation of the final chaining value
+(\code{protocol.rs} L1397), which is a single keyed hash and not a second
+$\mixtwo$:
+\begin{equation}
+  \mathsf{OSK} \;=\; \mixone\bigl(\mathsf{ck}_{n},\,
+  \ell_{\mathrm{osk}}\bigr),
+  \label{eq:osk}
+\end{equation}
+with $\ell_{\mathrm{osk}}$ the \code{"wireguard psk"} leaf under
+\code{"user"}$/$\code{"rosenpass.eu"}.
+
+Table~\ref{tab:schedule} lists the segment of the schedule that produces
+$\mathsf{ck}_n$ and hence the \textsc{osk}. It is \emph{not} the complete
+schedule of the handshake: two further segments exist and are named in the
+caption. The table is organised as one execution path per column, responder
+side---the initiator's mirror of the same values is a separate path, and the
+first and second line ranges in the IHI rows are the two ends of that mirror.
+
+\begin{table*}[!tp]
+\caption{The key schedule feeding the extraction, in the order the source
+applies it, along the responder's path. ``Class'' is the value's status from
+the adversary's point of view: $P$ public or adversarially known, $S$ secret.
+Line numbers are \code{protocol.rs} unless stated, all in Rosenpass v0.2.3;
+where an IHI row has two ranges, the first is where the initiator mixes the
+value and the second where the responder mixes the same value on receipt.
+\textbf{Scope.} This is the InitHello/RespHello segment only. It omits (i) the
+initiator's own steps RHI3--RHI7 and ICI3--ICI4 (L1560--1594), which include a
+second McEliece decapsulation at RHI5, and (ii) the responder's InitConf
+handling ICR1--ICR4 (L1617--1640), where \code{load\_biscuit} (L1344) mixes the
+biscuit ciphertext into the recovered chain. Neither is tabulated because the
+table states one path. The first secret to enter the chain is a McEliece
+shared secret ($\sigma_1$); the PSK enters after it, and the Kyber secret
+($\sigma_e$) only after that. The static public keys appear twice on each side
+because both \code{init} and the encapsulation step mix them.}
+\label{tab:schedule}
+\centering
+\footnotesize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+step & value mixed, in order & class & lines \\
+\midrule
+--- & $\mathsf{ck}_{\mathrm{init}}$, \eqref{eq:ckinit} & $P$ &
+  \code{labeled\_prf.rs} L9--11 \\
+IHI1 & $\mathsf{spk}_r$ (responder static pk) & $P$ & L1412, L1460 \\
+IHI4 & $\mathrm{sid}_i$, $\mathrm{epk}_i$ & $P$, $P$ & L1423, L1463 \\
+IHI5 & $\mathsf{spk}_r$, $\sigma_1$, $\mathrm{sctr}$ &
+  $P$, $\boldsymbol{S}$, $P$ & L1426--1430, L1466--1470 \\
+IHI6 & $\mathrm{pid}_i$ (AEAD) & $P$ & L1433, L1475 \\
+IHI7 & $\mathsf{spk}_i$, $\mathrm{psk}$ & $P$, $\boldsymbol{S}$ &
+  L1437--1439, L1481--1482 \\
+IHI8 & $\mathrm{auth}_i$ (AEAD) & $P$ & L1442, L1485 \\
+RHR3 & $\mathrm{sid}_r$, $\mathrm{sid}_i$ & $P$, $P$ & L1493 \\
+RHR4 & $\mathrm{epk}_i$, $\sigma_e$, $\mathrm{ecti}$ &
+  $P$, $\boldsymbol{S}$, $P$ & L1496 \\
+RHR5 & $\mathsf{spk}_i$, $\sigma_2$, $\mathrm{scti}$ &
+  $P$, $\boldsymbol{S}$, $P$ & L1499--1502 \\
+RHR6 & $\mathrm{biscuit}$ (AEAD) & $P$ & L1505 \\
+RHR7 & $\mathrm{auth}_r$ (AEAD) & $P$ & L1508 \\
+--- & $\ell_{\mathrm{osk}}$, \eqref{eq:osk} & $P$ & L1397 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Three features of the real schedule differ from an idealized description of a
+KEM combiner. Each encapsulation contributes \emph{three separate} mix
+calls---the public key, then the shared secret, then the ciphertext
+(\code{protocol.rs} L1246--1254)---not one hash of a concatenated triple. The
+static public keys are \emph{local configuration and are never transmitted}:
+the wire carries the ciphertexts and the ephemeral Kyber public key, and little
+else of substance (\code{pqkem.rs} L51--53; \code{msgs.rs} L269--280). And, most
+important for what follows, the chain interleaves public and secret values,
+and \emph{the first secret to enter it is the McEliece static shared secret}
+$\sigma_1$: everything mixed before it is public, so at that point the
+chaining value is a deterministic function of public data.
+
+Two properties hold whatever the analysis says. The \emph{transcript is
+absorbed}, so a re-encapsulation---even one that reaches the same shared
+secret---changes every subsequent value and therefore the \textsc{osk}; and
+the chain is \emph{domain-separated}, so a value mixed at one position cannot
+be reinterpreted at another.
+
+\paragraph{The biscuit carries the chaining key.} One dependency in this
+schedule changes a recommendation. The Biscuit plaintext contains
+\code{pidi}, \code{biscuit\_no} and, with them, the chaining key \code{ck}
+(\code{msgs.rs} L317--324); it is written at \code{protocol.rs} L1281--1283
+and read back at L1339. Every value mixed into the chain after RHR5 is
+public---the biscuit ciphertext itself, \code{rh.auth}, the session
+identifiers, \code{ic.auth}---so an adversary that can decrypt a recorded
+\code{RespHello} recovers $\mathsf{ck}_n$ and evaluates \eqref{eq:osk}
+directly. It never has to touch any of the three KEM encapsulations.
+
+The confidentiality of the \textsc{osk} therefore rests on the three KEM
+secrets \emph{and} on the biscuit key (XAEAD, rotated every $300$\,s,
+\code{protocol.rs} L115). Our threat model excludes a local root attacker and
+that exclusion stands---the biscuit key is a 32-byte symmetric key installed by
+configuration, not a privilege---but the dependency set is larger than ``three
+KEMs'', and the cost of leaking one such key is not one session: it is every
+\textsc{osk} whose \code{RespHello} was recorded while that key was in use,
+and hence every PSK \RP{} wrote in that window. We state this as a property of
+the schedule rather than as an attack, and it moves the biscuit key into the
+same trust domain as the long-term KEM keys: it should be provisioned,
+rotated and handled as key material, not as an implementation detail.
+
+\begin{figure*}[!tp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/combiner.pdf}
+\caption{The key schedule as a dataflow (upper part) and the status of the
+argument about it (lower part). The three encapsulations and the initial PSK
+enter the chaining value in the order of Table~\ref{tab:schedule}; the
+\textsc{osk} is extracted by a labelled derivation and written as the \WG{}
+PSK. The lower part states what is assumed, what is argued on paper, and what
+is machine-checked: the extraction step is an assumption on $H$, the
+per-component reductions are arguments we describe but do not give, and the
+arithmetic that assembles assumed losses is the only part checked in Lean.
+Schematic; exact line numbers are in Table~\ref{tab:sources}.}
+\label{fig:combiner}
+\end{figure*}
+
+\subsection*{What a Reduction Would Have to Assume}
+
+Fix an IND-CCA adversary against the \textsc{osk}: it chooses two challenge
+encapsulations, receives the resulting \textsc{osk} or a uniform value, and
+may query a decapsulation oracle that is consistent with the PSK in use. The
+schedule of Table~\ref{tab:schedule} lets a value enter the chain in two ways,
+and they need different assumptions. Conflating them yields a bound that
+looks like a resilience claim and is not one.
+
+\emph{Case A: the key is secret.} If $\mathsf{ck}$ is uniformly random in the
+adversary's view and $H$ is a PRF, then $\mixtwo(\mathsf{ck},x)$ is
+pseudorandom for any $x$ the adversary chooses, by \eqref{eq:mixop}. Once any
+secret has entered the chain, every later step is safe by this argument---and,
+equally, every later value mixed in adds \emph{nothing} to the secrecy of the
+result. After $\sigma_1$ enters, the Kyber secret $\sigma_e$ and the second
+McEliece secret $\sigma_2$ are redundant from a PRF point of view.
+
+\emph{Case B: the key is known.} Before any secret enters, $\mathsf{ck}$ is a
+deterministic function of public values. Then
+$\mixtwo(\mathsf{ck},\sigma_1) = H(H(\mathsf{ck},L_{\mathrm{mix}}),
+\sigma_1)$ is a keyed hash whose \emph{key} the adversary knows and whose
+\emph{message} contains the secret $\sigma_1$. A PRF assumption says nothing
+about this case, because PRF security quantifies over secret keys; the
+security of the first hop rests on $H$ behaving, when keyed with a known
+value, as a random oracle or a strong extractor for high-entropy messages.
+Call this assumption \textup{(Ext)}.
+
+\textup{(Ext)} is not exotic, and it has a name in this literature. X-Wing's
+proof assumes that SHA3-256 is a \emph{dual-PRF}: pseudorandom when
+\emph{either} its key or its message is uniformly random and the other is
+adversarially chosen~\cite{barbosa2024xwing}. A dual-PRF is exactly what
+Case B needs, since the secret $\sigma_1$ is the message and only the key is
+known. What does \emph{not} follow from a PRF assumption is the endpoint
+step of the natural argument, which cites ``$H$ is a PRF'' when the case at
+hand is Case B.
+
+Under \textup{(Ext)} together with PRF security, the game-hopping argument
+does go through, and it supports two statements that are \emph{not}
+equivalent.
+
+\emph{The additive statement.} Replace each $\sigma_i$ by a uniform value in
+turn. Because a dual-PRF is pseudorandom under a known key and a PRF is
+pseudorandom under a secret key, each hop costs one component advantage:
+\begin{equation}
+  \mathsf{Adv}^{\mathrm{comb}}_{\mathrm{IND\text{-}CCA}}(\mathcal{A})
+  \;\le\; 2\,\varepsilon_{\mathrm{M}} + \varepsilon_{\mathrm{K}}
+  + \varepsilon_{H},
+  \label{eq:additive}
+\end{equation}
+where $\varepsilon_H$ collects the \textup{(Ext)} and PRF terms.
+
+\emph{The any-one statement.} Fix the one component $i$ that is assumed
+secure, replace only $\sigma_i$ by a uniform value, and observe that the
+chain from that point on is a PRF chain under a secret key. That argument
+costs $\varepsilon_i$ and nothing else:
+\begin{equation}
+  \mathsf{Adv}^{\mathrm{comb}}_{\mathrm{IND\text{-}CCA}}(\mathcal{A})
+  \;\le\; \varepsilon_{i} + \varepsilon_{H},
+  \qquad i\in\{\sigma_1,\sigma_e,\sigma_2\}.
+  \label{eq:anyone}
+\end{equation}
+
+The two statements are not the same, and reading \eqref{eq:anyone} off
+\eqref{eq:additive} is invalid. If one component is completely broken then
+its term in \eqref{eq:additive} is $1$ and the bound is vacuous---which is
+precisely the case \eqref{eq:anyone} is supposed to cover. The correct reading
+of \eqref{eq:additive} is a conjunction: it is informative only when all three
+terms are small, and it is a statement about a deployment in which nothing is
+broken. The support for a resilience claim is \eqref{eq:anyone}, which needs
+its own reduction, one per component, and those reductions we do not give.
+
+Two caveats attach to \eqref{eq:anyone}. It assumes \textup{(Ext)}, a
+dual-PRF-style property of HMAC-BLAKE2b that to our knowledge has not been
+analysed for this construction, applied once per secret where X-Wing applies
+it once to a pair. And it is oracle-consistent only if the KEM games share the
+decapsulation oracle, which is a detail of a reduction we do not give. We
+therefore present \eqref{eq:additive}--\eqref{eq:anyone} as the shape of a
+correct argument, not as a result.
+
+\paragraph{Relation to GHP18 and to X-Wing.}
+Giacon, Heuer and Poettering~\cite{giacon2018kem} give named combiners with
+an IND-CCA bound for each, and every proof is written for its own construction
+rather than for an abstract ``hash chain''. Ours is not one of theirs
+verbatim; what carries over is the shape---transcript absorption supplies
+binding, and one secret suffices for pseudorandomness \emph{provided} the hash
+extracts from it. The X-Wing analysis~\cite{barbosa2024xwing} is the closest
+industrial relative, and the substitution it licenses is narrower than the
+natural one: a one-shot hash of two secrets under a dual-PRF is not
+interchangeable with a chain in which the adversary may know the intermediate
+value at every step.
+
+\subsection*{Symbolic Sufficiency Is Not a Computational Reduction}
+
+The \RP{} project ships its own symbolic analysis of the protocol at the
+pinned commit: \code{analyze.sh} runs ProVerif over
+\code{analysis/01\_secrecy.entry.mpv} and
+\code{analysis/02\_availability.entry.mpv}, and the project whitepaper states
+the corresponding claim in prose---\emph{a single secure encapsulation is
+sufficient to provide secrecy}~\cite{varner2025rosenpass,rosenpass2026analysis}. That claim and
+the negative result above are not in conflict, and because a reader will
+reasonably ask, it is worth writing out why.
+
+The upstream analysis is a Dolev--Yao argument: the KEM is an ideal
+encapsulation pair, the hash an opaque one-way function, and the question is
+whether an event ordering exists in which the adversary learns a term it
+should not. In that setting one unbroken component \emph{is} sufficient,
+because the term the adversary cannot compute never enters its knowledge set.
+A computational reduction asks a different question: whether a
+\emph{distinguisher} with a budget can tell the real \textsc{osk} from random
+when a component is broken, and the answer depends on how the hash behaves
+when the adversary knows the intermediate value. Sufficiency in the symbolic
+model does not imply a bound in the computational one; that direction is
+exactly what computationally sound symbolic cryptography is
+for~\cite{dziembowski2025symbolic}, and it is not instantiated here.
+
+Three consequences follow for this paper. First, we do not claim to have
+found a flaw in \RP{}'s secrecy argument; we claim that the \emph{computational}
+statement its documentation invites---resilience to the break of any single
+component, with a bound---is not established by the schedule, and that the
+missing step is a dual-PRF property stated in \eqref{eq:anyone}. Second, our
+own ProVerif model (Section~\ref{s:models}) is a different and smaller model
+than the upstream one: it abstracts the same four-state lifecycle but has no
+key-confirmation adversary worth the name and no adversary-controlled
+ephemerality, and its purpose is query sensitivity rather than protocol
+secrecy. Third, the honest summary of the relation is that the upstream model
+covers the handshake and ours covers the lifecycle; neither is a refinement of
+the Rust code, and neither subsumes the other.
+
+\subsection*{What the Lean Development Checks}
+
+The Lean development (\code{lean/Combiner.lean}, 129 lines, no \code{sorry},
+no imports, \code{\#print axioms} reporting only \code{propext} and
+\code{Quot.sound}) checks four arithmetic facts and nothing cryptographic. A
+game is a Boolean predicate on a finite \emph{list} of points, and advantage is
+the \emph{number} of winning points, not a normalised probability. The four
+facts are a coupling lemma (if $g$ and $h$ agree wherever $s$ is false then
+$\mathsf{adv}(g)\le\mathsf{adv}(h)+\mathsf{adv}(s)$), a telescoping lemma (if
+$a(i+1)\le a(i)+d(i)$ for all $i<k$ then $a(k)\le a(0)+\sum_{i<k}d(i)$), and
+two instantiations: \code{combiner\_advantage} composes two hops, and
+\code{combiner\_bound} adds the hypothesis that the ideal \emph{starting} point
+has advantage zero, giving $a(2)\le d(0)+d(1)$.
+
+The reach of that development is narrow in three specific ways. The lemmas are
+over \emph{counts} and one-sided inequalities, while \eqref{eq:additive} is
+about \emph{probabilities} and absolute differences, and no formal bridge
+between the two is built. The coupling lemma is proved but \emph{not
+instantiated} by the combiner theorems, which take their per-hop inequalities
+as hypotheses, so \code{hop\_le} is formally disconnected from
+\code{combiner\_bound}. And the checked bound has two loss terms where
+\eqref{eq:additive} has three. What the development establishes is the
+arithmetic of assembling assumed per-hop losses into an additive
+bound---the least interesting part of a combiner proof, and we do not describe
+it as more. The cryptographic content is
+\eqref{eq:additive}--\eqref{eq:anyone}, and it is a paper argument.
+
+\subsection*{The Static PSK as a Hedge}
+
+The initial PSK enters the chain at IHI7 (\code{protocol.rs} L1437--1439) and
+IHR7 (L1481--1482), after $\sigma_1$ has been mixed. From the schedule alone
+one might conclude that a configured PSK therefore protects the \textsc{osk}
+even if every KEM secret is recovered. The correct statement is narrower and
+depends on the case.
+
+If at least one KEM secret is unknown to the adversary, then $\mathsf{ck}$ is
+already secret when the PSK is mixed, and $\mixtwo(\mathsf{ck},
+\mathrm{psk})$ is pseudorandom by Case~A: the PRF assumption suffices, and
+the PSK genuinely protects the \textsc{osk} against a break of every
+\emph{later} component. If \emph{all} three KEM secrets are known---the
+scenario the hedge is supposed to cover---then $\mathsf{ck}$ is known at IHI7
+and the PSK's protection falls back on \textup{(Ext)}, exactly as
+$\sigma_1$'s did at IHI5. The PSK hedge is therefore not independent of the
+KEMs: it is independent of them under \textup{(Ext)}, and it is the
+assumption, not the PSK, that carries the hedge.
+
+Two practical points survive and do not depend on the cryptography. The hedge
+requires a PSK to be configured: with none set the code mixes the all-zero
+value (\code{protocol.rs} L479), the contribution is absent, and nothing
+distinguishes such a peer from one with a PSK except the PSK bytes
+themselves. And because the PSK is mixed at a fixed position after the first
+secret, its marginal value is greatest in exactly the scenario where the
+extraction assumption has to do the work.
+
+% =========================================================================
+\section{The Symbolic Analysis: Queries, Matrix, and Counterexamples}
+\label{s:appsym}
+% =========================================================================
+
+This appendix carries, at full length, the material summarised in
+Section~\ref{s:symbolicbrief}: what each of the five queries obliges, the
+complete matrix and how a green cell is to be read, the counterexample traces
+the mutants produce, the relation to the symbolic analysis shipped with the
+pinned commit, and the four gaps a stronger analysis would have to close.
+
+The ProVerif model (\code{proverif/}\allowbreak\code{rosenpass\_refresh.pv},
+generated from one source by \code{gen\_model.py}) encodes the transition
+system that Section~\ref{s:refresh} reads out of the code, with each rule
+annotated by the line range it abstracts. Two abstractions do the work.
+\emph{Time becomes event order}: the constants $120$, $130$ and $180$\,s
+appear only as the order in which \code{RekeyDue}, \code{UsingStale},
+\code{Expire} and \code{KeypairExpired} can occur, so quantitative statements
+about seconds are not entailed by the model and come from
+Section~\ref{s:simulation}. \emph{Cryptography becomes abstract}: the KEM is an
+ideal encapsulation pair, the chained MAC is an opaque one-way function, and
+key confirmation is symmetric encryption, so the model says nothing about
+\eqref{eq:additive} and is not meant to.
+
+\subsection*{The Five Queries}
+
+Five properties are queried: (Q0) the static PSK never appears on the wire, a
+negative control that the channel really is adversary-controlled; (Q1) any key
+used while stale was delivered by a completed handshake; (Q2) no packet rides a
+keypair past that keypair's own deadline; (Q3) classic mode is reachable only
+for a peer that never negotiated; and (Q4) every packet rides a keypair that
+some handshake installed. Q0 is a secrecy query, Q1, Q3 and Q4 are
+correspondences, and Q2 is a reachability query---three kinds of obligation
+whose evidential value is not uniform. The process is unrolled into four
+stages (\code{StageNEVER}, \code{ACTIVE}, \code{STALE}, \code{DEAD}), because
+ProVerif macros are not recursive; at each step the adversary either forwards a
+valid confirmation or sends a distinguished \code{timeout} token, which is how
+a dropped or delayed refresh enters the model.
+
+\emph{The keypair object, and what it changes.} The model carries a transport
+keypair (\code{type kp}, \code{mk\_kp(psk)}): the object a \WG{} handshake
+installs around an \textsc{osk}. It is separate from the configured PSK on
+purpose, because the two have different lifetimes---a PSK write is a
+\code{memcpy} and the keypair lives until its own rejection deadline. With it
+the model can express the sentence that matters: \emph{a packet is not carried
+on a keypair older than $\Trej$}. The base model therefore \emph{does} forward
+after the erasure (event \code{Forward} between \code{Erased} and
+\code{KeypairExpired}), which is what the code does, and Q2 is the statement
+that no rule forwards after the deadline. Q2 is true
+\emph{structurally}---the deadline is enforced by the absence of a rule, not by
+a modelled timer---which is why it is paired with Q4: a correspondence that is
+non-vacuously true, because \code{Forward} is reachable and its provenance is
+something the model has to establish.
+
+\subsection*{The Matrix, and How to Read a Green Cell}
+
+Table~\ref{tab:sym}, upper block, is the complete result of running the five
+queries against the base model and against the five mutants, with ProVerif
+2.05. The base model satisfies all five. Each mutant falsifies exactly one
+query---its own---and leaves the other four satisfied. The whole run takes
+about a second and the transcripts are committed alongside the models.
+
+The diagonal is the point, and it is a weaker point than the word
+``verification'' suggests. One of the five (Q2) is satisfied because the
+abstraction enforces the deadline by construction---no rule emits its
+goal---so a green Q2 says only that the rule is absent. The other four are
+decided by arguments in which the offending event \emph{is} reachable:
+ProVerif prints a goal-reachability derivation for Q1, Q3 and Q4 in the base
+run, and Q0 is a secrecy result. The matrix shows that each query can fail, on
+a model that differs from the base by one rule, which makes the five
+falsifiable and mutually discriminating with respect to the abstraction. It
+does not make them a refinement proof, and it does not identify a guard in the
+Rust source: the mutants edit rules in our model, not branches in the program.
+
+The base Q2 result is the weakest cell. Q2 is expressible---the model has a
+keypair object and the base run does forward after the erasure---but it is true
+because \emph{no rule in the \code{DEAD} stage forwards after
+\code{KeypairExpired}}. That is enforcement by construction: the deadline lives
+in the shape of the process, not in a timer. The solver's transcript for the
+base run accordingly contains no reachability derivation for
+\code{ForwardAfterExpiry}, which the table marks with $\dagger$ so that the
+cell is not read as an ordinary green. Two things follow. The estimate of the
+implementation's fail-closed behaviour in Section~\ref{s:refresh} does not rest
+on Q2; and a structural Q2 needs a companion query that is \emph{not}
+structural, which is what Q4 is for. Q2 without Q4 would be a green cell with
+better vocabulary and no more content.
+
+\subsection*{Reading the Counterexamples}
+
+The mutants do not merely flip a result; each produces a trace short enough
+to quote, and the shortness tells us that the corresponding behaviour is
+localised in one rule of the model.
+
+\emph{Q3, silent fallback.} The trace is two steps:
+\code{in(c, timeout) at \{20\}} followed by
+\code{event ClassicMode at \{22\} (goal)}. The adversary drops the refresh,
+the fallback rule fires once, and the peer is in classic mode with no
+preceding \code{NeverNegotiated} event. There is no coordination and no
+second message: one wrong rule after one dropped message.
+
+\emph{Q2, and what the keep-mutant models.} In the base run the \code{DEAD}
+stage reads: \code{\{30\} Erased}, \code{\{31\} Forward(kp)},
+\code{\{32\} KeypairExpired(kp)}, and nothing after. That is the corrected
+semantics in one line: the configuration value is erased, the installed keypair
+keeps carrying packets, and then its own deadline ends them. The mutant adds
+two events after \code{KeypairExpired}---\code{\{33\} Forward(kp)} and
+\code{\{34\} ForwardAfterExpiry}---so its trace differs from the base by
+exactly the rule the deadline is supposed to prevent. It is a calibration of
+the deadline, not a description of a bug the source avoids, and its comment in
+\code{proverif/mutants/mut\_kp\_keep.pv} says so.
+
+\emph{Q4, and why the pair is stronger than either.} Q4 asks that every
+\code{Forward} be preceded by the \code{Keypair} event that installed that
+keypair. In the base run ProVerif prints a reachability derivation for it in
+five shapes (first handshake, second rekey, late rekey, and the two stale-window
+outcomes), so the query is exercised rather than merely satisfied. The ghost
+mutant falsifies it at \code{\{81\}}: a packet is emitted on
+\code{mk\_kp(psk0)} without any handshake---the smallest possible violation of
+provenance, and the one Q2's structural green cannot detect. Together the two
+queries say what the paper needs: the deadline is enforced, and the vocabulary
+the enforcement is stated in is itself checked.
+
+\emph{Q1 and Q0.} The static-key mutant violates the provenance query at the
+first stale use, because the key it installs never came out of a handshake.
+The leak mutant violates the secrecy query with a one-step trace in which
+\code{psk0} appears as an argument of \code{out}. Both are uninteresting as
+attacks and useful as calibrations: they show that the two queries would
+notice the corresponding defect if it were present.
+
+\subsection*{What the Matrix Establishes}
+
+It establishes two things. The five queries do not collapse into each other:
+the abstraction distinguishes the five behaviours it was built to distinguish,
+which is what the diagonal measures. And each query is \emph{sensitive} to the
+behaviour it names, in the weak sense that a one-rule edit of the model makes
+it fail---for Q2 that is the whole of what the green cell can mean, because the
+base result is structural.
+
+What it does not establish is that a green result is informative about the
+code. Q2 holds because the abstraction threads the state so that the offending
+event is unreachable, and unreachability by construction is exactly what a
+vacuous query looks like from the outside; the other four hold for reasons that
+survive the same objection only because their goal \emph{is} reachable, which
+the transcripts show. The matrix is a check on our encoding, not a proof about
+the program: ProVerif analyses what we wrote, not the Rust, and closing that
+gap is a code-to-model refinement problem which we do not address. It also says
+nothing about timing: the $60$\,s figure comes from the constants in
+Table~\ref{tab:sources}, rows 6--7, and the distribution of realised windows
+from Section~\ref{s:simulation}. The honest summary of this artefact is: our
+reading of the code is internally consistent, and the parts of it the model
+cannot express are named in the last subsection of this appendix.
+
+\subsection*{What This Model Adds to the Project's Own Analysis}
+
+The pinned commit also contains an upstream symbolic analysis---\code{analyze.sh},
+\code{analysis/01\_secrecy.entry.mpv},
+\code{analysis/02\_availability.entry.mpv}---which we did not write and which
+our model does not replace~\cite{rosenpass2026analysis}. The two differ in
+what they quantify over, and stating the difference is the point of this
+subsection.
+
+The upstream model asks about \emph{protocol} properties: secrecy of the
+chaining key and of the output key given an ideal KEM, sufficiency of one
+unbroken encapsulation, non-interruptability of the three handshake messages,
+and uniqueness of a session. Its vocabulary is a set of \code{@lemma},
+\code{@query} and \code{@reachable} obligations over a term algebra, and its
+adversary is a standard Dolev--Yao attacker on the wire. Ours asks about
+\emph{lifecycle} properties: it adds a transport-keypair object, a
+configuration value that is not a protocol term, a PSK that is written out of
+band, and an expiry that is enforced by the shape of the process. Three of our
+five queries (Q1, Q2, Q4) have no counterpart upstream because the objects they
+mention do not exist there, and two of the upstream lemmas have no counterpart
+here because our model has no term-level adversary worth the name.
+
+What our matrix adds to that is a \emph{sensitivity} discipline: each query is
+paired with a one-rule mutant that falsifies exactly it, so a green cell is
+accompanied by evidence that the cell could have been red. That is a
+methodological addition, not a stronger theorem, and it does not bear on the
+upstream secrecy result---as Appendix~\ref{s:appcombiner} explains, symbolic
+sufficiency and computational resilience are different statements, and neither
+of these models settles the other.
+
+\subsection*{What a Stronger Analysis Would Require}
+
+Four gaps remain, because each has a known route and none is closed by more
+effort along the lines we used. \emph{Unbounded execution}: our model is
+unrolled, so it covers every state and transition at least once but not
+arbitrarily many repetitions; a recursive process calculus whose Horn encoding
+terminates would recover the state machine instead of unrolling it.
+\emph{Code-to-model refinement}: ProVerif analyses our encoding, not the
+source, and closing that needs either a semantics for the relevant Rust
+fragment or a state machine extracted from the source and proved equivalent to
+the model---for a four-state lifecycle, a realistic project and the one we
+would undertake first. \emph{Timing as a first-class object}: a timed or
+probabilistic model checker would turn the staleness bound into a theorem about
+the implementation rather than a corollary of constants plus a simulation. And
+\emph{the pair}: our model, like the upstream one, has no notion of two peers
+whose processes fail independently, which is exactly the distinction that
+Section~\ref{s:refresh} shows to be decisive; a two-process encoding is the
+natural next artefact. The biscuit replay mechanism of Section~\ref{s:refresh}
+is also outside the model entirely; adding it needs a monotone counter with an
+equality allowance, which a stateful model with a global cell can express.
+
+\input{tables/tab_proverif.tex}
 
 \section*{Acknowledgment}
 

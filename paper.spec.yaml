@@ -11,6 +11,11 @@
 # 新增 biscuit-ck 段落、遮挡敏感度表（40%/50%）、相关工作对比表；车队比例改为名义 q。
 # 正文页数 19 → 21 → 22 → 23（本轮：模型效度小节及其浮标、24 h 预算的第五分段、
 # 符号/计算边界小节、上游分析对照小节；相关工作对比表改为文字）。budget 段仍为历史记录。
+# v9（2026-12-14，结构搬家 + E5）：组合器与符号分析压缩为 §IV，只留“建立了什么/不能建立什么”，
+# 密钥编排、归约、Lean 语句、ProVerif 完整矩阵与反例轨迹移入 Appendix A/B；配置成本移入 §VII-A；
+# E5 已运行（两次写入背靠背，161/400 旧值获胜，延迟对照 400/400），§III-C 的路径 (ii) 由推理改为实测。
+# 页数 27 → 28。编号对照：v9 之后 形式化=§IV、源码=§V、仿真=§VI、讨论=§VII；旧条目里的 §VII/§VIII
+# 指当时的仿真/讨论节，不再回改（历史记录按当时编号写）。
 # v8（2026-12-14，第三轮评审）：修正重传语义——只有 InitHello(L740) 与 InitConf(L811-812) 被存储，
 # RespHello 不重传，丢失由下一次 InitHello 恢复且不重置退避索引；仿真重建为两阶段消息机，
 # 保留 perstage/epoch 作对照臂，新增突发长度扫描与 run 级聚类区间；"不可达"改为"未观测 + 上界"；
@@ -30,7 +35,7 @@ meta:
   template: IEEEtran
   language: en
   twocolumn: true
-  total_pages: 27          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
+  total_pages: 28          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
   deadline: "2026-12-25"
   direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
   quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"
@@ -59,7 +64,7 @@ claims:
     evidence: [source_analysis, proverif_model, "data/sim_v3.py", "data/sim_v3_summary.json", "data/test_semantics.py", "experiments/results/"]
     verification: "源码行号复核（含 L767 注释与代码不符）+ ProVerif 五查询/五变异（Q2 按构造为真，已标注）+ v3 两阶段消息机仿真（四读法、两信道、两崩溃模式、run 级聚类区间）+ 轨迹测试 5 条不变量 × 7 脚本（负对照 3 例违约）+ E1–E4 单机 netns 实测；transport_key_age_gt_180 全场景为 0"
     risk: medium
-    gap_note: "单机 netns 只证实间隔与次序；E4 每偏移一次试验、只看单侧，故不声称“无半开/无静默 AEAD 失败”；wg set 的失败/延迟/乱序三条路径未测（E5 未运行）；丢包率与突发长度为模型参数"
+    gap_note: "单机 netns 只证实间隔与次序；E4 每偏移一次试验、只看单侧，故不声称“无半开/无静默 AEAD 失败”；wg set 的失败与延迟两条路径未测；乱序路径已由 E5 实测（161/400 旧值获胜，E5 见 §III-C）；丢包率与突发长度为模型参数"
   - id: C3
     statement: "降级与覆盖性：两条静默路径——从未协商（持久误配为 q×24 h 的输入量；瞬态不可达恢复后中位数 3.8 s 自愈）与控制平面死亡（0.105/0.397/1.791 h per 24 h，几乎全为 frozen）。会话内不存在静默回退到经典；阻断 Rosenpass 端口是唯一转成中断的失效模式"
     evidence: [source_analysis, proverif_model, "data/downgrade_v2.csv", "data/sim_v2_summary.json"]

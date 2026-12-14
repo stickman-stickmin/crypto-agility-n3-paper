@@ -28,9 +28,10 @@ __pycache__/
 *.fdb_latexmk
 *.fls
 
-# 例外：E1/E2 的实验日志是论文 §VII-G 与 Table IX 数字的唯一来源，
-# paper/tables/make_numbers.py 直接解析它们，所以必须随仓库提交。
+# 例外：实验日志（E1–E4 在 results/ 下、E5 在 results/e5/ 下）是论文 §VI-G 与实验表
+# 数字的唯一来源，paper/tables/make_numbers.py 直接解析它们，所以必须随仓库提交。
 !experiments/results/*.log
+!experiments/results/*/*.log
 
 # 证据包产物（manifest.json 需要随仓库提交）
 evidence.zip

@@ -132,11 +132,12 @@ EXP_DIR = REPO / "experiments" / "results"
 
 
 def experiment_logs():
-    """Read the intervals E1 and E2 measured, from the newest log of each.
+    """Read the intervals the live experiments measured, from their newest logs.
 
-    The paper quotes three numbers that do not come from the simulation
+    The paper quotes numbers that do not come from the simulation
     (Section~\\ref{s:experiments}): the interval from a PSK write to the first
-    lost packet, and the two halves of the single-peer crash interval.  They are
+    lost packet, the two halves of the single-peer crash interval, the blocked
+    control port, the in-flight write, and the E5 ordering counts. They are
     parsed here rather than typed, for the same reason as everything else: a
     number in the text must be reconstructible from an artefact in the tree.
     """
@@ -197,6 +198,34 @@ def experiment_logs():
     out["EFourPost"] = "%.2f" % grab(e4, r"\(after\)\s*:\s*([0-9.]+)s",
                                      "E4 post-handshake write")
     out["EFourCost"] = "%.2f" % (float(out["EFourWin"]) - base)
+
+    # E5: two summary lines per run, "overruns (older write won): 77/200,
+    # write errors: 0".  Every committed run is pooled: numerators and
+    # denominators are summed separately, so a repeat with a different trial
+    # count still pools correctly, and a re-run never silently replaces the
+    # evidence for a number already in the text.
+    e5_files = sorted((EXP_DIR / "e5").glob("e5_*.log"))
+    if not e5_files:
+        raise SystemExit("missing E5 log in experiments/results/e5/")
+    plain = trials = delayed = errs = 0
+    for f in e5_files:
+        text = f.read_text(encoding="utf-8", errors="replace")
+        pairs = re.findall(
+            r"overruns \(older write won\):\s*(\d+)/(\d+),\s*write errors:\s*(\d+)",
+            text)
+        if len(pairs) != 2:
+            raise SystemExit("cannot parse the two E5 summary lines in %s" % f.name)
+        plain += int(pairs[0][0])
+        trials += int(pairs[0][1])
+        delayed += int(pairs[1][0])
+        errs += int(pairs[0][2]) + int(pairs[1][2])
+    out["EFivePlain"] = str(plain)
+    out["EFiveDelayed"] = str(delayed)
+    out["EFiveTrials"] = str(trials)
+    out["EFiveRuns"] = str(len(e5_files))
+    out["EFiveErrors"] = str(errs)
+    out["EFivePlainPct"] = "%.2f" % (100.0 * plain / trials)
+    out["EFiveDelayedPct"] = "%.1f" % (100.0 * delayed / trials)
     return out
 
 
