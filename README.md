@@ -3,9 +3,10 @@
 **Key-Refresh Agility and Lifecycle Observability in Hybrid WireGuard–Rosenpass VPNs**
 
 > 研究论文草稿及其可复现证据包：WireGuard–Rosenpass 混合后量子 VPN 中 PSK 刷新、降级语义与可观测性的源码级分析。
-> 当前版本 **v7**：v4 依《论文深入同行评审报告》修订（逐条回应见 `REVISION-RESPONSE-v4.md`）；
-> v5 报告 E1/E2；v6 增加 E3（封端口）；v7 完成 E4（握手在途时写 PSK）。四个实验全部已运行，
-> 见 §VII-G 与 Table IX。
+> 当前版本 **v8**：v4 依《论文深入同行评审报告》修订（逐条回应见 `REVISION-RESPONSE-v4.md`）；
+> v5 报告 E1/E2；v6 增加 E3（封端口）；v7 完成 E4（握手在途时写 PSK）。
+> **v8 修正第三轮评审指出的重传语义错误**：RespHello 不存储、不重传，丢失后由下一次 InitHello 恢复；
+> 由此重跑全部仿真并改写受影响的结论（逐条回应见 `REVISION-RESPONSE-v5.md`）。
 
 本仓库包含论文的 LaTeX 源稿与编译产物、仿真脚本与数据、ProVerif 2.05 模型（基模型 + 5 个变异体）、
 Lean 4 开发、主张—证据映射、证据清单（manifest）及其校验工具。**论文里的比例、小时数与计数由脚本
@@ -24,15 +25,16 @@ Lean 4 开发、主张—证据映射、证据清单（manifest）及其校验�
 - Rosenpass 把 OSK 写入 WireGuard PSK 的刷新语义是什么？
 - 刷新失败时是沿用旧 PSK、擦除、还是静默降级？（答案：擦除，fail-closed，但只作用于 PSK）
 - "无告警窗口"由哪个计时器决定？（答案：Rosenpass 的 $\Trej-\Treq$，上限 60 s，不是 WireGuard 的 180 s）
-- 控制进程停止后，密钥新鲜度还有上界吗？（答案：数据面密钥有；**组合年龄 κ 只在两端守护进程同时停止时才无界**）
-- 丢包能把系统推到 fail-closed 吗？（答案：按源码的分阶段重传语义，独立丢包在 ≤30% 时**不能**）
+- 控制进程停止后，密钥新鲜度还有上界吗？（答案：数据面 keypair 年龄无条件有界；**OSK 年龄与 κ 只由运行中的守护进程约束，两端同时停止时两者都无界**）
+- 丢包能把系统推到 fail-closed 吗？（答案：能，但很罕见——源语义下 30% 独立丢包是 0.038%；同一平均丢包的 10 s 突发是 0.235%、80 s 突发是 13.5%）
 
 四条纠正性结论：
 
 1. 擦除不在擦除时刻断流：断流在之后的 0–180 s，机制是下一次握手失败。
 2. 单端崩溃会被存活端的擦除"修成一次中断"（响的、但不可归因）；只有两端同时停止才留下静默无界的 κ。
 3. 冻结是"对"的状态，不是"进程"的状态——这是把模型从单端改成双端后唯一的实质性结论变化。
-4. fail-closed 路径的可达性由**重传语义 + 丢包的时间相关性**决定，而不由平均丢包率决定。
+4. fail-closed 路径的到达率由**重传语义 + 丢包的时间相关性**决定，而不由平均丢包率决定：
+   同一 30% 平均丢包下，逐消息重传（错）给 0/29,000、源语义给 11/28,994、逐尝试（错）给 199/28,600。
 
 ## 二、证据边界（先读这一节）
 
@@ -42,7 +44,7 @@ Lean 4 开发、主张—证据映射、证据清单（manifest）及其校验�
 | --- | --- | --- |
 | 源码分析 | 对 Rosenpass v0.2.3（`512fe42`）逐行阅读，18 条行为→行号映射 | 不是运行观测；PSK 写入不影响 keypair 的假设来自内核 `netlink.c` 与协议文档 |
 | ProVerif 2.05 | 事件序抽象上的**查询敏感性检查**：5 个查询 × 5 个单规则变异体 | 不是对 Rust 代码的 refinement 证明；无实时时序；无双端 |
-| 离散事件仿真 | 双端、分阶段状态机的抽象模型输出（种子 `20261213`，可字节级复现） | 不是部署流量；数据面无丢包，故中断时长是**下界**；模型形式误差远大于表内区间 |
+| 离散事件仿真 | 双端、两阶段消息机（InitHello/RespHello 往返 + InitConf）的抽象模型输出（种子 `20261213`，CSV 可字节级复现）；`data/test_semantics.py` 用脚本化信道逐丢失位置断言发送序列 | 不是部署流量；数据面无丢包，故中断时长是**下界**；模型形式误差远大于表内区间；JSON 含 `elapsed_s` 故非字节一致 |
 | Lean 4 | 装配两项损失界的**算术** | 不是 IND-CCA 归约；(Ext) 假设未被证明 |
 | 单机 netns 实验（E1–E4） | 一台机器、两个 network namespace、软件 WireGuard 接口；只测**若干时间间隔** | 不是双主机 testbed；无路由/MTU/NAT 差异、无丢包到达过程；E4 的窗口是 netem 造的，不是网络给的 |
 
@@ -57,7 +59,7 @@ E1–E4 已在单机 netns 上运行（`experiments/results/`），只证实"哪
 | **E1** | 隧道建立后，向一端写入对端不共享的 PSK，逐秒轮询可达性 | **178.7 s** 后断流；断流瞬间握手已 3 min 1 s，即 keypair 在写入前约 2 s 安装；恢复共享 PSK 即恢复 | 断流落在 keypair 自身 180 s 期限，而非写入时刻 ✓ |
 | **E2** | 两端 daemon 运行、PSK 匹配后 `SIGKILL` 一端，逐秒看两端 PSK 与可达性 | 存活端 **170.2 s** 后擦除，隧道又转发 **120.3 s**（两端值不同），**290.4 s** 后断；两端日志共 **0 字节** | 擦除 ≤180 s、断流 ≤360 s、全程无记录 ✓ |
 | **E3** | 两端 PSK 匹配后，**在接收侧**丢弃 RP 的 UDP 端口，逐秒看两端 PSK 与可达性 | **170.9 s** 后两端各自擦除且值**不同**；隧道再转发 **119.7 s**，**290.5 s** 后断，且断流点是**最后一次成功握手后 180.8 s**；解封后 **5.1 s** 恢复；两端日志 0 字节 | 断流不落在封端口时刻，而落在 keypair 自身期限 ✓ |
-| **E4** | 用 netem 把在途窗口拉到 1.4 s，在不同偏移上**两端同写**同一个新 PSK | 窗口内写入 **6.50 s**（= baseline 1.41 + 一个重传间隔）；窗口外与写入前均为 **1.41–1.44 s**；结束后隧道正常转发 | 最多一个重试间隔的瞬时空洞，无半开状态 ✓ |
+| **E4** | 用 netem 把在途窗口拉到 1.4 s，在不同偏移上**两端同写**同一个新 PSK | 窗口内写入 **6.50 s**（= baseline 1.41 + 一个重传间隔）；窗口外与写入前均为 **1.41–1.44 s**；所有试验结束后隧道恢复转发 | 预测"最多一个重试间隔"；**每个偏移只跑一次、只看单侧**，故"无半开状态/无静默 AEAD 失败"不再声称 |
 
 四个副作用需要记住：单端崩溃**确实会断**（推翻旧模型的"可用性不受影响"）；擦除到断流之间的
 ~120 s 就是 §III-C 的 pending-outage 状态第一次被直接观察到；默认 verbosity 下 E2/E3 的
@@ -92,7 +94,7 @@ kill/封端口 + 擦除 + 断流，日志都是 0 字节（P4 唯一实测点，
 ```text
 .
 ├── paper/
-│   ├── main.tex                  # IEEEtran 源稿（v6，25 页）
+│   ├── main.tex                  # IEEEtran 源稿（v8，27 页）
 │   ├── main.pdf                  # 编译产物
 │   ├── refs.bib                  # 26 条，逐条带 % verified: 一手来源注释
 │   ├── generated/numbers.tex     # 正文/图注数字的宏（由 make_numbers.py 生成）
@@ -101,17 +103,19 @@ kill/封端口 + 擦除 + 断流，日志都是 0 字节（P4 唯一实测点，
 │   │   └── *.pdf
 │   └── tables/
 │       ├── make_tables.py        # -> tab_sim.tex, tab_proverif.tex
-│       ├── make_numbers.py       # -> numbers.tex, tab_sens.tex, tab_delta.tex
-│       ├── tab_sim.tex           # 表 VIII：场景 B（24 h 预算，5 个分段）
-│       ├── tab_sens.tex          # 表 VII：场景 A 丢包扫描（独立/突发两臂）
-│       ├── tab_delta.tex         # 表 VI：同一量的三种抽象（阶段/突发/epoch）
+│       ├── make_numbers.py       # -> numbers.tex, tab_sens.tex, tab_burst.tex
+│       ├── tab_sim.tex           # 表 VII：场景 B（24 h 预算，5 个分段）
+│       ├── tab_sens.tex          # 表 VI：场景 A 丢包扫描（源语义/突发/逐消息/逐尝试）
+│       ├── tab_burst.tex         # 表 VIII：擦除率对突发长度的扫描（1–80 s）
 │       └── tab_proverif.tex      # 表 IV：5×5 查询矩阵 + 工件状态
 ├── data/
-│   ├── sim_v3.py                 # 论文所报模型（双端 + 分阶段状态机 + 对照臂）
-│   ├── refresh_v3.csv            # 场景 A 逐周期行（3 臂 × 7 个丢包档）
+│   ├── sim_v3.py                 # 论文所报模型（双端 + 两阶段消息机 + 三个对照臂）
+│   ├── test_semantics.py         # 轨迹测试：脚本化信道逐丢失位置断言发送序列
+│   ├── refresh_v3.csv            # 场景 A 逐周期行（4 臂 × 7 个丢包档）
+│   ├── burst_v3.csv              # 突发长度扫描（7 个 β × 3 个 p）
 │   ├── downgrade_v3.csv          # 场景 B 逐运行行（14 配置 × 400 运行）
 │   ├── sim_v3_summary.json       # 表格与图的数据源
-│   ├── sensitivity_v3/           # p=40%/50% 扩展网格
+│   ├── sensitivity_v3/           # p=40%/50% 扩展网格（含其 summary）
 │   ├── sim_v2.py / refresh_v2.csv / downgrade_v2.csv   # 上一版模型，保留作对照
 │   └── sim_refresh.py / sim_downgrade.py / sim_sensitivity.py   # v1 家族，仅历史对照
 ├── proverif/
@@ -126,14 +130,16 @@ kill/封端口 + 擦除 + 断流，日志都是 0 字节（P4 唯一实测点，
 │   ├── e1_psk_swap.sh            # E1：单机两 netns，测 PSK 写入后的断流时刻（已运行）
 │   ├── e2_kill_one.sh            # E2：SIGKILL 一端 daemon，测擦除与断流（已运行）
 │   ├── e3_block_port.sh          # E3：接收侧封 RP 端口，测擦除/断流/恢复（已运行）
-│   ├── e4_psk_race.sh            # E4：netem 拉宽窗口，两端同写 PSK 卡进在途握手（已运行）
+│   ├── e4_psk_race.sh            # E4：netem 拉宽窗口，两端同写 PSK 卡进在途握手（已运行，单次/偏移）
+│   ├── e5_wgset_order.sh         # E5：两次连续写入是否保序（未运行）
 │   └── results/                  # 实测日志（论文数字由此解析）；negative/ 存无效触发的对照
 ├── tools/
 │   ├── build_manifest.py         # 重建 manifest.json（LF 归一化哈希）
 │   └── verify_manifest.py        # 校验：逐条报告，跨平台一致
 ├── TESTING.md                    # 实验方案与踩坑记录（E1–E4 已按此执行并留档）
 ├── REPRO.md                      # 完整复现说明、页数记录、manifest 设计
-├── REVISION-RESPONSE-v4.md       # 本轮修订的逐条说明与回应表
+├── REVISION-RESPONSE-v5.md       # 本轮（第三轮评审）修订的逐条说明与回应表
+├── REVISION-RESPONSE-v4.md       # 上一轮修订记录
 ├── claim_evidence.csv            # 主张—证据—风险映射
 ├── paper.spec.yaml               # 草案规格与页预算
 ├── manifest.json                 # 证据清单：sha256(LF 归一化内容) + 字节数
@@ -143,9 +149,11 @@ kill/封端口 + 擦除 + 断流，日志都是 0 字节（P4 唯一实测点，
 ## 四、快速开始
 
 ```bash
-# 1) 仿真（场景 A+B 约 35 s，扩展网格约 4 s）
+# 1) 仿真（A+B 约 40 s；扩展网格约 30 s；突发扫描约 15 s）
 python data/sim_v3.py                                                  # refresh_v3.csv, downgrade_v3.csv, sim_v3_summary.json
-python data/sim_v3.py --only a --ext --out-dir data/sensitivity_v3     # refresh_v3_ext.csv
+python data/sim_v3.py --ext --out-dir data/sensitivity_v3               # refresh_v3_ext.csv（+ 其 summary）
+python data/sim_v3.py --burst-scan                                     # burst_v3.csv, burst_v3_summary.json
+python data/test_semantics.py                                          # 轨迹测试：退出码 0 = 断言成立
 
 # 2) 符号模型（需要 ProVerif 2.05；未随仓库分发）
 python proverif/gen_model.py
@@ -153,10 +161,10 @@ python proverif/run_proverif.py          # 期望：6 个模型全部 OK，对�
 
 # 3) 表格、数字宏、图（图需要 matplotlib）
 python paper/tables/make_tables.py       # tab_sim.tex / tab_proverif.tex
-python paper/tables/make_numbers.py      # numbers.tex / tab_sens.tex / tab_delta.tex
+python paper/tables/make_numbers.py      # numbers.tex / tab_sens.tex / tab_burst.tex
 python paper/figures/make_figures.py     # 三张 PDF
 
-# 4) 编译（25 页；顺序必须是 pdflatex -> bibtex -> pdflatex x2）
+# 4) 编译（27 页；顺序必须是 pdflatex -> bibtex -> pdflatex x2）
 cd paper && pdflatex -interaction=nonstopmode main.tex && bibtex main \
   && pdflatex -interaction=nonstopmode main.tex \
   && pdflatex -interaction=nonstopmode main.tex && cd ..
@@ -186,13 +194,15 @@ python tools/verify_manifest.py          # 期望：0 failed
 
 | 量 | 值 | 来源 |
 | --- | --- | --- |
-| 30% 丢包、独立信道、按源码分阶段重传下的擦除数 | **0 / 29,000**（Wilson 95% 上界 0.013%） | `refresh_v3.csv`，`arm=stage` |
-| 同一丢包率、10 s 突发信道的擦除率 | 67 / 28,549 = 0.235% | 同上，`arm=burst` |
-| 更粗的 epoch 抽象在同一档的擦除率 | 202 / 28,624 = 0.706% | 同上，`arm=epoch`（表 VI） |
-| 静默窗口 W 的均值 / p95 / 上限 | 0.80 s / 2.9 s / 48.9 s（cap 60 s） | 同上 |
-| 单端崩溃 1.00 h⁻¹ 的停机与不一致时长 | 2.38 h / 0.94 h 每 24 h；57% 的崩溃转成中断 | `downgrade_v3.csv`，`crash-ind-*` |
-| 双端停止 1.00 h⁻¹ 的 κ>180 s 与停机 | 2.70 h / 0.00 h 每 24 h；最长单次 OSK 年龄 6314 s | 同上，`crash-pair-*` |
-| 永久封端口：到擦除 / 擦除到断流 / 停机 | 62 s / 118.3 s / 22.95 h | 同上，`rpblocked-perm` |
+| 30% 丢包、源语义（仅 InitHello/InitConf 有定时器）下的擦除数 | **11 / 28,994 = 0.038%**（run 级聚类 95% 区间 [0.017, 0.062]%） | `refresh_v3.csv`，`arm=src` |
+| 同一档、逐消息重传（错） | **0 / 29,000**（上界 0.013%） | 同上，`arm=perstage` |
+| 同一档、逐尝试重传（错） | 199 / 28,600 = 0.696% | 同上，`arm=epoch` |
+| 同一档、10 s 突发 | 67 / 28,549 = 0.235% | 同上，`arm=burst` |
+| 同一档、80 s 突发 | 3,376 / 24,961 = 13.5% | `burst_v3.csv` |
+| 静默窗口 W 的均值 / p95 / 上限（源语义，30%） | 1.55 s / 6.2 s / 60.0 s（cap 60 s） | `refresh_v3.csv` |
+| 单端崩溃 1.00 h⁻¹ 的停机与不一致时长 | 2.30 h / 0.92 h 每 24 h；57% 的崩溃转成中断 | `downgrade_v3.csv`，`crash-ind-*` |
+| 双端停止 1.00 h⁻¹ 的 κ>180 s 与停机 | 2.74 h / 0.00 h 每 24 h；最长单次 OSK 年龄 7,381 s | 同上，`crash-pair-*` |
+| 永久封端口：到擦除 / 擦除到断流 / 停机 | 61.9 s / 118.1 s / 22.95 h | 同上，`rpblocked-perm` |
 | 基线每 24 h 的密钥易手次数 | 1,438（719 次 PSK 写入 + 719 次 keypair 替换） | 同上，`baseline` |
 | PSK 写入到断流（实测） | **178.7 s**，落在 keypair 自身期限上 | `experiments/results/e1_*.log` |
 | SIGKILL 一端后：擦除 / 断流 / 合计（实测） | **170.2 s / 120.3 s / 290.4 s**；两端日志 0 字节 | `experiments/results/e2_*.log` |

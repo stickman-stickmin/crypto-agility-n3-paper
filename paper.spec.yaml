@@ -11,6 +11,11 @@
 # 新增 biscuit-ck 段落、遮挡敏感度表（40%/50%）、相关工作对比表；车队比例改为名义 q。
 # 正文页数 19 → 21 → 22 → 23（本轮：模型效度小节及其浮标、24 h 预算的第五分段、
 # 符号/计算边界小节、上游分析对照小节；相关工作对比表改为文字）。budget 段仍为历史记录。
+# v8（2026-12-14，第三轮评审）：修正重传语义——只有 InitHello(L740) 与 InitConf(L811-812) 被存储，
+# RespHello 不重传，丢失由下一次 InitHello 恢复且不重置退避索引；仿真重建为两阶段消息机，
+# 保留 perstage/epoch 作对照臂，新增突发长度扫描与 run 级聚类区间；"不可达"改为"未观测 + 上界"；
+# "只有 κ 无界"改为"OSK 年龄与 κ 同为运行期有界"；P4/P5 改为三维度报告；§VII-G 的 E4 结论收缩。
+# 页数 25 → 27。
 # v7（2026-12-13，实验轮收尾）：E4（netem 拉宽窗口 + 两端同写）已运行，结果并入 §VII-G 与
 # Table IX，四个实验全部为 run；§I-D 的 (v) 与 §VIII-B 的模型形式段同步（原子性不再列为假设）。
 # v6（2026-12-13，实验轮续）：E3（接收侧封 RP 端口）已运行，结果并入 §VII-G 与 Table IX；
@@ -25,7 +30,7 @@ meta:
   template: IEEEtran
   language: en
   twocolumn: true
-  total_pages: 25          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
+  total_pages: 27          # 含参考文献；实测值，页数按作者决定只记录不设限（见 REPRO.md §9）
   deadline: "2026-12-25"
   direction: "N3′：WireGuard+Rosenpass 混合后量子 VPN 的 PSK 刷新/降级语义与密码敏捷性（fail-closed 语义纠正）"
   quality_target: "对齐 TDSC 水准；无真机实测、符号→计算缝隙、单一实现版本等差距在 Limitations 如实标注"
@@ -40,7 +45,7 @@ budget:
     - {name: 问题与主张, label: sec:problem, pages: [1, 3]}
     - {name: 设计与形式化, label: sec:design, pages: [4, 8]}
     - {name: 实验与分析, label: sec:eval, pages: [9, 13]}
-    - {name: 讨论与文献, label: sec:discussion, pages: [14, 22]}
+    - {name: 讨论与文献, label: sec:discussion, pages: [14, 27]}
 
 claims:
   - id: C1
@@ -50,11 +55,11 @@ claims:
     risk: high
     gap_note: "Lean 只检查两跳计数算术（adv 为计数、引理单侧、combiner_bound 未实例化 hop_le、无 PRF 项）；(Ext) 对 HMAC-BLAKE2b 未经分析；归约仅在文中描述"
   - id: C2
-    statement: "刷新语义：擦除 fail-closed（180 s 写入随机 PSK，无回退、无经典回退）；擦除只改配置 PSK，已装 keypair 不受影响，数据面在 keypair 自身 reject 时限（≤180 s）才中断；进程停止时冻结，组合年龄 κ 无界且无接口报告；分区≠冻结"
-    evidence: [source_analysis, proverif_model, "data/sim_v2.py", "data/sim_v2_summary.json"]
-    verification: "源码行号复核 + ProVerif 四查询/四变异（Q2 标注 vacuous）+ v2 离散事件仿真（三报文、双时钟、置信区间）；transport_key_age_gt_180 全场景为 0"
+    statement: "刷新语义：擦除 fail-closed（180 s 写入随机 PSK，无回退、无经典回退）；擦除只改配置 PSK，已装 keypair 不受影响，数据面在 keypair 自身 reject 时限（≤180 s）才中断；keypair 年龄无条件有界，OSK 年龄与 κ 只由运行中的守护进程约束——两端同时停止时二者都无界且无接口报告，仅一端停止时以断流收场；分区≠冻结。重传：只有 InitHello/InitConf 有定时器，RespHello 不重传。仿真 30% 独立丢包擦除 11/28,994 = 0.038%（聚类区间 [0.017,0.062]%）"
+    evidence: [source_analysis, proverif_model, "data/sim_v3.py", "data/sim_v3_summary.json", "data/test_semantics.py", "experiments/results/"]
+    verification: "源码行号复核（含 L767 注释与代码不符）+ ProVerif 五查询/五变异（Q2 按构造为真，已标注）+ v3 两阶段消息机仿真（四读法、两信道、两崩溃模式、run 级聚类区间）+ 轨迹测试 5 条不变量 × 7 脚本（负对照 3 例违约）+ E1–E4 单机 netns 实测；transport_key_age_gt_180 全场景为 0"
     risk: medium
-    gap_note: "无真机实测；“PSK 写入不清除 keypair”为承重假设（WG 协议页 + netlink.c），E1/E2 未执行（Table VII）"
+    gap_note: "单机 netns 只证实间隔与次序；E4 每偏移一次试验、只看单侧，故不声称“无半开/无静默 AEAD 失败”；wg set 的失败/延迟/乱序三条路径未测（E5 未运行）；丢包率与突发长度为模型参数"
   - id: C3
     statement: "降级与覆盖性：两条静默路径——从未协商（持久误配为 q×24 h 的输入量；瞬态不可达恢复后中位数 3.8 s 自愈）与控制平面死亡（0.105/0.397/1.791 h per 24 h，几乎全为 frozen）。会话内不存在静默回退到经典；阻断 Rosenpass 端口是唯一转成中断的失效模式"
     evidence: [source_analysis, proverif_model, "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
@@ -62,14 +67,14 @@ claims:
     risk: medium
     gap_note: "阻断端口→中断结构上界 360 s（180 到擦除 + 180 残余 keypair）；permanent 变体的 180 s 为相位对齐产物"
   - id: C4
-    statement: "联合状态模型：Rosenpass 会话（young/stale/erased）× WireGuard keypair（created/rekeying/destroyed），三个年龄——OSK 年龄、keypair 年龄、组合年龄 κ；只有 κ 无界且不被任何接口报告"
+    statement: "联合状态模型：Rosenpass 会话（young/stale/erased）× WireGuard keypair（created/rekeying/destroyed）；三个年龄中 keypair 年龄无条件有界，OSK 年龄与 κ 在两端停止时一同无界，且都不被任何接口报告（κ 是 OSK 年龄的“对”级读法，仅在两端取值一致时有定义）"
     evidence: [source_analysis, "paper/main.tex Table II"]
     verification: "源码逐行复核（protocol.rs L663-682, L1069-1094；app_server.rs L539-540, L628-638）+ WG 规范常量对齐"
     risk: low
   - id: C5
-    statement: "仿真工件：sim_v2.py 实现联合状态机，输出 refresh_v2.csv（279,429 行）、downgrade_v2.csv（4,400 行）与 sim_v2_summary.json；seed 20261213，两次运行字节一致；v1 工件原样保留作双臂对照"
-    evidence: ["data/sim_v2.py", "data/refresh_v2.csv", "data/downgrade_v2.csv", "data/sim_v2_summary.json"]
-    verification: "两次运行 SHA-256 一致 + 不变量断言（kp>180 恒 0、q×24h 误差 0 等）"
+    statement: "仿真工件：sim_v3.py 实现双端两阶段消息机与三个对照臂，输出 refresh_v3.csv、downgrade_v3.csv、burst_v3.csv 与三份 summary；seed 20261213，CSV 两次运行字节一致（summary 含 elapsed_s，非字节一致）；旧代 sim_v2/sim_v1 保留作历史对照，无表图读取"
+    evidence: ["data/sim_v3.py", "data/refresh_v3.csv", "data/downgrade_v3.csv", "data/burst_v3.csv", "data/sim_v3_summary.json", "data/test_semantics.py", "data/sensitivity_v3/"]
+    verification: "CSV 两次运行 SHA-256 一致 + 不变量断言（kp>180 恒 0、静默窗口 ≤60 s、q×24h 误差 0）+ 轨迹测试退出码 0"
     risk: low
 
 motivation:

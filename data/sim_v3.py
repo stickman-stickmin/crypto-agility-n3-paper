@@ -178,7 +178,10 @@ SCENARIO_B_RUNS = 400
 
 LOSS_LEVELS = [0.0, 0.05, 0.10, 0.20, 0.30]
 LOSS_LEVELS_EXT = [0.40, 0.50]
-ARMS = [("stage", 0), ("burst", 1), ("epoch", 2)]
+# (name, id).  "src" is the source-accurate message machine; "burst" is the
+# same machine on a two-state channel; "perstage" and "epoch" are the two
+# coarser retransmission abstractions kept as comparison arms.
+ARMS = [("src", 0), ("burst", 1), ("perstage", 2), ("epoch", 3)]
 BURST_MEAN_S = 10.0
 
 DOWNTIME_MEDIAN_S = 300.0
@@ -290,6 +293,44 @@ def wilson95(k, n, z=1.96):
             "wilson95_high": r6(min(1.0, centre + half)), "z": z}
 
 
+def bootstrap_runs(per_run, reps=1000, seed=0):
+    """Cluster bootstrap over runs.
+
+    A refresh-cycle is not an independent sample: cycles inside one hour share
+    the same channel realisation, so a Wilson interval over cycles understates
+    the uncertainty in a bursty regime.  The run is the unit that is
+    independent, so resample runs.
+    """
+    rng = random.Random(seed)
+    n = len(per_run)
+    if n == 0:
+        return {"reps": 0, "n_runs": 0, "rate_ci95": [0.0, 0.0],
+                "window_mean_ci95": [0.0, 0.0], "unit": "run"}
+    rates = []
+    wmeans = []
+    for _ in range(reps):
+        e = c = 0
+        w = 0.0
+        for _ in range(n):
+            cc, ee, ww = per_run[rng.randrange(n)]
+            c += cc
+            e += ee
+            w += ww
+        rates.append(e / c if c else 0.0)
+        wmeans.append(w / c if c else 0.0)
+    rates.sort()
+    wmeans.sort()
+
+    def pct(a, q):
+        k = int(round(q * (len(a) - 1)))
+        return a[max(0, min(len(a) - 1, k))]
+
+    return {"reps": reps, "n_runs": n, "unit": "run",
+            "rate_ci95": [r6(pct(rates, 0.025)), r6(pct(rates, 0.975))],
+            "window_mean_ci95": [r6(pct(wmeans, 0.025)),
+                                 r6(pct(wmeans, 0.975))]}
+
+
 def retransmit_delay(n, rng):
     """protocol.rs L1138-1156, stage-local retransmission index n."""
     exp = RT_N_CAP if float(n) > RT_N_CAP else float(n)
@@ -377,8 +418,10 @@ class Channel:
     regime that a per-message Bernoulli model cannot express.
     """
 
-    def __init__(self, mode, p, burst_s, rng, block=None, reachable_at=None):
+    def __init__(self, mode, p, burst_s, rng, block=None, reachable_at=None,
+                 script=None):
         self.mode = mode
+        self.script = list(script) if script is not None else None
         self.p = p
         self.burst = burst_s
         self.rng = rng
@@ -402,6 +445,12 @@ class Channel:
 
     def deliver(self, t):
         """True iff a message sent at t arrives."""
+        if self.script is not None:
+            # scripted channel: the caller supplies the exact delivery pattern,
+            # in transmission order.  Used only by data/test_semantics.py.
+            if not self.script:
+                raise RuntimeError("scripted channel exhausted")
+            return bool(self.script.pop(0))
         if self.block is not None:
             if self.block["kind"] == "perm" and t >= self.block["start"]:
                 return False
@@ -432,11 +481,13 @@ def simulate_pair(cfg, rng):
     hard_end = cfg.get("hard_end", run_end)
     channel = Channel(cfg.get("channel", "independent"), cfg["loss"],
                       cfg.get("burst", BURST_MEAN_S), rng,
-                      block=cfg.get("block"), reachable_at=cfg.get("reachable_at"))
+                      block=cfg.get("block"), reachable_at=cfg.get("reachable_at"),
+                      script=cfg.get("script"))
     crash_rate_h = cfg.get("crash_rate", 0.0)
     crash_rate_s = crash_rate_h / 3600.0
     crash_mode = cfg.get("crash_mode")
     collect_cycles = bool(cfg.get("collect_cycles", False))
+    semantics = cfg.get("semantics", "src")
     start_negotiated = bool(cfg.get("start_negotiated", True))
     log_mu = math.log(DOWNTIME_MEDIAN_S)
     log_sigma = DOWNTIME_SIGMA
@@ -471,6 +522,7 @@ def simulate_pair(cfg, rng):
     attempt_stage = [0, 0, 0]
     first_negotiation = None
     first_erasure = None
+    trace = cfg.get("trace")
 
     if crash_rate_s > 0.0:
         if crash_mode == "paired":
@@ -513,11 +565,22 @@ def simulate_pair(cfg, rng):
         nonlocal hs
         if hs is not None:
             return
-        hs = {"initiator": side, "responder": None, "stage": 0,
+        hs = {"initiator": side, "responder": None, "stage": 0, "phase": 0,
               "sender": side, "next_tx": t, "tx_count": 0, "created": t}
 
     if not start_negotiated:
         initiate(A_SIDE, 0.0)
+
+    def send(name, t, other):
+        """One transmission: draw the channel and record it when tracing.
+
+        The trace is what data/test_semantics.py asserts against; it is off by
+        default and costs nothing when it is None.
+        """
+        ok = alive[other] and channel.deliver(t)
+        if trace is not None:
+            trace.append((r6(t), name, bool(ok)))
+        return ok
 
     iterations = 0
     while True:
@@ -623,33 +686,87 @@ def simulate_pair(cfg, rng):
                 initiate(initiator, t)
             continue
 
-        # ---- kind[0] == "tx": one message of the current stage crosses the wire
+        # ---- kind[0] == "tx": one message crosses the wire
         s = hs["sender"]
         other = 1 - s
-        ok = alive[other] and channel.deliver(t)
-        stage = hs["stage"]
-        attempts_total += 1
-        attempt_stage[stage] += 1
-        if not ok:
-            hs["next_tx"] = t + retransmit_delay(hs["tx_count"], rng)
-            hs["tx_count"] += 1
-            continue
+        done = False
 
-        if stage == 0:                                  # InitHello delivered
-            hs["responder"] = other
-            hs["stage"] = 1
-            hs["sender"] = other
-            hs["tx_count"] = 0
-            hs["next_tx"] = t
-            continue
-        if stage == 1:                                  # RespHello delivered
-            hs["stage"] = 2
-            hs["sender"] = hs["initiator"]
-            hs["tx_count"] = 0
-            hs["next_tx"] = t
-            continue
+        if semantics == "perstage":
+            # The v3 abstraction, kept as a comparison arm: each of the three
+            # messages is stored and retransmitted by its own sender on a
+            # stage-local backoff.  protocol.rs does not do this -- only
+            # InitHello (L740) and InitConf (L812) are stored -- so these
+            # numbers are what a reader who assumes "three stages, three
+            # timers" gets.  Kept in the tree on purpose: the difference
+            # between the arms is one of the paper's results.
+            ok = send("InitHello" if hs["stage"] == 0 else
+                      ("RespHello" if hs["stage"] == 1 else "InitConf"), t, other)
+            stage = hs["stage"]
+            attempts_total += 1
+            attempt_stage[stage] += 1
+            if not ok:
+                hs["next_tx"] = t + retransmit_delay(hs["tx_count"], rng)
+                hs["tx_count"] += 1
+                continue
+            if stage == 0:                              # InitHello delivered
+                hs["responder"] = other
+                hs["stage"] = 1
+                hs["sender"] = other
+                hs["tx_count"] = 0
+                hs["next_tx"] = t
+                continue
+            if stage == 1:                              # RespHello delivered
+                hs["stage"] = 2
+                hs["sender"] = hs["initiator"]
+                hs["tx_count"] = 0
+                hs["next_tx"] = t
+                continue
+            done = True
+        else:
+            # Source semantics (protocol.rs L740, L812): only InitHello and
+            # InitConf are stored for retransmission.  RespHello is generated
+            # on receipt of an InitHello and is never stored, so a lost
+            # RespHello is recovered by the *next* InitHello, and that
+            # recovery does not restart the initiation's backoff: the timer
+            # was armed when the InitHello was sent and keeps its index.
+            if hs["phase"] == 0:
+                attempts_total += 1
+                attempt_stage[0] += 1
+                if not send("InitHello", t, other):
+                    hs["next_tx"] = t + retransmit_delay(hs["tx_count"], rng)
+                    hs["tx_count"] += 1
+                    continue
+                hs["responder"] = other
+                attempts_total += 1
+                attempt_stage[1] += 1
+                if not send("RespHello", t, other):
+                    # the reply is gone; the initiation timer is unchanged
+                    hs["next_tx"] = t + retransmit_delay(hs["tx_count"], rng)
+                    hs["tx_count"] += 1
+                    continue
+                # InitConf is sent at once and stored; store_msg_for_retransmission
+                # resets tx_count to 0 (protocol.rs L1117-1127)
+                hs["phase"] = 1
+                hs["tx_count"] = 0
+                attempts_total += 1
+                attempt_stage[2] += 1
+                if send("InitConf", t, other):
+                    done = True
+                else:
+                    hs["next_tx"] = t + retransmit_delay(0, rng)
+                    hs["tx_count"] = 1
+                    continue
+            else:
+                attempts_total += 1
+                attempt_stage[2] += 1
+                if not send("InitConf", t, other):
+                    hs["next_tx"] = t + retransmit_delay(hs["tx_count"], rng)
+                    hs["tx_count"] += 1
+                    continue
+                done = True
 
-        # stage 2 delivered: the handshake completes and both sides install
+        # the last message arrived: the handshake completes and both sides
+        # install the same OSK
         initiator = hs["initiator"]
         responder = hs["responder"]
         hs = None
@@ -882,7 +999,7 @@ def epoch_arm_cycle(p, rng, run_end, cycles):
     return cycles
 
 
-def scenario_a_rows(arm, loss, run_idx, levels):
+def scenario_a_rows(arm, loss, run_idx, levels, burst_s=None):
     arm_id = dict(ARMS)[arm]
     rng = random.Random(SEED + int(round(loss * 1000)) * 1_000_003
                         + arm_id * 10_000_019 + run_idx)
@@ -938,7 +1055,8 @@ def scenario_a_rows(arm, loss, run_idx, levels):
     cfg = {
         "loss": loss,
         "channel": "burst" if arm == "burst" else "independent",
-        "burst": BURST_MEAN_S,
+        "semantics": "perstage" if arm == "perstage" else "src",
+        "burst": BURST_MEAN_S if burst_s is None else burst_s,
         "run_seconds": run_end,
         "hard_end": run_end + 600.0,
         "start_negotiated": True,
@@ -1039,9 +1157,14 @@ def run_scenario_a(out_path, runs, levels):
                 by_out = {o: {c: array.array("d") for c in A_BYOUT_COLS}
                           for o in ("rekeyed", "erased")}
                 n_cycles = n_erased = 0
+                per_run = []
                 for run_idx in range(runs):
                     rows = scenario_a_rows(arm, loss, run_idx, levels)
                     n_cycles += len(rows)
+                    n_e = sum(1 for r in rows if r["outcome"] == "erased")
+                    per_run.append((len(rows), n_e,
+                                    sum(float(r["silent_window_s"])
+                                        for r in rows)))
                     for row in rows:
                         writer.writerow(row)
                         for c in A_METRIC_COLS:
@@ -1062,6 +1185,13 @@ def run_scenario_a(out_path, runs, levels):
                     "arm": arm, "loss": r6(loss), "n_runs": runs,
                     "n_cycles": n_cycles,
                     "erasure_rate": wilson95(n_erased, n_cycles),
+                    "erasure_rate_runlevel": dict(
+                        bootstrap_runs(per_run, 1000,
+                                       seed=SEED + int(round(loss * 1000))
+                                       + 1000 * dict(ARMS)[arm]),
+                        estimate=r6(n_erased / n_cycles if n_cycles else 0.0),
+                        method="cluster bootstrap over runs, 1000 resamples, "
+                               "percentile 95%"),
                     "totals": {"rows": n_cycles, "erased_rows": n_erased,
                                "attempts": int(sum(acc["attempts"])),
                                "dataplane_down_s": r6(sum(acc["dataplane_down_s"]))},
@@ -1076,6 +1206,70 @@ def run_scenario_a(out_path, runs, levels):
                          ["silent_window_s"]["mean"]))
     checks["max_silent_window_s"] = r6(checks["max_silent_window_s"])
     return {"cells": cells, "checks": checks}
+
+
+BURST_SCAN_LEVELS = [1.0, 2.0, 5.0, 10.0, 20.0, 40.0, 80.0]
+BURST_SCAN_LOSS = [0.10, 0.20, 0.30]
+
+
+def run_burst_scan(out_path, runs, p_levels=None, burst_levels=None):
+    """Scenario A on the source semantics, scanning the burst mean.
+
+    The main grid fixes the burst mean at 10 s, which is one point on an axis
+    the paper then talks about.  This scan is what makes the talk a
+    measurement: same model, same per-message loss, burst mean from 1 s to
+    80 s, so the only thing that changes is how long a bad patch lasts.
+    """
+    p_levels = p_levels or BURST_SCAN_LOSS
+    burst_levels = burst_levels or BURST_SCAN_LEVELS
+    cells = {}
+    fields = ["burst", "loss", "run", "cycle", "outcome", "silent_window_s",
+              "attempts"]
+    with out_path.open("w", newline="\n", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        for burst in burst_levels:
+            for loss in p_levels:
+                per_run = []
+                wins = []
+                n_cycles = n_erased = 0
+                for run_idx in range(runs):
+                    rows = scenario_a_rows("burst", loss, run_idx, p_levels,
+                                           burst_s=burst)
+                    wins.extend(float(r["silent_window_s"]) for r in rows)
+                    n_cycles += len(rows)
+                    n_e = 0
+                    for row in rows:
+                        writer.writerow({"burst": burst, "loss": r6(loss),
+                                         "run": run_idx,
+                                         "cycle": row["cycle"],
+                                         "outcome": row["outcome"],
+                                         "silent_window_s": row["silent_window_s"],
+                                         "attempts": row["attempts"]})
+                        if row["outcome"] == "erased":
+                            n_e += 1
+                    n_erased += n_e
+                    per_run.append((len(rows), n_e,
+                                    sum(float(r["silent_window_s"])
+                                        for r in rows)))
+                up_mean = burst * (1.0 - loss) / loss if loss > 0 else 0.0
+                cells["burst=%.0f|%.2f" % (burst, loss)] = {
+                    "burst_s": burst, "loss": r6(loss), "n_runs": runs,
+                    "n_cycles": n_cycles,
+                    "erasure_rate": wilson95(n_erased, n_cycles),
+                    "erasure_rate_runlevel": dict(
+                        bootstrap_runs(per_run, 1000,
+                                       seed=SEED + int(burst) * 7919
+                                       + int(loss * 1000)),
+                        estimate=r6(n_erased / n_cycles if n_cycles else 0.0),
+                        method="cluster bootstrap over runs, 1000 resamples"),
+                    "channel": {"mean_down_s": burst, "mean_up_s": r6(up_mean),
+                                "mean_cycle_s": r6(burst + up_mean)},
+                    "metrics": {"silent_window_s": describe(wins)},
+                }
+                print("  burst %4.0fs p=%.2f: cycles=%d erased=%d"
+                      % (burst, loss, n_cycles, n_erased))
+    return {"cells": cells}
 
 
 # ============================================================== SCENARIO B
@@ -1308,6 +1502,8 @@ def main():
     ap.add_argument("--only", choices=["a", "b"], default=None)
     ap.add_argument("--ext", action="store_true",
                     help="scenario A on the extended grid 40/50 %% (sensitivity)")
+    ap.add_argument("--burst-scan", action="store_true",
+                    help="scan the burst mean at fixed per-message loss")
     args = ap.parse_args()
 
     here = pathlib.Path(__file__).resolve().parent
@@ -1323,6 +1519,21 @@ def main():
     else:
         levels = LOSS_LEVELS
     scen_a_name = "refresh_v3_ext.csv" if args.ext else "refresh_v3.csv"
+
+    if args.burst_scan:
+        t0 = time.time()
+        summary = {"burst_scan": run_burst_scan(out / "burst_v3.csv", runs_a)}
+        summary["meta"] = build_meta(runs_a, runs_b, LOSS_LEVELS, 0.0,
+                                     args.smoke)
+        summary["meta"]["burst_scan"] = {"levels": BURST_SCAN_LEVELS,
+                                         "loss": BURST_SCAN_LOSS}
+        elapsed = time.time() - t0
+        if not args.smoke:
+            (out / "burst_v3_summary.json").write_text(
+                json.dumps(summary, indent=1, sort_keys=True) + "\n",
+                encoding="utf-8", newline="\n")
+        print("done in %.1f s" % elapsed)
+        return
 
     t0 = time.time()
     summary = {}

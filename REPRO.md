@@ -1,8 +1,8 @@
 # Reproducing everything in the paper
 
 Paper: *Fail-Closed but Unobserved: Key-Refresh Agility and Lifecycle
-Observability in Hybrid WireGuard–Rosenpass VPNs* (v4, revision after the third
-review round; 25 pages, recorded in §9).
+Observability in Hybrid WireGuard–Rosenpass VPNs* (v5, revision after the third
+review round; 27 pages, recorded in §9).
 
 Every number in the paper is produced by one of the commands below from the
 artefacts committed in this repository. Nothing is transcribed by hand:
@@ -11,9 +11,14 @@ results and emits the LaTeX floats, and `paper/figures/make_figures.py` reads
 the same artefacts and emits the vector figures.
 
 Three simulation generations are kept on purpose. `data/sim_v3.py` is the model
-the paper reports: two peers, a per-stage retransmission state machine, two
-channel models and two crash regimes, with a coarser `epoch` arm inside the same
-script so that the modelling error is measurable (Table VI). `data/sim_v2.py`
+the paper reports: two peers, the source's two-phase message machine (**only
+`InitHello` and `InitConf` are stored and retransmitted**; a lost `RespHello` is
+recovered by the next `InitHello`, and the initiation's backoff index keeps
+counting), two channel models and two crash regimes, with three coarser
+retransmission readings (`perstage`, `epoch`) and a burst-length scan inside the
+same script so that the modelling error is measurable (Tables VI and VIII).
+`data/test_semantics.py` drives that machine through a scripted channel and
+asserts the transmission sequence at each loss position. `data/sim_v2.py`
 is the previous single-peer model; it is kept because its `epoch` semantics are
 the comparison arm and because the reviewer's objections are checkable against
 it. `data/sim_refresh.py`, `data/sim_downgrade.py` and `data/sim_sensitivity.py`
@@ -54,31 +59,51 @@ Perl.
 
 ```bash
 cd repo/data
-python sim_v3.py                                       # ~35 s
-python sim_v3.py --only a --ext --out-dir sensitivity_v3   # ~4 s, extended grid
+python sim_v3.py                                    # ~40 s, Tables VI-VII
+python sim_v3.py --ext --out-dir sensitivity_v3      # ~30 s, the 40%/50% rows
+python sim_v3.py --burst-scan                        # ~15 s, Table VIII
+python test_semantics.py                             # asserts; exit 0 = ok
 ```
 
 - Seed `20261213`. Two consecutive runs produce **byte-identical** files.
-- Scenario A: 1000 one-hour runs per cell, one row per refresh cycle, three arms
-  (`stage`, `burst`, `epoch`) at `p ∈ {0, 5, 10, 20, 30}%`, plus a 40%/50%
-  extension in `sensitivity_v3/`.
+- Scenario A: 1000 one-hour runs per cell, one row per refresh cycle, four arms
+  (`src`, `burst`, `perstage`, `epoch`) at `p ∈ {0, 5, 10, 20, 30}%`, plus a
+  40%/50% extension in `sensitivity_v3/`. The burst scan uses the `src` machine
+  at `β ∈ {1, 2, 5, 10, 20, 40, 80}` s and `p ∈ {10, 20, 30}%`.
 - Scenario B: 400 runs of 24 h per configuration over 14 configurations
   (persistent and transient never-negotiated; three crash rates applied to one
   peer and to both; permanent and transient blocked port; mixed), 5,600 run rows.
-- `sim_v3_summary.json` carries every aggregate the paper quotes, with 95%
-  intervals, raw erasure counts and Wilson intervals. The table and figure
-  generators read this file and the CSVs.
+- `sim_v3_summary.json` carries every aggregate the paper quotes: raw erasure
+  counts, Wilson intervals over cycles, and **cluster bootstraps over runs**
+  (the run is the independent unit; cycles inside one hour share a channel).
+  The table and figure generators read this file and the CSVs, so the interval
+  the paper prints is the cluster one and a zero count is printed as a
+  non-observation with an upper bound. The JSON also records `elapsed_s`, so it
+  is not byte-identical across runs even though the CSVs are.
 - The twelve modelling assumptions are stated in the `sim_v3.py` docstring. The
   paper restates the ones that change a result: two peers with independent
-  timers and PSK fields, per-stage retransmission with a stage-local backoff
-  index, roles derived from the 10 s retirement asymmetry, one handshake in
-  flight, and the two channel models.
+  timers and PSK fields, two phases and two timers (Section III-D), roles
+  derived from the 10 s retirement asymmetry, one handshake in flight, a
+  `wg set` that is atomic and ordered (which E4 contradicts), and the two
+  channel models.
 
 Invariants asserted by the script and checked in review: `transport_key_age_gt_180_s == 0`
 in all configurations; baseline outage and disagreement both zero; the silent
-window never exceeds 60 s; a cycle in the `stage` arm always uses at least three
+window never exceeds 60 s; a cycle in the `src` arm always uses at least three
 one-way transmissions; and the persistent never-negotiated classic time equals
 the realised fleet fraction times 24 h exactly.
+
+`test_semantics.py` is the machine check that review 3 asked for. It drives
+**the same code path** as the simulation with a scripted delivery pattern and
+asserts five invariants: no two `RespHello` in a row, every `RespHello` at the
+timestamp of the `InitHello` that caused it, no `InitHello` after the first
+`InitConf`, the first `InitConf` retransmission in `[0.25, 0.5)` s even after a
+first phase that consumed most of the window, and an index that keeps advancing
+when a reply is lost. Seven scripts cover the loss positions. The negative
+control runs the same seven against `semantics="perstage"` and requires that at
+least one invariant break; it breaks two on three of the scripts. The oracle is
+the two `store_msg_for_retransmission` call sites (`protocol.rs` L740,
+L811-812), not a run of the Rust.
 
 ## 3. The earlier simulation family (kept for the two-message comparison)
 
@@ -182,12 +207,13 @@ keypairs are expired only when the device private key changes).
 
 ## 8. What is *not* reproducible here
 
-- **No testbed.** The 120 s / 130 s / 180 s constants are read from source, and
-  the claim that a PSK write leaves installed keypairs intact is read from the
-  WireGuard protocol description and the kernel handler above — it is not
-  measured. That is the single load-bearing assumption of the paper, and
-  Table VII lists the four experiments (E1–E4) that would settle it, each with
-  the observation that would falsify the model.
+- **No testbed, but four single-host experiments.** The 120 s / 130 s / 180 s
+  constants are read from source. The claim that a PSK write leaves installed
+  keypairs intact was read from the WireGuard protocol description and the
+  kernel handler above and is now **measured**: E1 stopped traffic 178.7 s
+  after the write, at the keypair's deadline (§11). What a namespace on one
+  kernel cannot produce is a channel: loss and burst behaviour are model
+  parameters, and E4's in-flight window had to be manufactured with `netem`.
 - **The combiner is not proved IND-CCA.** The additive bound and the
   per-component bound are paper arguments under an extraction/dual-PRF
   assumption on HMAC-BLAKE2b; the two per-component reductions are described
@@ -200,14 +226,21 @@ keypairs are expired only when the device private key changes).
 
 ## 9. Page budget
 
-The compiled paper is **25 pages**. It grew from 22 because the review revision
-adds a modelling-validity subsection with its own float (Table VI), a fifth
-silent segment in the 24 h budget (Fig. 3), a symbolic-vs-computational
-subsection (§IV-C) and a subsection on the upstream analysis (§V-F), while the
-related-work comparison table was replaced by prose; the experiment revision
-adds §VII-G, which reports the three runs and carries Table IX. `README.md` and
-`paper.spec.yaml` state the same number; the page count is recorded here rather
-than treated as a correction item.
+The compiled paper is **27 pages**. It grew from 25 with the correction of the
+retransmission machine: Section III-D now states two phases and two timers,
+Section VI-A adds the trace test, Section VI-C is rewritten around the four
+readings, Section VI-E scans the burst axis and carries Table VIII, and the
+`tab_delta` float was merged into `tab_sens` so that the four readings appear
+side by side. `README.md` and `paper.spec.yaml` state the same number; the page
+count is recorded here rather than treated as a correction item.
+
+Reproduction warnings: no overfull hbox and no undefined reference, but 77
+`Underfull \hbox` warnings remain. They come from long monospaced identifiers
+(`WGPEER_A_PRESHARED_KEY`, `store_msg_for_retransmission`) that TeX cannot
+hyphenate; raising `\emergencystretch` to 3em trades them against overfull
+lines, and the paper prefers the loose line to the overflow. The `OT1/ptm/m/scit`
+font-shape warning is IEEEtran's small-caps italic falling back for `\textsc`
+inside a title; it changes no glyph in the body.
 
 ## 10. The evidence manifest, and how to verify it
 
@@ -242,24 +275,31 @@ python tools/verify_manifest.py    # every entry; exit 0 = all match
 `verify_manifest.py` reports every failure rather than the first, and also
 notes tracked files that are missing from the manifest.
 
-## 11. Experiments: two run, two open
+## 11. Experiments: four run, one open
 
-E1 and E2 have been run on a single Linux host (Ubuntu 24.04.5, kernel
-6.8.0-155, two network namespaces, software WireGuard, Rosenpass 0.2.3 from the
-release tarball):
+E1–E4 have been run on a single Linux host (Ubuntu 24.04.5, kernel 6.8.0-155,
+two network namespaces, software WireGuard, Rosenpass 0.2.3 from the release
+tarball):
 
 | | script | result | log |
 |---|---|---|---|
 | E1 | `experiments/e1_psk_swap.sh` | traffic stopped 178.7 s after a PSK write, at the keypair deadline | `experiments/results/e1_20261213T121548.log` |
 | E2 | `experiments/e2_kill_one.sh` | survivor erased at 170.2 s, tunnel down 120.3 s later, 0 bytes logged | `experiments/results/e2_20261213T124309.log` |
+| E3 | `experiments/e3_block_port.sh` | erasure at 170.9 s, outage 119.7 s later, 180.8 s after the last handshake, recovery in 5.1 s | `experiments/results/e3_20261213T132206.log` |
+| E4 | `experiments/e4_psk_race.sh` | in-flight write cost 6.50 s against a 1.41 s baseline | `experiments/results/e4_20261213T134244.log` |
 
-`paper/tables/make_numbers.py` parses those two logs into the number macros, so
-the intervals in the prose and in Table IX are not transcribed by hand. E3 and
-E4 remain open. E3 needs only a DROP rule on the RP UDP port inside one
-namespace, so it is runnable on the same host; E4 needs a write that lands
-inside an in-flight handshake, which is a timing injection rather than a
-topology problem. `TESTING.md` records the protocol, the acceptance criteria, and
-the four script bugs that the first run exposed.
+`paper/tables/make_numbers.py` parses those logs into the number macros, so the
+intervals in the prose and in Table IX are not transcribed by hand.
+
+E5 (`experiments/e5_wgset_order.sh`) is **open**: it asks whether two
+`wg set ... preshared-key` calls issued back to back can land out of order,
+which is path (ii) of Section III-C. It needs the same host and no Rosenpass;
+it has not been run, and the paper says so rather than asserting the answer.
+What E4 does **not** establish is also recorded: one trial per offset, one
+direction, one side's `latest-handshakes`, no AEAD accounting---so the paper no
+longer claims "no half-open state".
+`TESTING.md` records the protocol, the acceptance criteria, and the script bugs
+that the first runs exposed.
 
 `TESTING.md` is the hand-off document for that work: exact commands, the
 acceptance criteria (which Delta implies which verdict), the Rosenpass build

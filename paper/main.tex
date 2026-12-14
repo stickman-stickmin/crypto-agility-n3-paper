@@ -97,19 +97,24 @@ results. Erasure is fail-closed but acts only on the pre-shared key: the data
 plane keeps forwarding on its installed keypair for up to $180$\,s afterwards,
 so an erasure never stops the tunnel at the moment \RP{} gives up. A single
 peer's death is repaired, and made loud, by the surviving peer's erasure within
-two keypair lifetimes; only a stop that takes both daemons down leaves the
-tunnel healthy while the age of the composition grows without bound, and no
-interface reports it. And under the source's per-stage retransmission the
-fail-closed path is unreachable by independent packet loss at every rate we
-simulate up to $30\%$, which a coarser model of the same protocol overstates by
-orders of magnitude. All four experiments we propose have been run on a single
-host: a PSK write stopped traffic \numEOneOutage\,s later, at the keypair's
-deadline rather than at the write; a killed daemon cost the tunnel
-\numETwoTotal\,s; a blocked control port cost \numEThreeTotal\,s, with the
-outage \numEThreeHandshake\,s after the last handshake; and a write placed
-inside an in-flight handshake cost one retransmission interval
-(\numEFourWin\,s against \numEFourBase\,s) rather than a stuck tunnel. None of
-the four wrote a byte of log.
+two keypair lifetimes; when both stop, the tunnel keeps forwarding while both
+the output-session-key age and the age of the composition grow without bound,
+and no interface reports either. And how far packet loss can push this design
+towards its fail-closed path is not a property of the protocol as specified: at
+the same $30\%$ mean loss the count of erased refresh cycles is
+\numErasedSrc{} under the source's retransmission semantics,
+\numErasedPerStage{} under a per-message reading of the same three messages
+(the reading an earlier version of this paper used, and wrong), and
+\numErasedEpoch{} under a per-attempt reading; the same mean loss arriving in
+$80$\,s bursts instead of isolated losses gives \numBurstRateEighty\%. All four
+experiments we propose have been run on a single host: a PSK write stopped
+traffic \numEOneOutage\,s later, at the keypair's deadline rather than at the
+write; a killed daemon cost the tunnel \numETwoTotal\,s; a blocked control port
+cost \numEThreeTotal\,s, with the outage \numEThreeHandshake\,s after the last
+handshake; and a write placed inside an in-flight handshake cost one
+retransmission interval (\numEFourWin\,s against \numEFourBase\,s), which is a
+cost this paper's model does not claim to predict. The two daemons in the crash
+and block experiments, at default verbosity, wrote no log at all.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -208,21 +213,27 @@ erase.
       keypair (created, rekeying, destroyed)---with the three distinct
       \emph{ages} that the composition exhibits: \textsc{osk} age, keypair
       age, and composition age $\kappa$. Each state and transition is mapped
-      to the source lines that implement it (Section~\ref{s:refresh}). Only the
-      composition age is unbounded, only a stop of \emph{both} daemons leaves
-      it moving while the tunnel stays up, and it is the only one of the three
-      that no interface reports.
+      to the source lines that implement it (Section~\ref{s:refresh}). The
+      keypair age is bounded by \WG{} itself at every instant; what a stop of
+      \emph{both} daemons leaves moving while the tunnel stays up is the
+      \textsc{osk} age \emph{and} $\kappa$, and no interface reports either. A
+      stop of one daemon does not leave it moving: the survivor erases and the
+      pair ends in an outage.
 \item A \emph{corrected reading of the timing constants and of the retransmission
       state machine}: the unsignalled interval of the \RP{} session is
       $\Trej-\Treq$, i.e.\ up to $60$\,s, and it is triggered by the peer that
       played responder, which retires at $120$\,s; the retransmission schedule
       of \code{protocol.rs} L1138--1156 has the realised ranges
       $[0.25,0.5)$\,s growing to $[5,10)$\,s, so its realised ceiling is
-      $10$\,s and not $5$\,s, and it restarts at every stage transition rather
-      than once per handshake (Section~\ref{s:retrans}). The last of these is
-      not a detail: it decides whether packet loss can reach the fail-closed
-      path at all, and Section~\ref{s:simulation} shows that under the source's
-      semantics it cannot, at any loss rate up to $30\%$.
+      $10$\,s and not $5$\,s; and only \emph{two} of the three messages carry a
+      timer---\code{InitHello} and \code{InitConf}---so a lost \code{RespHello}
+      is recovered by a second initiation, not by the responder retransmitting
+      its own reply (Section~\ref{s:retrans}). The last point decides the
+      paper's quantitative claim, and it is the one an earlier version of this
+      work got wrong: the same simulation returns \numErasedSrc{} erased cycles
+      at $30\%$ loss under the source's semantics and \numErasedPerStage{}
+      under a per-message reading, and Section~\ref{s:simulation} reports both
+      rather than the flattering one.
 \item A \emph{five-property framework} for refresh agility in which
       observability is split into three separately checkable surfaces (event
       log, state query, continuous monitor), and in which coverage---the peer
@@ -247,8 +258,12 @@ erase.
       Rust code (Section~\ref{s:models}); a discrete-event simulation of an
       explicitly parameterised \emph{abstract model} that separates the
       control-plane and data-plane timelines and the two peers, reports
-      within-model intervals, and scans its loss parameter in two channel
-      models (Section~\ref{s:simulation}); and a Lean development that proves
+      within-model intervals, and scans its loss parameter in four readings of
+      the retransmission machine and in seven burst lengths, with a trace test
+      that drives the message machine through a scripted channel and checks the
+      transmission sequence against the two
+      \code{store\_msg\_for\_retransmission} call sites
+      (Section~\ref{s:simulation}); and a Lean development that proves
       arithmetic assembling a hybrid bound and nothing about cryptography
       (Section~\ref{s:leanreach}).
 \end{enumerate}
@@ -310,8 +325,9 @@ that the reader can hold us to them:
 \item The ProVerif matrix is a statement about our encoding, the simulation is
   a statement about an abstract model, and the Lean development is a statement
   about arithmetic. None of the four artefacts is related to another by a
-  refinement or a consistency theorem (Section~\ref{s:reach}), and the two
+  refinement or a consistency theorem (Section~\ref{s:reach}), and the four
   experiments check predictions of the model without validating it as a whole.
+  Where one of them contradicts the model---E4 does---the paper says so.
 \end{itemize}
 
 \subsection{Organisation}
@@ -324,9 +340,9 @@ retracts the reading that it is a ``one of three'' combiner.
 Section~\ref{s:models} reports the symbolic analysis together with the bounds on
 what it can establish. Sections~\ref{s:analysis} and~\ref{s:simulation} report
 the source analysis and the simulation, each with its own scope statement, the
-latter closing with the two experiments that have been run (Section~\ref{s:experiments});
-Section~\ref{s:simulation} also quantifies what a coarser model of the same
-protocol would have said. Section~\ref{sec:discussion} proposes a checkable
+latter closing with the four experiments that have been run
+(Section~\ref{s:experiments}); Section~\ref{s:simulation} also quantifies what
+three coarser readings of the same protocol would have said. Section~\ref{sec:discussion} proposes a checkable
 agility contract, lists the experiments that would overturn the model, and
 states the limitations; Section~\ref{s:related} covers related work.
 
@@ -399,25 +415,35 @@ that moment.
 
 The two clocks meet at exactly one point: the \code{wg set} call that writes
 the PSK. From that point of view the composition has three ages, and it is
-worth keeping them apart because only one of them is unbounded:
+worth keeping them apart---but not because they are independently bounded. Two
+of them are the same number.
 
 \begin{itemize}
-\item the \emph{\textsc{osk} age}, which is what the \RP{} timers bound;
 \item the \emph{\textsc{kp} age}, which is what the \WG{} timers bound, and
-  which is therefore bounded by construction at every instant, with or
-  without \RP{};
-\item the \emph{composition age} $\kappa(t)$, measured in seconds from the
-  completion of the \RP{} handshake that produced the \textsc{osk} both peers
-  currently hold to the instant $t$. Its unit is seconds, its origin is that
-  handshake completion, and it is a property of the \emph{pair}: it is
-  defined only while the two configured values agree, because after an
-  independent erasure the two peers hold different random values and the
-  composition is broken rather than old. $\kappa$ is the quantity a
-  post-quantum deployment actually cares about---how long the \emph{evidence}
-  that the peer holds post-quantum key material has been allowed to
-  age---and it is bounded by no timer inside \WG{}, because \WG{} cannot tell
-  a PSK that \RP{} wrote two minutes ago from one written last week.
+  which is therefore bounded by construction at every instant, whether or not
+  \RP{} is running;
+\item the \emph{\textsc{osk} age}: how long ago the handshake that produced the
+  key a peer is configured with completed. The \RP{} timers bound it only while
+  the daemon that owns them runs---death at $\Trej$ deletes the session and
+  writes a random value---so it is a conditional bound, not a structural one;
+\item the \emph{composition age} $\kappa(t)$: seconds from the completion of
+  the \RP{} handshake that produced the \textsc{osk} \emph{both} peers currently
+  hold. While the two configured values agree, $\kappa$ \emph{is} the
+  \textsc{osk} age; the pair-level reading adds one qualification, that it is
+  undefined once the two values disagree, because then the peers hold different
+  keys and the composition is broken rather than old. $\kappa$ is the quantity
+  a post-quantum deployment cares about---how long the \emph{evidence} that the
+  peer holds post-quantum key material has been allowed to age---and it is
+  bounded by no timer inside \WG{}, because \WG{} cannot tell a PSK that \RP{}
+  wrote two minutes ago from one written last week.
 \end{itemize}
+
+The sentence to keep straight is therefore not ``only $\kappa$ is unbounded''
+but this: the keypair age is bounded unconditionally, and the \textsc{osk} age
+and $\kappa$ are bounded \emph{only by a running daemon}, so when both daemons
+stop, both of them grow without bound together. The earlier version of this
+paper said that only $\kappa$ was unbounded and treated the \textsc{osk} age as
+bounded by the timers; the timers are in the process that stopped.
 
 Section~\ref{s:refresh} makes this a transition system. The reader who wants
 one sentence: erasure and expiry act on $(\Treq,\Trej)$ of a process, the data
@@ -544,21 +570,25 @@ P1 & Is a rotation requested on schedule, and installed before the deadline? &
   is reachable, see Section~\ref{s:simulation} \\
 P2 & Is the \emph{composition} age bounded, independently of any process? &
   no &
-  $\kappa$ is bounded only while at least one daemon runs and no surface holds
-  it; a both-peer stop leaves it unbounded and the tunnel up
-  (Section~\ref{s:refresh}, Table~\ref{tab:joint}) \\
+  $\kappa$ is bounded only while \emph{both} daemons run; with one down the
+  survivor erases and the pair breaks, with both down $\kappa$ grows without
+  bound and the tunnel stays up (Section~\ref{s:refresh},
+  Table~\ref{tab:joint}) \\
 P3 & Does a \emph{negotiated} peer stay on PQ material, with no silent
   downgrade path? & yes &
   no fallback path; erasure is fail-closed (\code{app\_server.rs} L539--540),
   so P3 holds within its domain \\
-P4 & Is the composition age observable? &
-  E only &
+P4 & Is the composition age observable, on any of E, Q, M? &
+  no; E conditional &
   \code{output-key} exists only with an \code{outfile} and reports a
-  transition (\code{app\_server.rs} L606--625), so Q and M do not exist;
-  \code{config.rs} L135 \\
-P5 & Is every intended peer actually protected? & no &
-  never-negotiated peers run classic \WG{}; only PSK \emph{presence} is
-  readable at the \code{wg} layer \\
+  \emph{transition} at the end of the stale interval
+  (\code{app\_server.rs} L606--625), so E is conditional and Q, M are absent;
+  default verbosity \code{Quiet} suppresses even that (\code{config.rs} L135) \\
+P5 & Is every intended peer actually protected? &
+  no; externally detectable &
+  never-negotiated peers run classic \WG{}; PSK \emph{presence} is readable at
+  the \code{wg} layer, so a bespoke poll can detect the state, but no interface
+  reports provenance or age \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -650,17 +680,32 @@ Nothing in that sequence is a bug: it is what the two specifications imply
 when composed. It does mean that the phrase ``the tunnel stops at
 $\Trej$'', which appears in a natural reading of the constants, is wrong in
 both the timing and the mechanism. We adopt the derived account throughout,
-and it is the claim the first of the two experiments in
-Section~\ref{s:experiments} was written to break.
+and it is the claim E1 in Section~\ref{s:experiments} was written to break.
 
-The only path in which the \emph{previous} PSK survives is a failure of the
-\code{wg set} call itself: \code{app\_server.rs} L628--654 spawns the
-command, pipes the (base64-encoded) key to its standard input, and on a
-non-zero exit emits \code{error!("could not pass psk to wg {:?}", status)}
-from a detached thread and continues (L646--651). There is no retry and no
-rollback, so the interface keeps whatever it had. That is a single point of
-residual state, it is logged at a level that is visible by default, and it
-is not the design intent.
+Three paths leave the interface holding a value other than the one the
+daemon most recently derived, of which the earlier version of this section
+named only the first. \code{app\_server.rs} L628--L653 spawns \code{wg set}, writes the
+key to its standard input, and hands the child to a detached thread that waits
+for the exit status; the event loop does not wait. So: (i) a non-zero exit
+leaves the old value in place, is reported by
+\code{error!("could not pass psk to wg {:?}", status)} from that thread
+(L646--L651), and is never retried or rolled back; (ii) two writes that
+overlap---a rotation that lands while the previous write is still in its
+child---are two unsynchronised netlink updates, and nothing in the code
+orders them, so the older write can be the one that sticks; (iii) because the
+success record is a \code{debug!} emitted after the child exits, the log order
+need not match the write order, so an operator cannot use the log to decide
+which value won.
+
+We do not know how wide window (ii) is, and this paper does not measure it: the
+model treats a write as atomic and ordered, which is an assumption of
+Section~\ref{s:simulation} and one that E4 already falsifies in a different
+direction (a write does disturb a handshake that is in flight). What can be
+said from the source is that no serialisation exists to be relied on, and that
+the failure is silent at the default verbosity: (i) and (iii) are the only
+paths that produce a record, and one of them is at \code{debug!}. An experiment
+that writes twice in quick succession and reads back the installed value is in
+the tree (\code{experiments/e5\_wgset\_order.sh}), not yet run here.
 
 The design intent is worth stating because it explains the trade: a key that
 has exceeded its rejection time is, in \WG{}'s model, a key whose peer may
@@ -709,50 +754,75 @@ next handshake matches & up & reset & no \\
 \end{tabular}
 \end{table*}
 
-\subsection{Retransmission, and Where the Fail-Closed Path Is Reached}
+\subsection{Retransmission, and Which Messages Carry a Timer}
 \label{s:retrans}
 
-The refresh handshake is not a single retried message. \RP{} stores the
-message of the current stage and retransmits \emph{that} message until the
-stage advances:
+\RP{} stores the message of the current phase and retransmits \emph{that}
+message until the phase advances. The pinned tree has exactly two call sites
+for the store, and the asymmetry between them is what this subsection is
+about:
 
 \begin{quote}\footnotesize
-\code{store\_msg\_for\_retransmission} copies the current stage's message into
-\code{ih.tx\_buf}, sets \code{ih.tx\_count = 0} and registers a
-retransmission (\code{protocol.rs} L1117--1127);\\
-\code{apply\_retransmission} resends the stored message unchanged
-(L1129--1134);\\
-\code{register\_retransmission} indexes the delay by that stage's own
-\code{tx\_count} (L1138--1156).
+\code{initiate\_handshake} seals \code{InitHello}, sends it, and stores it
+(\code{protocol.rs} L735--L742);\\
+the \code{RespHello} arm of \code{handle\_msg} seals \code{InitConf}, sends it,
+and stores it (L801--L815).
 \end{quote}
 
-The call sites are L740, when \code{InitHello} is sent, and L812, when
-\code{InitConf} is sent, so every stage transition restarts the backoff at
-$[0.25,0.5)$\,s, and a handshake that has delivered two of its three messages
-keeps that progress. The delay itself is the source's formula
-(\code{protocol.rs} L1145--1153):
+\code{RespHello} is generated inside the arm that receives an \code{InitHello}
+(L793--L799) and is \emph{not} stored. A search of the tree returns those two
+calls and the definition and nothing else, so the responder has no timer of its
+own during the first phase. The function's doc comment still promises the
+opposite---``if the response is a ResponseHello, store the sealed response for
+further retransmission'' (L767--L768)---which is the one place in this
+protocol where the commentary describes a mechanism the code does not have, and
+it is probably why an earlier version of this paper modelled three timers.
+
+The consequence is not cosmetic. When a \code{RespHello} is lost, the initiator
+is still in the state that expects it, the message it will retransmit is its
+\code{InitHello}, and that timer was armed when the \code{InitHello} was first
+sent. Recovery therefore costs a second \code{InitHello} \emph{and} a second
+\code{RespHello}, and it does not restart the initiation's backoff, because the
+index belongs to the handshake and keeps counting.
+
+\emph{Two phases, two timers.} The exchange is an
+\code{InitHello}/\code{RespHello} phase driven by one sender's timer, followed
+by an \code{InitConf} phase whose backoff restarts at $n=0$ because storing that
+message resets \code{tx\_count} (L1117--L1127). The delay is the source's
+formula (L1145--L1153):
 \begin{equation}
-  \Delta_n = B \cdot G^{\min\!\bigl(\log_G(E/B),\,n\bigr)}
-             \cdot J \cdot (U+1),
+  \Delta_n \;=\; B \cdot G^{\min\!\bigl(\log_G(E/B),\,n\bigr)}
+                \cdot J \cdot (U+1),
   \label{eq:cif}
 \end{equation}
 with $B=0.5$\,s, $G=2$, $E=10$\,s, $J=0.5$, $U\sim\mathrm{Unif}[0,1)$ and $n$
-the retransmission index \emph{within the current stage}. Two numeric
-consequences matter. The first retransmission of a stage is delayed by
-$0.25\cdot(U+1)\in[0.25,0.5)$\,s. And the \emph{realised} ceiling is $10$\,s,
-not $5$\,s: the exponent caps at $\log_2 20\approx4.32$, so the delay reaches
-$0.25\cdot20\cdot(U+1)\in[5,10)$ and stays there.
+the retransmission index within the \emph{current} phase. Two numeric
+consequences follow. The first retransmission of a phase is delayed by
+$[0.25,0.5)$\,s. And the realised ceiling is $10$\,s, not $5$\,s: the exponent
+caps at $\log_2 20\approx4.32$, so the delay reaches $[5,10)$ and stays there.
 
-The consequence for the fail-closed path is structural rather than numerical.
-A stage's window is not shared with the other stages' backlog of
-retransmissions: each of the three stages gets its own geometric retry
-process over the remaining part of the stale window, so the probability that a
-handshake fails to complete is roughly the probability that each of three
-independent stage processes exhausts its own quota, not that a single
-three-message attempt fails. Section~\ref{s:simulation} measures both readings
-and finds that the difference is the difference between ``the fail-closed path
-is reachable by packet loss'' and ``it is not''. Table~\ref{tab:delta} is that
-measurement.
+\emph{Why the difference is not a decimal.} A per-message reading---each of the
+three messages stored and retransmitted by its own sender, each phase starting a
+fresh backoff---gives the first phase one geometric process per message. Under
+that reading a handshake fails only if all three stage processes exhaust their
+quotas inside the window, and the simulation of Section~\ref{s:simulation}
+returns \emph{no} erased cycle at any loss level up to $30\%$:
+\numErasedPerStage{} in the $30\%$ cell and nothing in the four cells below it.
+Under the source's semantics a round of the first phase costs two transmissions
+and succeeds with probability $(1-p)^2$, a failed round consumes one slot of a
+backoff that is already at its ceiling, and the same simulation returns
+\numErasedSrc{} erased cycles. Section~\ref{s:simulation} reports the two
+readings side by side, and Table~\ref{tab:sens} is the price: at $50\%$ loss the
+per-message reading gives \numPerStageFifty\%, the per-attempt reading
+\numEpochFifty\%, and the source's semantics \numSrcFifty\%.
+
+This also retires a claim an earlier version of this paper made, that
+independent loss ``cannot'' reach the fail-closed path at any rate up to
+$30\%$. That conclusion was an artefact of the per-message reading. Once a lost
+\code{RespHello} costs an \code{InitHello} slot, a long enough run of bad luck
+inside a $60$\,s window is possible, and the simulation finds it at a rate of
+tens per million cycles. What the sample supports is a bounded estimate, not an
+impossibility, and Section~\ref{s:simulation} states it that way.
 
 \subsection{Replay Protection in the Handshake}
 
@@ -864,17 +934,19 @@ triggers the handshake. The \WG{} keypair below it is created by \WG{}'s own
 handshake, rekeys at $120$\,s and is destroyed at $180$\,s, and an erasure
 does not touch it. The outage therefore begins when the installed keypair
 expires, at most $180$\,s after the erasure and never before it. (b) Empirical
-survival function of the stale interval $W$ under the per-stage
-retransmission schedule of Section~\ref{s:retrans}, $1000$ one-hour runs per
-loss level; the shaded band is the pointwise Wilson $95\%$ interval at
-$30\%$ loss, and the curve is computed with the last-index ECDF convention.
-Independent loss leaves the window short: \numZeroWinPct\% of cycles have a
-\emph{zero} window at $30\%$ loss---the first transmission of each stage gets
-through immediately---and the remaining \numNonzeroWinPct\% carry an
-unsignalled window, whose mean over the whole sample is \numWinMeanStage\,s. The dashed curve is the same average loss
-delivered in $10$\,s bursts, the only arm in our grid in which the window
-reaches its cap. Both proportions are emitted from the sample by
-\code{generated/numbers.tex}, not typed. Data: \code{data/refresh\_v3.csv}.}
+survival function of the stale interval $W$ under the retransmission machine of
+Section~\ref{s:retrans}, $1000$ one-hour runs per loss level; curves use the
+last-index ECDF convention. The shaded band at $30\%$ loss is a \emph{cluster}
+bootstrap over runs---cycles inside one run share a channel, so a pointwise
+interval over cycles would be too narrow---and it is narrow here because the
+estimate at each $x$ uses all $1000$ runs. Independent loss leaves the window
+short: \numZeroWinPct\% of cycles have a \emph{zero} window at $30\%$ loss (the
+first transmission of each phase gets through immediately, close to $0.7^3$),
+and the remaining \numNonzeroWinPct\% carry an unsignalled window whose mean
+over the whole sample is \numWinMeanSrc\,s. The dashed curve is the same average
+loss delivered in $10$\,s bursts, the arm in which the window reaches its cap.
+Both proportions are emitted from the sample by \code{generated/numbers.tex},
+not typed. Data: \code{data/refresh\_v3.csv}.}
 \label{fig:refresh}
 \end{figure*}
 
@@ -934,17 +1006,26 @@ it fails under loss.
 
 \emph{P2} fails, and not because \RP{} forgets to enforce its own bound. A
 session cannot outlive $\Trej$ while the daemon that owns it runs, so the
-\textsc{osk} age is bounded, and the \textsc{kp} age is bounded by \WG{}
-independently. What is unbounded is $\kappa$, and no artefact in the
-system---not the PSK, not the keypair, not the interface---carries it. The
-qualifier the analysis yields is that $\kappa$ stays bounded whenever
-\emph{at least one} of the two daemons is running: the survivor's
-erasure ends the ageing by breaking the composition---\numETwoErase\,s after a
-\code{SIGKILL} of its peer, in the one run that measured it
-(Section~\ref{s:experiments}). Restating P2 as ``the key
-age is bounded'' makes it look satisfied; restating it as ``the composition is
-bounded whenever the pair is running, and nothing reports the exception''
-makes it fail for the right reason.
+\textsc{osk} age is bounded \emph{by a running process}, and the \textsc{kp}
+age is bounded by \WG{} independently of any process. What is unbounded is the
+one age nothing maintains: with both daemons stopped the tunnel forwards, the
+two peers still agree, $\kappa$ is well defined, and it grows without bound
+(the largest agreed-\textsc{osk} age in the paired $1.00$\,h$^{-1}$ arm of
+Table~\ref{tab:sim} is \numPairMaxAgeOneMin\,min). No artefact in the
+system---not the PSK, not the keypair, not the interface---carries that number.
+
+The condition on the number of running processes is worth stating precisely,
+because the previous version of this paper stated it as a single qualifier and
+got it wrong. There are three regimes, not two. With \emph{both} daemons
+running, $\kappa$ is reset every $\sim\!120$\,s and P2 holds. With \emph{one}
+running, the survivor erases \numETwoErase\,s after a \code{SIGKILL} of its peer
+(the one run that measured it, Section~\ref{s:experiments}), which does not
+preserve freshness---it ends the ageing by breaking the composition, and the
+pair goes down one keypair later. With \emph{neither} running, nothing is
+evaluated at all and $\kappa$ grows. So ``at least one daemon is running'' is
+not a sufficient condition for P2; it is a sufficient condition for the pair
+not to stay silently stale, which is a different (and weaker) statement about
+availability rather than freshness.
 
 \emph{P3} holds within its domain: no fallback, no silent reversion to classic
 operation, and erasure is fail-closed, so a negotiated peer cannot quietly end
@@ -952,22 +1033,34 @@ up on non-post-quantum material. The never-negotiated peer never entered the
 domain, which is why it is scored under P5 rather than as a partial failure of
 P3.
 
-\emph{P4} is partial on \emph{E} and absent on \emph{Q} and \emph{M}. The
-\code{output-key} record is a transition log available only with an
-\code{outfile}; nothing reports $\kappa$ on demand, and
-\code{wg show <dev> preshared-keys} reports PSK bytes---enough to tell an
-all-zero value from a set one, which is the P5 signal, but not provenance or
-age, so it cannot be turned into a $\kappa$ query. The absence of records was
-then observed end to end in E2, where two default-configuration daemons wrote
+\emph{P4} is best reported on the three surfaces separately, because a single
+binary verdict hid a distinction that matters to a deployment. \emph{E}, active
+reporting: conditional. The \code{output-key} record exists, but only when an
+\code{outfile} is configured, and it reports the \emph{transition} at the end of
+the stale interval---so it answers ``an erasure happened'', not ``is the
+composition old now''. \emph{Q}, a state query: absent. Nothing reports $\kappa$
+on demand; \code{wg show <dev> preshared-keys} reports PSK bytes, which is
+enough to tell an all-zero value from a set one (the P5 signal) but not to date
+the value or name its provenance. \emph{M}, continuous monitoring: absent, and
+at the default verbosity even the transition record is suppressed, which was
+then observed end to end in E2: two default-configuration daemons wrote
 \numETwoLogBytes{} bytes across a kill, an erasure and the onset of an outage
-(Section~\ref{s:experiments}).
+(Section~\ref{s:experiments}). The clause is therefore unsatisfied on all three
+surfaces, and the three-part statement is worth more than ``E only'' because a
+deployment with an \code{outfile} has a different problem from one without: the
+first has a transition log that cannot answer a state question, the second has
+nothing at all.
 
-\emph{P5} fails, with that one qualification: since PSK presence is readable at
-the \code{wg} layer, a never-negotiated peer can in principle be detected by
-comparing the reported PSK against the all-zero value. What is not readable is
-whether a non-zero PSK came from \RP{} or from a manual configuration, or how
-long ago. The exposure is detectable by a bespoke script and by no interface
-the composition provides.
+\emph{P5} fails, but it is not undetectable, and the earlier version collapsed
+those two into one ``no''. \emph{Built-in reporting}: nothing reports coverage.
+\emph{External query}: \code{wg show <dev> preshared-keys} reports the value, so
+a peer whose PSK is all-zero is visibly unprotected; what the query cannot say
+is whether a non-zero value came from \RP{} or from a manual configuration, or
+when it was installed. \emph{Continuous monitoring}: a script that polls that
+query can detect the never-negotiated state, which is how a deployment would
+have to cover the property today. So the property is not satisfied by the
+composition, and it is satisfiable by a bespoke monitor---two facts that a
+single verdict would have hidden.
 
 One more observation belongs here because it is a property of the
 implementation rather than of the deployment. The version-1
@@ -1788,11 +1881,11 @@ reader.
 \label{s:simulation}
 % =========================================================================
 
-\subsection{What Is Simulated, and What Is Assumed}
+\subsection{What Is Simulated, and How It Is Checked}
 
 The simulation advances two \RP{} control planes and one \WG{} keypair
 timeline on a common clock, using the source's constants and the source's
-retransmission formula. Three structural decisions distinguish it from a
+retransmission formula. Four structural decisions distinguish it from a
 single-process, single-attempt model, and each corresponds to a property of the
 source that a model can get wrong.
 
@@ -1806,134 +1899,183 @@ model sets. This is what makes an erasure on one side visible as a mismatch,
 and it is why the model can distinguish the two crash regimes of
 Section~\ref{s:refresh}.
 
-\emph{Three stages, not one attempt.} A handshake has three stages, each
-carried by one message, with the stage-local backoff of
-Section~\ref{s:retrans}: on delivery the stage advances, the sender changes,
-the retransmission index resets to zero, and the progress already made is kept.
-An attempt is therefore one message, and a handshake fails only when three
-independent stage processes each exhaust their share of the stale window.
+\emph{Two phases and two timers, not three stages.} The handshake is the
+machine of Section~\ref{s:retrans}: a round of \code{InitHello} and
+\code{RespHello} driven by the initiator's timer, then an \code{InitConf} phase
+whose index restarts at zero because that message is the one whose storage
+resets it. A lost \code{RespHello} schedules another \code{InitHello}; a lost
+\code{InitConf} schedules another \code{InitConf}. Giving all three messages
+their own timer---the reading the previous version of this paper used---is
+wrong in a specific direction: it gives the first phase three chances per
+backoff step instead of one, and it therefore \emph{understates} how often the
+window is exhausted. The size of that error is measured rather than argued,
+because the per-message machine is kept in the script as an arm.
+
+\emph{The machine is checked, not asserted.} A scripted-channel test
+(\code{data/test\_semantics.py}) drives the same code path with an explicit
+list of delivery outcomes and asserts, at each loss position, the sequence of
+transmissions and the intervals between them: a lost \code{RespHello} must be
+followed by an \code{InitHello} and not by a retransmitted \code{RespHello};
+the first \code{InitConf} retransmission must fall in $[0.25,0.5)$\,s even
+after a first phase that consumed most of the $60$\,s window; no
+\code{InitHello} may follow the first \code{InitConf}; and the index must keep
+advancing when a reply is lost. Seven scripts cover the loss positions---first
+\code{InitHello}, first and repeated \code{RespHello}, first and repeated
+\code{InitConf}, a long first phase, and a mixed case---and the per-message arm
+fails two of the five assertions on three of them, which is what makes the test
+discriminating rather than decorative. The oracle is the pair of
+\code{store\_msg\_for\_retransmission} call sites read from the source; the
+test does not execute the Rust, and Section~\ref{s:simulation} says so again
+where the numbers are reported.
 
 \emph{Roles derived, not imposed.} Whichever peer's session retires first
 initiates; the other becomes the responder for that handshake. Because the
 retirement constants differ by role, the $10$\,s asymmetry reproduces the role
 alternation that the source comment describes, rather than assuming it.
 
-Two channel models are scanned. In the \emph{independent} model each message is
-lost with probability $p$. In the \emph{bursty} model the wire alternates
-between an up state and a down state whose mean duration is $10$\,s, with the
-down fraction fixed at the same $p$---so the two models agree in expectation
-and differ only in temporal correlation. The bursty model exists because the
-fail-closed path depends on a \emph{whole window} being lost, which independent
-loss cannot express; it is the axis on which the answer moves.
+Two channel models are scanned, and the second is scanned along its own axis.
+In the \emph{independent} model each message is lost with probability $p$. In
+the \emph{bursty} model the wire alternates between an up state and a down
+state whose mean duration is $\beta$, with the down fraction fixed at the same
+$p$---so the two agree in expectation and differ only in temporal correlation.
+The main grid fixes $\beta=10$\,s; Section~\ref{s:sensitivity} scans $\beta$
+from $1$ to $80$\,s, because a single value of $\beta$ can support a claim
+about \emph{that} value and no more.
 
-The \WG{} plane is replayed against the mismatch timeline with $\WG{}$'s own
+The \WG{} plane is replayed against the mismatch timeline with \WG{}'s own
 constants: a keypair is created by a successful handshake, rekey is attempted
 at $120$\,s, retried every $5$\,s, and destroyed at $180$\,s. This is an exact
 decomposition rather than an approximation, because \WG{}'s timers never feed
 back into \RP{}.
 
-Five assumptions bound the reading, and all five are stated in the script's
+Six assumptions bound the reading, and all six are stated in the script's
 docstring as well as here. Attempt latency is zero, so the retransmission
 schedule is the only source of delay. The \emph{data plane does not lose
 packets}, so every outage duration reported below is a \emph{lower} bound and
-every recovery time is optimistically short. A \code{wg set} never fails and
-never races an in-flight handshake, so the residual-state path of
-Section~\ref{s:refresh} contributes no outage time. At most one handshake is in
-flight, so two peers that initiate simultaneously lose one initiation---the
-single place where the model is deliberately less optimistic than the code.
-And downtime is log-normal with median $300$\,s and $\sigma=0.8$, mean
-$413$\,s.
+every recovery time is optimistically short. A \code{wg set} succeeds, is
+atomic and is ordered with respect to the next one---three separate claims, of
+which the source supports none unconditionally (Section~\ref{s:refresh}) and
+E4 contradicts the atomicity of. A responder answers every
+\code{InitHello} it receives, including a duplicate, which the source does and
+which is what makes the recovery path of Section~\ref{s:retrans} work. At most
+one handshake is in flight, so two peers that initiate simultaneously lose one
+initiation---the single place where the model is deliberately less optimistic
+than the code. And downtime is log-normal with median $300$\,s and
+$\sigma=0.8$, mean $413$\,s.
 
-\emph{Scenario A} is $1000$ one-hour runs per cell, one row per refresh cycle.
+\emph{Scenario A} is $1000$ one-hour runs per cell, one row per refresh cycle,
+under four readings of the same protocol (Section~\ref{s:sensitivity}).
 \emph{Scenario B} is $400$ runs of $24$\,h per configuration, one peer pair per
 run. Seeds are fixed ($20261213$), the scripts use no dependency beyond the
 Python standard library, and two consecutive executions produce byte-identical
-CSV files. Every mean carries a $95\%$ interval and every erasure rate a raw
-count over a denominator with a Wilson interval, so that a rare event is never
-rounded to zero; \emph{those intervals are within-model and do not cover
-model-form uncertainty}, which is the subject of the next subsection.
+CSV files. Intervals are $95\%$ \emph{cluster} bootstraps over runs---the run is
+the unit that is independent, because cycles inside one hour share a channel
+realisation---and a zero count is printed as $0/n$ with a one-sided bound rather
+than as a rate, so that a rare event is never rounded to zero and a
+non-observation is never reported as an impossibility. Those intervals are
+within-model and do not cover model-form uncertainty, which is the subject of
+the next subsection.
 
-\subsection{Model Validity: What a Coarser Model Would Have Said}
+\subsection{Model Validity: What Coarser Readings Would Have Said}
 \label{s:validity}
 
 Intervals of the kind reported here measure sampling error. They say nothing
 about whether the model is the right model, and reproducibility guarantees only
 that the numbers match the scripts---not that the scripts match the
-implementation. Two abstractions of this protocol are common enough to be worth
-simulating as arms, because each changes a conclusion rather than a decimal.
+implementation. Two modelling choices in this protocol move the answer further
+than any interval does: how many messages carry a timer, and how many processes
+can stop. Both are simulated as arms, and Table~\ref{tab:sens} prints all four
+readings in one place so that the comparison can be checked rather than
+believed.
 
-\emph{The epoch abstraction.} Treat one attempt as three messages with joint
-success probability $(1-p)^3$ and let the retransmission index grow
-monotonically across the whole handshake epoch. This is a natural reading of
-``a handshake is three messages'', it is what a first model of this protocol
-does, and it is wrong in two ways that point in the same direction: it
-discards the progress of a partly delivered handshake, and it spends the whole
-epoch's backoff budget on the first stage instead of restarting it twice.
-Table~\ref{tab:delta} reports the consequence. At $30\%$ loss the epoch arm
-erases in \numErasedEpoch\ cycles (\numEraseEpochRate\%) while the stage arm
-erases in \numErasedStage; at $50\%$ loss the two differ by a factor of
-\numRatioFifty. The direction is not subtle: the coarser model overstates the
-reachability of the fail-closed path by one to three orders of magnitude, and
-the overstatement grows with loss.
+\emph{The retransmission reading.} Three readings are in the tree. \emph{src}
+is the source's (Section~\ref{s:retrans}). \emph{per-stage} gives each of the
+three messages its own timer, which is what the previous version of this paper
+modelled and what the doc comment at \code{protocol.rs} L767 still promises.
+\emph{epoch} treats a handshake as three messages sharing one monotone backoff,
+which is what a first model of the protocol tends to do. At $30\%$ loss they
+give \numErasedPerStage{}, \numErasedSrc{} and \numErasedEpoch{} erased cycles
+out of about $29{,}000$; at $50\%$ they give \numPerStageFifty\%,
+\numSrcFifty\%{} and \numEpochFifty\%. The two errors do not point the same way,
+which is the practical point: a coarser reading is not a conservative one, it
+is a different quantity, and it is off by up to two orders of magnitude in both
+directions.
 
-\emph{The single-peer abstraction.} Simulate one control plane and treat its
+\emph{The single-process reading.} Simulate one control plane and treat its
 crash as a global freeze. This too is a natural reading---the paper is about
 \emph{the} \RP{} process---and it inverts the availability result, because a
 crashed peer's surviving partner still evaluates its own session and erases
-within $180$\,s (Section~\ref{s:refresh}). The two arms of
-Table~\ref{tab:sim} labelled ``one peer'' and ``both peers'' are the same
-crash rate applied in the two ways, and they produce disjoint outcomes: one
-produces outages and almost no silent time, the other produces silent time and
-no outages at all.
+within $180$\,s (Section~\ref{s:refresh}). The two groups of rows in
+Table~\ref{tab:sim} labelled ``one peer'' and ``both peers'' are the same crash
+rate applied in the two ways, and they produce disjoint outcomes: one produces
+outages and little silent time, the other produces silent time and no outages
+at all.
 
-We report both arms rather than only the corrected one for a simple reason: the
-discrepancy is itself a result about this class of analysis. An erasure rate
-for this design is not a property of the protocol until the retransmission
-semantics and the temporal correlation of loss are both fixed, and an
-availability claim is not a property of the protocol until the number of
-processes that stop is fixed. Both arms are kept in the tree
-(\code{sim\_v3.py}; the \code{arm} column of the CSV) so that a reader can
-re-derive the comparison instead of taking our word for it.
+We keep the wrong arms in the tree (\code{sim\_v3.py}; the \code{arm} column of
+the CSV) for a reason that is itself a result: an erasure rate for this design
+is not a property of the protocol until the retransmission semantics and the
+temporal correlation of the loss are both fixed, and an availability claim is
+not a property of the protocol until the number of processes that stop is
+fixed. A reader who wants to re-derive the comparison can do so from the CSV
+instead of taking our word for it.
 
-\input{tables/tab_delta.tex}
-
-\subsection{Scenario A: Independent Loss Cannot Reach the Fail-Closed Path}
+\subsection{Scenario A: Where Packet Loss Does and Does Not Reach}
+\label{s:scenA}
 
 Table~\ref{tab:sens} is the scan. At zero loss the window is zero, as it should
 be. As loss rises the window lengthens, but slowly: at $30\%$ loss the mean is
-\numWinMeanStage\,s, the $95$th percentile is \numWinTailStage\,s, and the
-maximum is \numWinMaxStage\,s against a cap of \numWinCap\,s. The proportion of
-cycles whose window is \emph{zero}---that is, whose three first transmissions
-all arrive---is \numZeroWinPct\%, close to the $(1-0.3)^3$ a per-message model
-predicts for the first attempt, and the remaining \numNonzeroWinPct\%
-carry the window.
+\numWinMeanSrc\,s, the $95$th percentile is \numWinTailSrc\,s, and the maximum
+is \numWinMaxSrc\,s against a cap of \numWinCap\,s. The proportion of cycles
+whose window is \emph{zero}---whose first three transmissions all arrive---is
+\numZeroWinPct\%, close to the $0.7^3$ a per-message model predicts for the
+first attempt, and the remaining \numNonzeroWinPct\% carry the window.
 
-The erasure count is where the model's structure shows. Under the source's
-per-stage semantics there is \emph{no} erasure at any loss level up to
-$30\%$---\numErasedStage\ cycles, with a Wilson $95\%$ upper bound of
-\numEraseStageHi\%---and the mean cycle uses \numAttMeanStage\ one-way
-transmissions. The reason is analytic: a stage that fails gets a fresh
-$[0.25,0.5)$\,s backoff and roughly ten further tries inside the remaining
-window, so a handshake fails only if all three stage processes exhaust their
-quotas, which requires a coincidence of bad luck rather than a merely lossy
-link. Even at $50\%$ loss, outside the range our claims are stated for, the
-rate is \numStageFifty\% (\numStageFiftyK).
+The erasure count is where the corrected machine shows. At $30\%$ loss,
+\numErasedSrc{} cycles erase: \numEraseSrcRate\%, with a cluster $95\%$
+interval of $[\numEraseSrcLo,\numEraseSrcHi]\%$. At $20\%$ and below nothing
+erases in this sample, and the honest reading of a zero is a bound, not a
+statement: at $20\%$ the one-sided $95\%$ bound is \numZeroBoundTwenty\% per
+cycle. The rate is steep once it lifts---\numSrcForty\% at $40\%$ loss and
+\numSrcFifty\% at $50\%$, both outside the range the paper's claims are stated
+for---so the zero at $20\%$ and the eleven events at $30\%$ are two points on a
+curve, not a threshold.
 
-\emph{What does reach it is correlation.} At the same time-average $30\%$ loss,
-delivered in $10$\,s bursts, \numErasedBurst\ cycles erase
-(\numEraseBurstRate\%), and the window lengthens to a mean of
-\numWinMeanBurst\,s with a $95$th percentile of \numWinTailBurst\,s, because a
-burst that covers a stage's retry attempts removes the whole quota at once.
-The extended grid makes the pattern unambiguous: at $40\%$ and $50\%$ loss the
-independent arm gives \numStageForty\% and \numStageFifty\% while the burst arm
-gives \numBurstForty\% and \numBurstFifty\%.
+\emph{A zero count is not an impossibility, and the earlier version of this
+paper mistook one for the other.} With a finite number of retransmissions in a
+finite window, the probability that every transmission of a cycle is lost is
+positive for every $p>0$; a sample can fail to observe it, and this one does
+below $30\%$. Three sentences have been removed from the paper as a result:
+that independent loss ``cannot reach'' the fail-closed path, that the path is
+``unreachable'', and that the conclusion is ``structural rather than
+numerical''. What replaces them is a measurement with a denominator and an
+upper bound.
 
-The practical reading is not ``packet loss is harmless''. It is that the
-quantity is not a function of the average loss rate at all: it is a function of
-how long the path stays bad relative to a $60$\,s window. An operator who
-reports a mean loss percentage is reporting the wrong statistic for this
-question, and a model that multiplies per-message probabilities is answering a
-different question from the one the implementation poses.
+\emph{Correlation moves the same quantity by more than the retransmission
+reading does.} At the same time-average $30\%$ loss delivered in $10$\,s
+bursts, \numErasedBurst{} cycles erase (\numEraseBurstRate\%, cluster interval
+$[\numEraseBurstLo,\numEraseBurstHi]\%$), six times the independent rate, and
+the window lengthens to a mean of \numWinMeanBurst\,s. The reason is visible in the channel
+arithmetic: at $p=0.3$ and $\beta=10$\,s the mean up time is
+$10\times0.7/0.3=\numBurstUpThirty$\,s, so the path offers one bad patch every
+\numBurstCycleThirty\,s and each patch lasts $10$\,s---long enough to consume
+several retransmissions of a phase whose backoff has already reached its $10$\,s
+ceiling. ``Bursty every few seconds'' would be the wrong description of that
+channel; one hole every half minute is the right one.
+
+The direction is not universal, and the $50\%$ row of Table~\ref{tab:sens}
+shows why: there the burst arm erases \emph{less} than the independent arm
+($1.1\%$ against $3.3\%$), because at that loss the mean up time is also $10$\,s
+and a single good patch is long enough to carry a whole handshake, whereas
+independent loss keeps cutting messages at random. Correlation is not a synonym
+for worse; it is a second parameter, and Section~\ref{s:sensitivity} scans it.
+
+The practical reading is therefore not ``packet loss is harmless''. It is that
+the quantity is not a function of the average loss rate at all: it is a function
+of how long the path stays bad relative to a $60$\,s window, and of which
+messages in that window carry a timer. An operator who reports a mean loss
+percentage is reporting the wrong statistic for this question, and a model that
+multiplies per-message probabilities is answering a different question from the
+one the implementation poses.
 
 \input{tables/tab_sens.tex}
 
@@ -2057,50 +2199,80 @@ Data: \code{data/sim\_v3\_summary.json}.}
 \label{fig:paths}
 \end{figure*}
 
-\subsection{Sensitivity, and What Is Not Scanned}
+\subsection{Sensitivity: the Burst Axis, and What Is Not Scanned}
+\label{s:sensitivity}
 
 The model has one continuous parameter that is not a source constant---the
-per-message loss probability $p$---and one structural parameter that is not
-either---the burst length of the channel. Table~\ref{tab:sens} scans the first
-at two settings of the second and includes two levels outside the range the
-paper's claims are stated for. Two things it shows are worth separating. The
-erasure rate is governed by how much of a window can be lost contiguously, so
-it is a near-step function of burst length and only a weak function of average
-loss; and the \emph{window} grows more slowly than the rate, saturating at its
-$60$\,s cap. A deployment whose loss sits at tens of percent with no burst
-structure is therefore in a different regime from one with even short bursts,
-and the difference is in the erasure rate, not in the window.
+per-message loss $p$---one structural parameter that is not either---the mean
+burst length $\beta$---and one modelling choice that is neither, the
+retransmission reading. Table~\ref{tab:sens} scans $p$ under all four readings;
+Table~\ref{tab:burst} scans $\beta$ at three values of $p$.
 
-Four other axes are \emph{not} scanned, and we say which way each would move
-the numbers rather than leave it to the reader. \emph{Longer bursts}: our burst
-mean is $10$\,s, so a link that goes away for a minute at a time is outside the
-grid; a burst long enough to cover a whole window drives the rate towards one,
-which is the partition case already reported. \emph{Data-plane loss}: modelled
-as zero, so every outage duration here is a lower bound and a real tunnel takes
-longer to declare the tunnel down and longer to recover. \emph{Crash duration}:
-the log-normal with mean $413$\,s is one draw from a family; longer downtimes
-lengthen both the outage interval in the one-peer regime and the frozen
-interval in the paired regime, roughly linearly. \emph{Simultaneous
-initiations}: excluded by assumption, and the exclusion is conservative for
+Three things in the burst scan are worth separating. First, the rate is a steep
+monotone function of $\beta$: at $p=30\%$ it is zero at $1$\,s and $2$\,s,
+\numBurstRateFive\% at $5$\,s, \numBurstRateTen\% at $10$\,s,
+\numBurstRateTwenty\% at $20$\,s, \numBurstRateForty\% at $40$\,s, and
+\numBurstRateEighty\% at $80$\,s. The knee sits where a bad patch becomes
+longer than the $10$\,s retransmission ceiling, and the curve keeps rising until
+the patch is comparable to the $60$\,s window. It is not a step, and the phrase
+``near-step function of burst length'' in an earlier draft was a claim about one
+value of $\beta$ dressed up as a claim about the axis. Second, the window $W$
+saturates at its cap long before the rate does, so the two statistics carry
+different information: an operator who watches the window watches a bounded
+quantity while the rate is still moving by two orders of magnitude. Third, and
+least comfortable, at $\beta$ well below the backoff ceiling the rate is
+undetectable in $1000$ runs. That is a statement about the resolution of our
+sample, not about safety, and it is the reason the zero rows are printed with a
+bound rather than as $0.00\%$.
+
+Five axes are \emph{not} scanned, and we say which way each would move the
+numbers rather than leave it to the reader. \emph{Burst shape}: the channel is
+two-state Markov, and real loss is neither Markov nor memoryless; a periodic
+channel would move mass into the tails, which is where the erasures are.
+\emph{Initial phase}: the channel's phase relative to the session clock is drawn
+fresh per run and therefore averaged, not scanned; a grid over phase would show
+that the permanent-block case of Table~\ref{tab:sim} is the $\beta\to\infty$,
+worst-phase limit. \emph{Data-plane loss}: modelled as zero, so every outage
+duration here is a lower bound. \emph{Write failure, delay and reordering}: the
+three \code{wg set} paths of Section~\ref{s:refresh} contribute no outage time
+in this model, which is the assumption E4 most directly challenges.
+\emph{Simultaneous initiations}: excluded, and the exclusion is conservative for
 availability because the code's collision handling would recover faster.
-All the scanned-and-excluded axes push the reported exposures up, so the
-numbers here are lower bounds; settling them would need a burst-parameter loss
-generator, a measured restart-time distribution, and a testbed.
+
+Scenario~B deserves its own sentence about status. Its hours are
+\emph{conditional scenario results}: a crash rate, a log-normal downtime
+distribution and an initial phase are inputs, one peer pair is simulated per
+run, and the baseline loss is $5\%$. They answer ``what does a day contain at
+this rate'', which is the question Table~\ref{tab:sim} is for, and they are not
+a forecast for a fleet.
+
+\input{tables/tab_burst.tex}
 
 \subsection{Reproducing These Numbers}
 
 Every table and figure is regenerated from the committed artefacts by the
-following commands, in this order: \code{data/sim\_v3.py} (Scenarios A and B),
-\code{data/sim\_v3.py --ext} (the extended loss grid of Table~\ref{tab:sens}),
-\code{proverif/gen\_model.py} and \code{proverif/run\_proverif.py} (the matrix
-of Table~\ref{tab:sym}; these need a ProVerif 2.05 binary, which is not
-vendored in the repository), then \code{tables/make\_tables.py},
+following commands, in this order: \code{data/sim\_v3.py} (Scenarios~A and~B),
+\code{data/sim\_v3.py --ext --out-dir data/sensitivity\_v3} (the extended loss
+grid), \code{data/sim\_v3.py --burst-scan} (Table~\ref{tab:burst}),
+\code{data/test\_semantics.py} (the trace test, which asserts rather than
+writes), \code{proverif/gen\_model.py} and \code{proverif/run\_proverif.py}
+(the matrix of Table~\ref{tab:sym}; these need a ProVerif 2.05 binary, which is
+not vendored), then \code{tables/make\_tables.py} and
 \code{tables/make\_numbers.py} (the macros of \code{generated/numbers.tex} and
-Tables~\ref{tab:sens}--\ref{tab:delta}) and \code{figures/make\_figures.py}.
+Tables~\ref{tab:sens}--\ref{tab:burst}) and \code{figures/make\_figures.py}.
 The generators read the CSVs, the summary JSON and the solver output, and
 nothing else, so no number in the prose or in a caption is typed by hand.
-Adding a loss level or a crash rate is a one-line change to a grid in the
-corresponding script.
+Adding a loss level, a burst length or a crash rate is a one-line change to a
+grid in the corresponding script.
+
+Two limits on the word ``reproducible'' belong here. The CSV files are
+byte-identical across runs, and two runs of the whole pipeline produce
+identical macros. The \emph{summary} JSON is not byte-identical: it records
+\code{elapsed\_s}, which differs by construction. And none of this says the
+scripts implement the protocol---that is what the trace test of
+Section~\ref{s:simulation} and the experiments of Section~\ref{s:experiments}
+are for, and the trace test compares against line numbers rather than against a
+running binary.
 
 Two superseded scripts, \code{sim\_refresh.py} and \code{sim\_downgrade.py},
 remain in the tree for historical comparison only; no table or figure in this
@@ -2177,22 +2349,42 @@ harness. The discarded run is kept in
 than asserted. A blocked port means the datagrams are not received, which is
 what the reported run drops.
 
-\emph{E4: the race costs one retry interval, and nothing else.} Every write in
-this experiment goes to both ends with the same value, because a write to one
-end alone is a mismatch rather than a race---our first attempt at this
-experiment made that mistake and could not tell the two apart. The in-flight
-window is widened to about $1.4$\,s with \code{tc netem} ($700$\,ms each way) so
-that a write can be placed inside it deliberately. A forced initiation completed
-in \numEFourBase\,s with no write at all, and in \numEFourPost\,s when the write
-landed after the handshake had finished: no change. When the write landed before
-the peer had even received the initiation it completed in \numEFourPre\,s,
-because the retransmission simply carries the new value. A write placed while the response was in flight cost
+\emph{E4: a write inside an in-flight handshake costs one retry interval, in
+the one trial we ran.} Every write in this experiment goes to both ends with the
+same value, because a write to one end alone is a mismatch rather than a
+race---our first attempt at this experiment made that mistake and could not tell
+the two apart. The in-flight window is widened to about $1.4$\,s with \code{tc
+netem} ($700$\,ms each way) so that a write can be placed inside it
+deliberately. A forced initiation completed in \numEFourBase\,s with no write at
+all, and in \numEFourPost\,s when the write landed after the handshake had
+finished: no change. When the write landed before the peer had even received the
+initiation it completed in \numEFourPre\,s, because the retransmission simply
+carries the new value. A write placed while the response was in flight cost
 \numEFourWin\,s: one handshake was lost, \numEFourCost\,s more than the same
-handshake with no write, which is one \WG{} retransmission interval. The tunnel
-recovered by itself, with no half-open state and no silent AEAD failure. So the
-atomicity this model assumes does not hold---a write does disturb a handshake
-that is already in flight---but its absence costs one retry and not a stuck
-tunnel, which is what Table~\ref{tab:experiments} predicted.
+handshake with no write, which is one \WG{} retransmission interval. Once every
+trial had finished, the tunnel answered again.
+
+\emph{What that does and does not establish.} It establishes the direction---a
+write does disturb a handshake that is already in flight, so the atomicity this
+model assumes is false---and it puts a cost on the disturbance for that trial.
+It does not establish that no half-open state occurred, and the earlier version
+of this paragraph said that it did: the harness watched one side's
+\code{latest-handshakes} and a final ping, not both ends' keypair state during
+the race, and it recorded no AEAD failures and no per-packet history. It is one
+trial per offset, in one direction, at one window we induced. ``One retry
+interval and nothing else'' was therefore a claim about a population made from a
+sample of one, and it is withdrawn; what can be said is that in this trial the
+cost was one retry interval and the tunnel was healthy afterwards. The
+repetitions that would support the stronger sentence---several offsets, both
+initiating directions, repeated trials, both ends' keypair state, and a capture
+that would show a silent AEAD failure if there were one---are listed in
+\code{TESTING.md} and are not run.
+
+A fifth script, \code{experiments/e5\_wgset\_order.sh}, is in the tree and has
+\emph{not} been run: it asks whether two \code{wg set} calls issued back to back
+can land out of order, which is path (ii) of Section~\ref{s:refresh}. No claim
+in this paper depends on its answer, and the paper says ``no serialisation
+exists to rely on'' rather than ``an older write wins''.
 
 \emph{What the four runs do not settle.} E2 and E3 do not measure what the table
 beside them counts. E2 is one crash without a restart, and \numIndDownOne\,h per
@@ -2240,8 +2432,9 @@ the last handshake), recovery \numEThreeRecovery\,s after unblocking;
 \numEThreeLogBytes\,B logged. \\
 E4 & Write the PSK while a \WG{} handshake is in flight, in both directions.
 & At most a transient blackhole of one \WG{} retry interval. & A persistent
-half-open state or a silent nonce/AEAD failure. & \textbf{run}: \numEFourWin\,s against \numEFourBase\,s with no write---one retransmission
-lost, no half-open state. \\
+half-open state or a silent nonce/AEAD failure. & \textbf{one trial per offset}:
+\numEFourWin\,s against \numEFourBase\,s with no write; tunnel answers after the
+last trial. Half-open and AEAD failure not observed for---one side's view. \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -2321,15 +2514,19 @@ manufactured with \code{netem}: the experiment bounds the cost of a lost
 handshake, not the frequency of a window wide enough to lose one.
 
 \emph{Model-form uncertainty dominates sampling uncertainty.}
-Section~\ref{s:validity} quantifies two abstractions and finds differences of
-one to three orders of magnitude; the within-model intervals throughout
-Section~\ref{s:simulation} are two orders of magnitude narrower than that. The two
-abstractions quantified here are the two we found, not the two that exist: single
+Section~\ref{s:validity} quantifies two modelling choices---how many messages
+carry a timer, and how many processes can stop---and finds differences of up to
+two orders of magnitude in both directions; the within-model intervals
+throughout Section~\ref{s:simulation} are an order of magnitude narrower than
+that. The choices quantified here are the ones we found, not the ones that
+exist: single
 handshake in flight, zero attempt latency and zero data-plane loss are all still
 in the model, and each is argued rather than measured. The atomicity of a PSK
 write against a handshake is no longer among them: E4 shows it does not hold,
-and prices the violation at one retransmission interval. A reader should treat the
-direction of our numbers as better supported than their magnitude.
+and prices the violation at one retransmission interval in a single trial. A
+reader should treat the direction of our numbers as better supported than their
+magnitude, and the magnitude of the erasure rate as conditional on a
+retransmission semantics and a burst distribution that the paper states.
 
 \emph{One version, one implementation.} The analysis pins v0.2.3. Earlier and
 later versions may differ in exactly the areas that matter---the observability
@@ -2467,23 +2664,31 @@ the object it is responsible for, which is not the object the tunnel encrypts
 with. Four corrections follow from taking that distinction seriously. Erasure
 reaches the data plane one keypair lifetime later, so neither the $180$\,s
 constant nor the erasure instant is the moment the tunnel stops, and the
-interval in between forwards silently and cannot be repaired. The composition
-age is bounded while either daemon runs and unbounded only when both stop,
-because a surviving peer repairs the composition by breaking it. A single
-crash is therefore not a silent failure at all: it is an outage that arrives
-two keypair lifetimes later and that nothing attributes to the control plane.
-And the fail-closed path is not reachable by independent packet loss at any
-rate we simulated up to $30\%$, because the source restarts the retransmission
-schedule at every stage; what reaches it is loss that persists across a whole
-window. Of the five properties, P3 holds within its domain and P1 holds for the
+interval in between forwards silently and cannot be repaired. The keypair age
+is bounded by \WG{} itself, but the \textsc{osk} age and the composition age are
+bounded only by a running daemon: with both stopped they grow without bound
+while the tunnel stays up, and with one stopped the survivor ends the ageing by
+breaking the pair, which is an outage rather than a repair of freshness. A
+single crash is therefore not a silent failure at all: it is an outage that
+arrives two keypair lifetimes later and that nothing attributes to the control
+plane. And how often packet loss reaches the fail-closed path is not a property
+of the protocol but of two choices the paper states: under the source's
+semantics, \numEraseSrcRate\% of refresh cycles erase at $30\%$ loss, against
+none under a per-message reading and \numEraseEpochRate\% under a per-attempt
+reading, and \numEraseBurstRate\% when the same loss arrives in $10$\,s
+bursts. Of the five properties, P3 holds within its domain and P1 holds for the
 request it actually makes; P2, P4 and P5 do not.
 
 The simulation adds two quantitative statements that survive the boundary of
 what we can measure. The erasure rate is not a function of the average loss
-rate: averaged over a $60$\,s window, a $30\%$ lossy link that bursts once
-every few seconds erases \numEraseBurstRate\% of cycles while the same loss
-delivered independently erases none, so an operator who reports mean loss is
-reporting the wrong statistic. And in a $24$\,h budget the two crash regimes
+rate: at $30\%$ mean loss, independent losses erase \numEraseSrcRate\% of cycles,
+the same mean delivered in $10$\,s bursts erases \numEraseBurstRate\%---one bad
+patch every \numBurstCycleThirty\,s---and $80$\,s bursts erase
+\numBurstRateEighty\%, so an operator who reports mean loss is reporting the
+wrong statistic. The second is that the rate is not even a function of the
+protocol: it moves by two orders of magnitude with how many messages the
+implementation actually retransmits, which is a property of the code and not of
+the design. And in a $24$\,h budget the two crash regimes
 partition the failure space: one peer at a time costs outage hours and almost
 no silence, both peers at once costs silence and no outage hours, and no
 configuration makes the data-plane key old.
@@ -2491,10 +2696,10 @@ configuration makes the data-plane key old.
 Two negative results are ours as much as the design's. The construction is
 \emph{not} proved to be a KEM combiner that survives the break of any single
 component, because the step that argument needs is an extraction assumption the
-PRF reading does not provide. And a coarser model of the same retransmission
-behaviour overstates the reachability of the fail-closed path by one to three
-orders of magnitude---which is why this paper reports two arms of the
-simulation instead of one. None of the other findings required a new theorem:
+PRF reading does not provide. And a coarser reading of the same retransmission
+behaviour moves the rate by two orders of magnitude, in one direction for the
+per-message reading and in the other for the per-attempt one---which is why
+this paper reports all four readings instead of the flattering one. None of the other findings required a new theorem:
 they required reading the code, checking an abstraction against mutants of
 itself, simulating what two sets of constants imply when composed, and saying,
 for each sentence, which of the three supports it.

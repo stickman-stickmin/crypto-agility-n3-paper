@@ -1,12 +1,15 @@
 /-
   Combiner.lean -- machine-checked core of the hybrid-KEM combiner bound.
 
-  Claim C1 of the paper states that the Rosenpass combiner (two
-  Classic McEliece encapsulations, one Kyber-512 encapsulation and the
-  initial PSK, all absorbed into a chained HMAC-BLAKE2b key) is IND-CCA
-  as soon as one component KEM is IND-CCA, and that the reduction is the
-  one of Giacon, Heuer and Poettering (PKC 2018).  We claim no new
-  cryptographic result.
+  The paper's claim C1 is a NEGATIVE result.  An earlier version of the
+  paper claimed that the Rosenpass combiner (two Classic McEliece
+  encapsulations, one Kyber-512 encapsulation and the initial PSK, all
+  absorbed into a chained HMAC-BLAKE2b key) is IND-CCA as soon as one
+  component KEM is IND-CCA, via the reduction of Giacon, Heuer and
+  Poettering (PKC 2018).  That claim is withdrawn: what the PRF reading
+  supports is the additive bound, and the single-component bound needs a
+  per-component extraction step the paper does not give.  Nothing in this
+  file proves IND-CCA of anything, and the statement below is arithmetic.
 
   What is machine-checked here is exactly the *combinatorial* part of that
   reduction, with no external dependencies (no mathlib):
@@ -21,8 +24,11 @@
                               advantage of the real game is at most the sum
                               of the two component hop losses.
 
-  Boundary (stated in the paper, see Section V and Limitations):
-  the cryptographic step is *not* formalised.  That the S of the McEliece
+  Boundary (stated in the paper, see Section IV and Limitations):
+  the cryptographic step is *not* formalised, the checked bound has two
+  loss terms where the paper's equation has three, and `hop_le` is proved
+  but not instantiated by `combiner_bound` (they are formally
+  disconnected).  The paper says all three things.  That the S of the McEliece
   hop equals the distinguishing advantage against McEliece, and likewise
   for Kyber, is the content of the GHP18 theorem and is taken as a
   hypothesis here.  There is no sorry and no axiom in this file; check it

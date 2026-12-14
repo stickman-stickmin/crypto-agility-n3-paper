@@ -14,8 +14,10 @@ alone.
 
 Panel (b) of fig. 1 is an empirical survival function computed from the sorted
 sample with ``last index at or below x'' (the correct ECDF convention), not
-with the first index of a repeated value, and every curve carries a pointwise
-Wilson 95% band.
+with the first index of a repeated value.  The shaded band is a *cluster*
+bootstrap over runs, not a pointwise interval over cycles: cycles inside one
+run share a channel realisation, so treating them as independent would make the
+band too narrow -- the same error review 3 found in the table.
 
 Usage: python make_figures.py
 """
@@ -25,6 +27,7 @@ import csv
 import json
 import math
 import pathlib
+import random
 
 import matplotlib
 matplotlib.use("Agg")
@@ -81,10 +84,14 @@ def wilson(k, n, z=1.96):
 # --------------------------------------------------------------- fig. 1 ----
 def fig1():
     by_arm = {}
+    by_run = {}          # arm -> loss -> run -> [windows]
     with open(DATA / "refresh_v3.csv", encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
-            by_arm.setdefault(row["arm"], {}).setdefault(
-                float(row["loss"]), []).append(float(row["silent_window_s"]))
+            w = float(row["silent_window_s"])
+            loss = float(row["loss"])
+            by_arm.setdefault(row["arm"], {}).setdefault(loss, []).append(w)
+            by_run.setdefault(row["arm"], {}).setdefault(loss, {}).setdefault(
+                row["run"], []).append(w)
     for arm in by_arm:
         for p in by_arm[arm]:
             by_arm[arm][p].sort()
@@ -138,21 +145,13 @@ def fig1():
 
     # ---- (b) survival function with Wilson bands ------------------------
     grid = [x * 0.5 for x in range(0, 125)]
-    losses = sorted(by_arm["stage"])
+    losses = sorted(by_arm["src"])
     show = [p for p in losses if round(p * 100) in (0, 10, 20, 30)]
     for i, p in enumerate(show):
-        d = by_arm["stage"][p]
+        d = by_arm["src"][p]
         n = len(d)
         col = plt.cm.viridis(0.08 + 0.68 * i / max(1, len(show) - 1))
-        surv, lo, hi = [], [], []
-        for x in grid:
-            k = bisect.bisect_right(d, x)      # last index at or below x
-            surv.append(1.0 - k / n)
-            a, b = wilson(n - k, n)
-            lo.append(a)
-            hi.append(b)
-        if p == show[-1]:
-            ax2.fill_between(grid, lo, hi, color=col, alpha=0.18, lw=0)
+        surv = [1.0 - bisect.bisect_right(d, x) / n for x in grid]
         ax2.step(grid, surv, where="post", color=col, lw=1.0,
                  label="%d%%%s" % (int(round(p * 100)), " independent" if p == 0 else ""))
     # the same average loss, arriving in 10 s bursts: the arm in which the
@@ -165,7 +164,35 @@ def fig1():
     ax2.axvline(60, color="#8a8a8a", lw=0.6, ls=":")
 
     p_top = show[-1]
-    d_top = by_arm["stage"][p_top]
+
+    # ---- cluster band for the top loss: resample runs, not cycles --------
+    per_run = by_run["src"][p_top]
+    runs = sorted(per_run)
+    n_runs = len(runs)
+    band_grid = [x * 2.0 for x in range(0, 32)]
+    ecdf = []
+    for r in runs:
+        w = sorted(per_run[r])
+        m = len(w)
+        ecdf.append([bisect.bisect_right(w, x) / m for x in band_grid])
+    brng = random.Random(20261213)
+    band_lo, band_hi = [], []
+    keep = int(round(0.025 * 199))
+    for j in range(len(band_grid)):
+        vals = []
+        for _ in range(200):
+            acc = 0.0
+            for _ in range(n_runs):
+                acc += ecdf[brng.randrange(n_runs)][j]
+            vals.append(acc / n_runs)
+        vals.sort()
+        band_lo.append(vals[keep])
+        band_hi.append(vals[len(vals) - 1 - keep])
+    ax2.fill_between(band_grid, [1.0 - h for h in band_hi],
+                     [1.0 - l for l in band_lo], color="#4d4d4d", alpha=0.16,
+                     lw=0, label="95%% band, runs resampled")
+
+    d_top = by_arm["src"][p_top]
     zero_frac = bisect.bisect_right(d_top, 0.0) / len(d_top)
     ax2.text(12.0, 0.63, "%.1f%% of cycles have $W=0$\n(at %d%% loss)"
              % (100 * zero_frac, round(100 * p_top)),

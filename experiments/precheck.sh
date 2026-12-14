@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# precheck.sh -- "can this machine run E1-E4 of the paper?"
+# precheck.sh -- "can this machine run E1-E5 of the paper?"
 #
 # THE QUESTION THIS ANSWERS
 #   The four experiments in Table IX need a Linux kernel with WireGuard, root,
@@ -31,7 +31,7 @@ bad()  { printf '%s %s\n' "$NO" "$*"; fail=$((fail+1)); }
 warn_() { printf '%s %s\n' "$WARN" "$*"; warn=$((warn+1)); }
 
 say "=============================================================="
-say " precheck for E1-E4 (paper Table IX)"
+say " precheck for E1-E5 (paper Table IX)"
 say " host: $(uname -srm)"
 say " date: $(date -Is)"
 say "=============================================================="
@@ -193,6 +193,7 @@ if [ "$fail" -eq 0 ]; then
   say " E1 (PSK write vs installed keypair) : runnable now -- needs only 2 + 4 above"
   say " E3 (blocked control port)           : runnable if rosenpass is present"
   say " E4 (PSK write racing a handshake)   : runnable if E1 is"
+  say " E5 (two writes, do they stay ordered): runnable if E1 is"
   say " E2 (SIGKILL one daemon)             : needs rosenpass v0.2.3 on this host"
 else
   say " $fail blocking problem(s) above. Fix them before booking time on the VM."

@@ -1,29 +1,38 @@
 \begin{table*}[!tp]
-\caption{Scenario~A under the corrected model: $1000$ one-hour runs per cell,
-one row per per-message loss probability $p$. Columns 3--5 are the silent
-window $W$; columns 6--9 the erasure count, rate and Wilson $95\%$ interval
-when loss is independent per message and when it arrives in $10$\,s bursts at
-the same time average; the last column is the mean number of one-way
-transmissions per cycle. Independent loss produces no erasure at all up to
-$30\%$, so a rate quoted for this design must state both the retransmission
-semantics and the temporal correlation of the loss. Rows at $40\%$ and
-$50\%$ are outside the range the paper's claims are stated for; intervals are
-within-model. Emitted by \code{tables/make\_numbers.py}.}
+\caption{Scenario~A: $1000$ one-hour runs per cell, one row per per-message
+loss probability $p$. $W$ is the unsignalled stale interval. The four rate
+columns are the same model of the same protocol under three readings of its
+retransmission machine and one second channel: \emph{src} is the source's
+semantics (only \code{InitHello} and \code{InitConf} are stored for
+retransmission, so a lost \code{RespHello} is recovered by the next
+\code{InitHello}); \emph{per-stage} gives every message its own retransmission
+timer (the reading this paper used before review, and wrong); \emph{epoch}
+treats a handshake as three messages sharing one monotone backoff; and
+\emph{burst} is the source's semantics with the same time-average loss arriving
+in $10$\,s bursts. A rate is a raw count over cycles with a $95\%$ interval from a
+cluster bootstrap over the $1000$ runs, because cycles within a run share a
+channel; a zero count is a non-observation, and its one-sided bound is
+$0.013\%$ per cycle. Rows at $40\%$ and $50\%$ lie outside the range the
+paper's claims are stated for. Emitted by \code{tables/make\_numbers.py}.}
 \label{tab:sens}
 \centering
 \footnotesize
-\begin{tabular}{@{}rrrrrrrrrr@{}}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}rrrrrrrrrrrr@{}}
 \toprule
-$p$ & cycles & mean $W$ & $p_{95}$ & max $W$ &
-erased (indep.) & rate $[95\%]$ & erased (burst) & rate $[95\%]$ & att. \\
+& & \multicolumn{3}{c}{silent window $W$ (s)} & \multicolumn{2}{c}{src, independent}
+& \multicolumn{2}{c}{src, $10$\,s bursts} & per-stage & epoch & \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-10}\cmidrule(lr){11-11}
+$p$ & cycles & mean & $p_{95}$ & max & erased & rate $[95\%]$
+& erased & rate $[95\%]$ & rate & rate & att. \\
 \midrule
-0\% & 29,000 & 0.00 & 0.0 & 0.0 & $0/29,000$ & $[0, 0.013]$ & $0/29,000$ & $[0, 0.013]$ & 3.00 \\
-5\% & 29,000 & 0.06 & 0.4 & 5.4 & $0/29,000$ & $[0, 0.013]$ & $5/29,000$ & $[0.007, 0.040]$ & 3.16 \\
-10\% & 29,000 & 0.14 & 0.6 & 13.5 & $0/29,000$ & $[0, 0.013]$ & $15/28,996$ & $[0.031, 0.085]$ & 3.33 \\
-20\% & 29,000 & 0.37 & 1.4 & 18.2 & $0/29,000$ & $[0, 0.013]$ & $40/28,867$ & $[0.102, 0.189]$ & 3.74 \\
-30\% & 29,000 & 0.80 & 2.9 & 48.9 & $0/29,000$ & $[0, 0.013]$ & $67/28,549$ & $[0.185, 0.298]$ & 4.29 \\
-40\% & 28,994 & 1.68 & 6.4 & 60.0 & $3/28,994$ & $[0.004, 0.030]$ & $160/28,126$ & $[0.487, 0.664]$ & 5.00 \\
-50\% & 28,769 & 3.49 & 15.8 & 60.0 & $23/28,769$ & $[0.053, 0.120]$ & $317/27,665$ & $[1.027, 1.278]$ & 6.01 \\
+0\% & 29,000 & 0.00 & 0.0 & 0.0 & $0/29,000$ & $0$ & $0/29,000$ & $0$ & 0 & 0 & 3.00 \\
+5\% & 29,000 & 0.07 & 0.4 & 6.5 & $0/29,000$ & $0$ & $5/29,000$ & $[0.003, 0.034]$ & 0 & 0 & 3.22 \\
+10\% & 29,000 & 0.16 & 0.8 & 21.2 & $0/29,000$ & $0$ & $15/28,996$ & $[0.028, 0.079]$ & 0 & 0 & 3.45 \\
+20\% & 29,000 & 0.53 & 2.4 & 53.9 & $0/29,000$ & $0$ & $40/28,867$ & $[0.097, 0.184]$ & 0 & 0.021 & 4.05 \\
+30\% & 28,994 & 1.55 & 6.2 & 60.0 & $11/28,994$ & $[0.017, 0.062]$ & $67/28,549$ & $[0.182, 0.294]$ & 0 & 0.696 & 4.91 \\
+40\% & 28,587 & 3.96 & 21.5 & 60.0 & $128/28,587$ & $[0.371, 0.536]$ & $160/28,126$ & $[0.483, 0.659]$ & 0.007 & 5.499 & 6.10 \\
+50\% & 27,243 & 9.37 & 50.1 & 60.0 & $903/27,243$ & $[3.098, 3.535]$ & $317/27,665$ & $[1.026, 1.267]$ & 0.111 & 19.818 & 8.01 \\
 \bottomrule
 \end{tabular}
 \end{table*}

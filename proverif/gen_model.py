@@ -57,9 +57,10 @@ HEADER = """\
      Expire.  All quantitative statements about 120/130/180 s come from the
      source constants and from the discrete-event simulation, never from
      this model.
-   * The KEM is an ideal black box (`encap`/`decap`).  Its concrete
-     composition is verified separately (Lean, C1); here it only has to
-     behave like an IND-CCA KEM.
+   * The KEM is an ideal black box (`encap`/`decap`): here it only has to
+     behave like an IND-CCA KEM.  Nothing in this file says anything about
+     the combiner.  The paper's combiner claim (C1) is a negative result
+     and its arithmetic, not the combiner, is what the Lean file checks.
    * `mix` is the HMAC-BLAKE2b-256 chained key derivation of the combiner
      (prftree.rs `mix`, protocol.rs L1246-1254).  It is modelled as an
      opaque one-way function: no equations, hence unforgeable and
