@@ -1,0 +1,53 @@
+{
+ "instance": 1,
+ "mode": "targeted",
+ "out": "/tmp/e7-t-InitHello",
+ "argv": [
+  "/tmp/e7_loss_relay.py",
+  "--mode",
+  "targeted",
+  "--dropfirst",
+  "InitHello",
+  "--out",
+  "/tmp/e7-t-InitHello",
+  "--instance",
+  "1"
+ ],
+ "seed": 20261215,
+ "delay": 0.5,
+ "loss": 0.5,
+ "beta": 80.0,
+ "dropfirst": "InitHello",
+ "t_start": 1797340554.4537888,
+ "namespaces": [
+  "e71a",
+  "e71b",
+  "e71r"
+ ],
+ "underlay": {
+  "A": "10.101.0.1",
+  "B": "10.101.1.1",
+  "R_a": "10.101.0.2",
+  "R_b": "10.101.1.2"
+ },
+ "tunnel": {
+  "A": "10.101.3.1",
+  "B": "10.101.3.2"
+ },
+ "daemon_verbosity": "Verbose",
+ "rust_log": "info",
+ "config": "single-initiator (B has no endpoint) via relay",
+ "t_done": 1797340559.367307,
+ "final_psk_fp": [
+  "95d2d48908b9f31d",
+  "95d2d48908b9f31d"
+ ],
+ "b_exchanges": [
+  1797340557.70366
+ ],
+ "a_exchanges": [
+  1797340557.129854
+ ],
+ "a_erases": [],
+ "b_erases": []
+}

@@ -1,55 +1,50 @@
 \section{Conclusion}
 \label{s:conclusion}
 
-We set out to ask what key-refresh agility means for a hybrid VPN, and the
-answer turned out to be less about the hybrid than about where the timers
-live---and how many of them there are. \RP{}'s refresh machinery is fail-closed
-on successful writes, and it treats the PSK as the object it is responsible for,
-which is not the object the tunnel encrypts with. Erasure reaches the data plane
-one keypair lifetime later, so neither the $180$\,s constant nor the erasure
-instant is the moment the tunnel stops; the interval in between forwards
-silently and cannot be repaired. The usable keypair age is bounded by \WG{}; the
-composition age is bounded while both daemons run with ordered successful
-writes, but when both stop the last shared \OSK{} stays configured and both the
-\OSK{} ages and $\kappa$ grow without bound while keepalive traffic keeps the
-tunnel up. A single crash is therefore not a silent failure at all: it is an
-outage that arrives two keypair lifetimes later and that nothing attributes to
-the control plane. And the retransmission machine is a two-stage one: only
-\code{InitHello} and \code{InitConf} are stored; a lost \code{RespHello} is
-recovered by the next \code{InitHello} without resetting its backoff. Of the
-five properties, P3 holds on successful writes and P1 holds for the request it
-actually makes; P2 fails once both processes may stop, and P4 and P5 do not
-hold.
+Key-refresh agility for a hybrid VPN turned out to be less about the hybrid than
+about where the timers live---and how many there are. \RP{}'s refresh machinery
+is fail-closed on successful writes and treats the PSK as the object it is
+responsible for, which is not the object the tunnel encrypts with. Erasure
+reaches the data plane one keypair lifetime later, so the tunnel keeps
+forwarding silently in between. The usable keypair age is bounded by \WG{}; the
+composition age is bounded while both daemons stay alive continuously with
+ordered successful writes, but when both stop the last shared \OSK{} stays
+configured and both the \OSK{} ages and $\kappa$ grow without bound. A restart
+also enters a sessionless state in which the fresh daemon has no session and no
+erasure timer until a post-restart handshake completes, so $\kappa$ can exceed
+the bound with both daemons running. A single crash of a daemon whose peer holds
+a session is not silent: it is an outage two keypair lifetimes later that
+nothing attributes to the control plane. The retransmission machine is
+two-stage: only \code{InitHello} and \code{InitConf} are stored; a lost
+\code{RespHello} is recovered by the next \code{InitHello} without resetting
+its backoff. P3 (no fallback on a successful write) holds on its fault-model
+domain and P1 holds for the request it makes; P2 fails once processes may stop,
+restart into sessionlessness, or writes may fail, and P4 and P5 do not hold.
 
-The simulation adds two conditional statements. The erasure rate is governed by
-loss that persists across a whole window, not by the average loss rate alone:
-at the same time-average $30\%$ loss, independent loss produced
-\numThirtyErased\ erasures in \numThirtyCycles\ cycles, while $10$\,s bursts
-produced \numBurstTenErased\ in \numBurstTenCycles; an operator who reports mean
-loss alone reports an incomplete statistic for this question. And in a $24$\,h
-budget the two crash regimes partition the failure space: one peer at a time
-costs outage hours and little silence, both peers at once costs silence and
-almost no outage hours (the residual is the split-write window), and no
-configuration makes the data-plane key age beyond its own bound.
+The model adds two conditional statements, and E7 checks the retransmission
+order and erasure path on the real binary under logged loss. The erasure rate is
+governed by loss that persists across a whole window, not by average loss alone:
+at $30\%$ average loss, independent loss produced \numThirtyErased\ erasures in
+\numThirtyCycles\ cycles, while $10$\,s bursts produced \numBurstTenErased\ in
+\numBurstTenCycles. In a $24$\,h budget the two crash regimes partition the
+failure space: one peer at a time costs outage hours and little silence, both
+peers at once costs silence and almost no outage hours (the residual is the
+split-write window).
 
-Two negative results are ours as much as the design's. The construction is
-\emph{not} proved to be a KEM combiner that survives the break of any single
-component: the step that argument needs is an extraction assumption the PRF
-reading does not provide, so we state the gap and claim no bound. And a coarser
-retransmission reading changes the answer materially. None of the other findings
-required a new theorem---only reading the code, checking an abstraction against
-scripted traces, simulating what two sets of constants imply when composed, and
-saying, for each sentence, which support it.
+Two negative results are ours as much as the design's. The construction is not
+proved to be a KEM combiner surviving the break of any single component: the
+step needs an extraction assumption a PRF reading does not provide, so we state
+the gap and claim no bound. And a coarser retransmission reading changes the
+answer materially. Other findings required no new theorem---only reading the
+code, checking an abstraction against scripted traces, simulating what two sets
+of constants imply when composed, and saying what supports each sentence.
 
 \section*{Acknowledgment}
 
 The source analysis, the ProVerif models and controls, the simulation code, the
-Lean development and the first draft of this paper were produced with the
-assistance of large language models used as drafting and coding tools. AI
-systems are not authors; the human authors are responsible for every claim,
-number and citation here, and the venue's policy governs the form of this
-disclosure.
-
+Lean development and the first draft were produced with the assistance of large
+language models used as drafting and coding tools. AI systems are not authors;
+the human authors are responsible for every claim, number and citation here.
 Every factual claim about Rosenpass is traceable to the commit named in
-Section~\ref{s:source} and the line ranges of Table~\ref{tab:sources}, and
-every number to the scripts named in the captions.
+Section~\ref{s:source} and the line ranges of the supplementary source-evidence
+table (Table~S1), and every number to the scripts named in the captions.

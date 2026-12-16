@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""rp_model.py -- source-faithful two-peer Rosenpass/WireGuard refresh model (v4).
+r"""rp_model.py -- source-derived two-peer Rosenpass/WireGuard refresh model (v4).
 
 THIS IS THE OUTPUT OF AN ABSTRACT MODEL, NOT A MEASUREMENT OF A DEPLOYMENT.
 
@@ -119,7 +119,7 @@ handshake expire < handshake retransmission.  Initiation is considered after
 eligibility-changing events; if the run is closing at t, no new handshake is
 started at t.
 
-METRICS (see notes/model-spec.md)
+METRICS (see the constants above)
 
 * PSK timeline segments from applied writes: classic (both 0), agree (equal
   OSK id), disagree (otherwise).  Every refresh has a split-write transient

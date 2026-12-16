@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-r"""sim_v4.py -- scenario drivers for the source-faithful v4 model.
+r"""sim_v4.py -- scenario drivers for the source-derived v4 model.
 
 THIS IS THE OUTPUT OF AN ABSTRACT MODEL, NOT A MEASUREMENT OF A DEPLOYMENT.
 
-Uses rp_model.py (two-peer, source-faithful retransmission state machine,
+Uses rp_model.py (two-peer, source-derived retransmission state machine,
 split OSK writes, asynchronous write pipeline, WG keypair replay).
 
 Scenarios
@@ -1326,7 +1326,7 @@ def build_meta(seed, runs_a, runs_b, smoke, elapsed, constants_extra=None,
     meta = {
         "script": "data/sim_v4.py",
         "model": "data/rp_model.py",
-        "model_name": "source-faithful two-peer Rosenpass/WireGuard refresh model (v4)",
+        "model_name": "source-derived two-peer Rosenpass/WireGuard refresh model (v4)",
         "warning": "output of an abstract model, not a measurement of a deployment",
         "seed": seed,
         "smoke": bool(smoke),

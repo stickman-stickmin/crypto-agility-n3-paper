@@ -8,16 +8,18 @@
 %          (commit 512fe426be9281366d92a910d391fe8ddd72bd10);
 %    (ii)  a ProVerif 2.05 query-sensitivity check (model self-check, NOT a
 %          refinement of the Rust code) -- Appendix A;
-%    (iii) a source-faithful, two-peer discrete-event simulation of an
+%    (iii) a source-derived, two-peer discrete-event simulation of an
 %          explicitly stated abstract model (NOT a measurement);
 %    (iv)  a Lean 4 development of finite counting arithmetic (NOT a
 %          cryptographic proof) -- Appendix A;
-%    (v)   six experiments E1--E6 on ONE host in two network namespaces,
-%          measuring a handful of intervals and nothing else.
+%    (v)   seven experiments E1--E7 on ONE host in network namespaces:
+%          intervals (E1--E6), and the real binary behind a logging loss relay
+%          (E7).
 %
-%  Every proportion, hour figure and count in the prose or in a caption is a
-%  macro from generated/numbers.tex, emitted by tables/make_numbers.py from the
-%  committed artefacts.  No number is typed by hand.
+%  Every measured or derived number in the prose or in a caption is a macro
+%  from generated/numbers.tex, emitted by tables/make_numbers.py from the
+%  committed artefacts; only source/protocol constants (120/130/180 s, message
+%  sizes) are written directly.
 % =========================================================================
 \documentclass[journal]{IEEEtran}
 
@@ -71,8 +73,8 @@ Observability in Hybrid\\ WireGuard--Rosenpass VPNs}
 
 \begin{IEEEkeywords}
 crypto-agility, post-quantum cryptography, WireGuard, Rosenpass, key
-rotation, key lifecycle, observability, downgrade resistance, discrete-event
-simulation
+key rotation, key lifecycle, observability, fail-closed semantics,
+packet-loss experiments, discrete-event simulation
 \end{IEEEkeywords}
 
 \input{sections/introduction}

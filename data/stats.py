@@ -4,7 +4,7 @@
 
 WHY THIS FILE EXISTS
     The v4 paper treated every refresh cycle as an independent Bernoulli
-    trial and quoted cycle-level Wilson intervals (review.md item 6).  Cycles
+    trial and quoted cycle-level Wilson intervals (external review of v8, item 6).  Cycles
     from one one-hour run share the channel history, the crash schedule and
     the RNG stream, so the independent unit is the *run* (a cluster), not the
     cycle.  For a zero cell the difference is not cosmetic: 0/29,000 cycles

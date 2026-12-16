@@ -1,0 +1,32 @@
+% Supplementary tables for the TDSC submission.
+% Build from this directory: pdflatex main.tex (once; no bibliography here).
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{array}
+\newcommand{\RP}{\textsc{Rosenpass}}
+\newcommand{\WG}{\textsc{WireGuard}}
+\newcommand{\OSK}{\textsc{osk}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Treq}{T_{\mathrm{rekey}}}
+\newcommand{\Trej}{T_{\mathrm{reject}}}
+\newcommand{\Btwo}{B_{2}}
+\input{../paper/generated/numbers.tex}
+\title{Supplementary Tables\\\large Fail-Closed but Unobserved}
+\date{}
+\begin{document}
+\maketitle
+\noindent Table S1 is the line-pinned source-evidence table; Tables S2--S4 are
+the Scenario-A and sensitivity tables moved out of the main paper. All values
+come from the committed artefacts via \code{paper/tables/make\_numbers.py} and
+\code{make\_tables.py}.
+\setcounter{table}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\input{../paper/tables/tab_sources}
+\input{../paper/tables/tab_sens}
+\input{../paper/tables/tab_burst}
+\input{../paper/tables/tab_sensitivity}
+\end{document}

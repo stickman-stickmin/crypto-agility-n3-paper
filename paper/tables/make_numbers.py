@@ -16,7 +16,7 @@ Sources (all under repo/):
     data/sim_v4_summary.json       metadata, config labels, checks
     experiments/results/summary.json  raw E1-E6 values (owned by exp)
 
-Statistical rules (see notes/stats-audit.md and data/stats.py):
+Statistical rules (see data/stats.py):
   * the independent unit of Scenario A is the one-hour run (cluster);
   * rates are erased cycles / cycles with a run-level cluster bootstrap 95%
     percentile CI (2,000 resamples, seed 20261213);
@@ -144,7 +144,7 @@ def pct_ci(mean, lo, hi, nd=2):
 # ==========================================================================
 def _norm_arm(v):
     s = (v or "").strip().lower()
-    if s in ("src", "source", "stage", "staged", "source-faithful",
+    if s in ("src", "source", "stage", "staged", "source-derived",
              "source_faithful"):
         return "src"
     if s in ("epoch", "coarse", "coarse-epoch"):
@@ -1040,7 +1040,7 @@ def build_macros():
     vals["numThirtyWinMax"] = fl(w["max"], 1) if w["max"] is not None else "??"
     vals["numThirtyZeroWinPct"] = fl(w["zero_pct"], 1) if w["zero_pct"] is not None else "??"
     # observed maxima at the high-loss cells (W is not structurally capped at
-    # 60 s with split session creation; see notes/stats-report.md)
+    # 60 s with split session creation; see the statistical notes in data/stats.py)
     for tag, p, ch, beta in (("Forty", 0.40, "independent", None),
                              ("Fifty", 0.50, "independent", None)):
         c = A.select("src", ch, p=p, beta=beta,
@@ -1069,6 +1069,8 @@ def build_macros():
         a0 = p0.attempts()
         vals["numPZeroAttMean"] = (fl(a0["total"], 2)
                                    if a0["total"] is not None else "??")
+        vals["numPZeroAttPerMsg"] = (fl(a0["total"] / 4.0, 2)
+                                     if a0["total"] is not None else "??")
         for key, mkey in (("numPZeroAttHello", "hello"),
                           ("numPZeroAttResp", "resp"),
                           ("numPZeroAttConf", "conf"),
@@ -1100,6 +1102,10 @@ def build_macros():
         cs = c.summary()
         vals["numBurst%sErased" % tag] = fint(cs["k"])
         vals["numBurst%sCycles" % tag] = fint(cs["N"])
+        if tag == "Eighty":
+            vals["numBurstEightyRatePct"] = pct(cs["rate"], 2)
+    vals["numBurstTenUpS"] = fl(10.0 * (1.0 - 0.30) / 0.30, 1)
+    vals["numBurstTenCycleS"] = fl(10.0 / 0.30, 1)
     b10 = burst30_10.summary() if burst30_10.R else None
     if b10:
         vals["numBurstTenAttHello"] = fl(b10["att_hello"], 2) if b10["att_hello"] is not None else "??"
@@ -1151,6 +1157,22 @@ def build_macros():
         vals["numPerstage%sCycles" % tag] = fint(cs["N"])
         vals["numPerstage%sRatePct" % tag] = pct(
             cs["rate"], 3 if cs["rate"] < 0.01 else 2)
+
+    # derived ratio macros (replaces hand-typed multiples in the prose)
+    try:
+        src30 = A.select("src", "independent", p=0.30).summary()
+        src50 = A.select("src", "independent", p=0.50).summary()
+        ps50 = A.select("perstage", "independent", p=0.50).summary()
+        ep30 = A.select("epoch", "independent", p=0.30).summary()
+        ep50 = A.select("epoch", "independent", p=0.50).summary()
+        vals["numPerstageFactorFifty"] = fl(src50["rate"] / ps50["rate"], 0)
+        vals["numEpochFactorThirty"] = fl(ep30["rate"] / src30["rate"], 0)
+        vals["numEpochFactorFifty"] = fl(ep50["rate"] / src50["rate"], 0)
+    except Exception as exc:
+        warn("derived ratio macros unavailable: %s" % exc)
+        for key in ("numPerstageFactorFifty", "numEpochFactorThirty",
+                    "numEpochFactorFifty"):
+            vals[key] = "??"
 
     # ---------------- Scenario B: baseline
     def need(x):
@@ -1457,6 +1479,64 @@ def build_macros():
              "are ??")
     else:
         vals.update(_experiment_macros(exp))
+
+    # ---------------- E7 (experiments/results/e7/summary.json)
+    e7p = REPO / "experiments" / "results" / "e7" / "summary.json"
+    for _k in ("numESevenCleanPkts", "numESevenCleanEach",
+               "numESevenCleanInterval", "numESevenHelloRetry",
+               "numESevenRespRetry", "numESevenConfRetry",
+               "numESevenEmptyRetry", "numESevenEmptyAck",
+               "numESevenTargetedExchangesPerSide", "numESevenInstances",
+               "numESevenLongCycles", "numESevenLongErased",
+               "numESevenLongEraseEvents", "numESevenLongRatePct",
+               "numESevenLongRateLo", "numESevenLongRateHi",
+               "numESevenLongMinutes"):
+        vals.setdefault(_k, "??")
+    try:
+        e7 = json.loads(e7p.read_text(encoding="utf-8"))
+        cl = e7.get("clean", {})
+        tg = e7.get("targeted", {})
+        lg = e7.get("long", {})
+        vals["numESevenCleanPkts"] = fint(cl.get("cycle_packets", 0))
+        cnts = cl.get("cycle_counts", {})
+        if cnts:
+            vals["numESevenCleanEach"] = fint(max(cnts.values()))
+        if cl.get("cycle_interval_s") is not None:
+            vals["numESevenCleanInterval"] = fl(cl["cycle_interval_s"], 1)
+        for key, macro in (("InitHello", "numESevenHelloRetry"),
+                           ("RespHello", "numESevenRespRetry"),
+                           ("InitConf", "numESevenConfRetry"),
+                           ("EmptyData", "numESevenEmptyRetry")):
+            t = tg.get(key, {})
+            v = t.get("next_same_type_gap_s")
+            if key == "EmptyData":
+                v = t.get("next_initconf_gap_s")
+            if key == "RespHello":
+                v = t.get("next_inithello_gap_s")
+            if v is not None:
+                vals[macro] = fl(v, 2)
+        emp = tg.get("EmptyData", {})
+        if emp.get("next_emptydata_gap_s") is not None:
+            vals["numESevenEmptyAck"] = fl(emp["next_emptydata_gap_s"], 2)
+        ex = [tg[k].get("exchanges_a") for k in tg if tg[k].get("exchanges_a")]
+        if ex:
+            vals["numESevenTargetedExchangesPerSide"] = fint(min(ex))
+        if lg.get("n_instances"):
+            vals["numESevenInstances"] = fint(lg["n_instances"])
+        if lg.get("cycles"):
+            vals["numESevenLongCycles"] = fint(lg["cycles"])
+            vals["numESevenLongErased"] = fint(lg["erased_cycles"])
+            vals["numESevenLongEraseEvents"] = fint(lg["erasure_events"])
+            vals["numESevenLongRatePct"] = fl(100.0 * lg["erased_cycles"] / lg["cycles"], 2)
+            lo, hi = lg.get("rate_wilson95", [0, 0])
+            vals["numESevenLongRateLo"] = fl(lo, 2)
+            vals["numESevenLongRateHi"] = fl(hi, 2)
+            if lg.get("n_instances"):
+                vals["numESevenLongMinutes"] = fl(
+                    lg.get("total_run_seconds", 0.0) /
+                    lg["n_instances"] / 60.0, 1)
+    except Exception as exc:
+        warn("E7 summary unavailable: %s" % exc)
 
     # ---------------- extra caption/diagnostic macros (letters only)
     vals.setdefault("numWinFloor", "1.5")

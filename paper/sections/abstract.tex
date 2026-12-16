@@ -1,28 +1,23 @@
 \begin{abstract}
 Post-quantum migration makes key rotation a runtime property: a deployed system
 must replace key material on a schedule, and an operator must be able to tell
-when replacement stops. We study that property for a documented hybrid design,
-\WG{} with \RP{} v0.2.3 at a pinned commit. Separating the \RP{} output session
-key (\OSK), the configured \WG{} pre-shared key (PSK), and the kernel transport
-keypair yields three corrections to a natural reading of the composition.
-(i)~Erasure is fail-closed only on successful writes and acts only on the PSK:
-the installed keypair keeps carrying traffic until \WG{}'s rejection deadline,
-so an outage arrives up to $180$\,s after the erasure, not at it.
-(ii)~The keypair age is bounded by \WG{}, but the \OSK{} age and the composition
-age $\kappa$ are not: when both daemons stop, the last shared \OSK{} stays
-configured and both ages grow without bound while the tunnel stays up; when only
-one stops, the survivor's erasure converts the fault into an outage within two
-keypair lifetimes.
-(iii)~The source's retransmission state machine is not per-stage: only
-\code{InitHello} and \code{InitConf} are stored and retransmitted; a lost
+when replacement stops. We study key-refresh agility for \WG{} with \RP{}
+v0.2.3 at a pinned commit. Separating the \RP{} output session key (\OSK), the
+configured \WG{} pre-shared key (PSK), and the kernel transport keypair yields
+three corrections to a natural reading of the composition. (i)~Erasure is
+fail-closed only on successful writes and acts on the PSK, not the data plane:
+the installed keypair keeps carrying traffic until \WG{}'s $180$\,s rejection
+deadline, so an outage arrives up to $180$\,s after the erasure. (ii)~The
+keypair age is bounded by \WG{}, but the \OSK{} and composition ages are not:
+when both daemons stop, or when a daemon restarts and cannot complete a fresh
+handshake, the last shared \OSK{} stays configured and both ages grow without
+bound while the tunnel forwards. (iii)~The retransmission machine is not
+per-stage: only \code{InitHello} and \code{InitConf} are stored; a lost
 \code{RespHello} is recovered by the next \code{InitHello} without resetting
-its backoff. We test each loss position with scripted traces and rebuild a
-source-faithful simulation; independent loss at $30\%$ produced
-\numThirtyErased\ erasures in \numThirtyCycles\ cycles, while $0$--$10\%$
-produced none in \numZeroCycles\ cycles per level, reported with a run-level
-upper bound rather than called unreachable. Six single-host namespace
-experiments (E1--E6) measure the intervals, including repeated trials, both
-initiation directions, back-to-back writes, and a both-daemons-stopped window.
-The implementation fails composition-boundedness and observability: no surface
-reports the composition age.
+its backoff. A source-derived abstract model gives the event-order costs, with
+absolute rates labelled as model results; four composition experiments, two
+isolating micro-experiments, and a packet-level loss experiment on the real
+binary test interval order, retransmission and erasure. The implementation fails
+composition-boundedness once daemons can stop or restart or writes can fail,
+and it fails observability: no surface reports the composition age.
 \end{abstract}

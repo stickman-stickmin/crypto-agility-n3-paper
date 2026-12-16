@@ -1,0 +1,350 @@
+{
+ "_notes": {
+  "clean": "two consecutive clean handshakes behind the logging relay, one-way delay 0.5 s; counts from packets.csv grouped by idle gap >30 s",
+  "long": "burst channel mean down beta, mean up beta*(1-p)/p, stationary initial phase; cycles are intervals between B completions (responder accepts InitConf), with one final open cycle; erased cycle = cycle containing at least one daemon 'Erasing outdated key' event",
+  "targeted": "first occurrence of the named message type dropped; daemon events stamped by the monitor poll (<=poll interval)"
+ },
+ "_schema": "e7-v1",
+ "clean": {
+  "cycle_counts": {
+   "EmptyData": 2,
+   "InitConf": 2,
+   "InitHello": 2,
+   "RespHello": 2
+  },
+  "cycle_initial_packets": 8,
+  "cycle_interval_s": 131.08635210990906,
+  "cycle_packets": 8,
+  "cycle_start_gap_s": 131.0897979736328,
+  "handshakes": [
+   {
+    "counts": {
+     "EmptyData": 2,
+     "InitConf": 2,
+     "InitHello": 2,
+     "RespHello": 2
+    },
+    "durations": {
+     "span_s": 1.8339149951934814
+    },
+    "t_first": 1797340588.28984,
+    "t_first_initconf": 1797340589.301607,
+    "t_last": 1797340590.123755,
+    "total": 8
+   },
+   {
+    "counts": {
+     "EmptyData": 2,
+     "InitConf": 2,
+     "InitHello": 2,
+     "RespHello": 2
+    },
+    "durations": {
+     "span_s": 1.9599101543426514
+    },
+    "t_first": 1797340719.379638,
+    "t_first_initconf": 1797340720.387959,
+    "t_last": 1797340721.339548,
+    "total": 8
+   }
+  ],
+  "present": true
+ },
+ "long": {
+  "cycles": 55,
+  "erased_cycles": 8,
+  "erasure_events": 16,
+  "instances": [
+   {
+    "a_exchanges_after_loss": 14,
+    "b_exchanges_after_loss": 14,
+    "beta": 80.0,
+    "completion_times_rel_s": [
+     190.3,
+     321.5,
+     452.5,
+     583.5,
+     714.5,
+     845.8,
+     1027.7,
+     1159.0,
+     1290.0,
+     1433.9,
+     1595.9,
+     1727.0,
+     1858.2,
+     2025.7
+    ],
+    "completions": 14,
+    "cycle_duration_mean_s": 145.1,
+    "cycle_duration_median_s": 131.3,
+    "cycles": 15,
+    "delay": 0.5,
+    "erased_cycles": 2,
+    "erasure_events": 4,
+    "erasure_events_a": 2,
+    "erasure_events_b": 2,
+    "erasure_times_rel_s": [
+     179.3,
+     180.1,
+     1025.2,
+     1025.8
+    ],
+    "instance": 0,
+    "loss": 0.3,
+    "present": true,
+    "run_seconds": 2176.4,
+    "seed": 20261215,
+    "t_end": 1797342979.82,
+    "t_loss_start": 1797340803.374
+   },
+   {
+    "a_exchanges_after_loss": 10,
+    "b_exchanges_after_loss": 10,
+    "beta": 80.0,
+    "completion_times_rel_s": [
+     130.9,
+     262.1,
+     393.3,
+     524.3,
+     655.4,
+     786.5,
+     965.0,
+     1159.6,
+     1794.2,
+     2084.3
+    ],
+    "completions": 10,
+    "cycle_duration_mean_s": 197.9,
+    "cycle_duration_median_s": 131.2,
+    "cycles": 11,
+    "delay": 0.5,
+    "erased_cycles": 3,
+    "erasure_events": 6,
+    "erasure_events_a": 3,
+    "erasure_events_b": 3,
+    "erasure_times_rel_s": [
+     1144.4,
+     1145.0,
+     1339.2,
+     1339.8,
+     1973.9,
+     1974.5
+    ],
+    "instance": 1,
+    "loss": 0.3,
+    "present": true,
+    "run_seconds": 2176.5,
+    "seed": 20261216,
+    "t_end": 1797342979.82,
+    "t_loss_start": 1797340803.353
+   },
+   {
+    "a_exchanges_after_loss": 14,
+    "b_exchanges_after_loss": 14,
+    "beta": 80.0,
+    "completion_times_rel_s": [
+     130.9,
+     262.1,
+     393.3,
+     543.4,
+     855.0,
+     986.3,
+     1117.2,
+     1248.4,
+     1379.3,
+     1553.9,
+     1685.0,
+     1816.1,
+     1947.2,
+     2078.4
+    ],
+    "completions": 14,
+    "cycle_duration_mean_s": 145.1,
+    "cycle_duration_median_s": 131.2,
+    "cycles": 15,
+    "delay": 0.5,
+    "erased_cycles": 1,
+    "erasure_events": 2,
+    "erasure_events_a": 1,
+    "erasure_events_b": 1,
+    "erasure_times_rel_s": [
+     722.9,
+     723.7
+    ],
+    "instance": 2,
+    "loss": 0.3,
+    "present": true,
+    "run_seconds": 2176.5,
+    "seed": 20261217,
+    "t_end": 1797342979.82,
+    "t_loss_start": 1797340803.358
+   },
+   {
+    "a_exchanges_after_loss": 13,
+    "b_exchanges_after_loss": 13,
+    "beta": 80.0,
+    "completion_times_rel_s": [
+     131.0,
+     262.1,
+     417.9,
+     575.5,
+     706.5,
+     837.7,
+     1087.5,
+     1218.6,
+     1349.5,
+     1518.2,
+     1829.4,
+     1960.3,
+     2091.5
+    ],
+    "completions": 13,
+    "cycle_duration_mean_s": 155.5,
+    "cycle_duration_median_s": 131.1,
+    "cycles": 14,
+    "delay": 0.5,
+    "erased_cycles": 2,
+    "erasure_events": 4,
+    "erasure_events_a": 2,
+    "erasure_events_b": 2,
+    "erasure_times_rel_s": [
+     1017.3,
+     1017.8,
+     1697.6,
+     1698.2
+    ],
+    "instance": 3,
+    "loss": 0.3,
+    "present": true,
+    "run_seconds": 2176.4,
+    "seed": 20261218,
+    "t_end": 1797342979.82,
+    "t_loss_start": 1797340803.374
+   }
+  ],
+  "n_instances": 4,
+  "rate": 0.14545454545454545,
+  "rate_pct": 14.545454545454545,
+  "rate_wilson95": [
+   7.559289147759303,
+   26.160912931452273
+  ],
+  "total_run_seconds": 8705.8
+ },
+ "targeted": {
+  "EmptyData": {
+   "drop": {
+    "dir": "BtoA",
+    "drops": 1,
+    "msg_type": "EmptyData",
+    "size": 64,
+    "t": 1797340572.700797
+   },
+   "drop_to_b_completion_event_s": 0.06757283210754395,
+   "exchanges_a": 1,
+   "exchanges_b": 1,
+   "final_fp_a": "541bfeb10a78c788",
+   "final_fp_b": "541bfeb10a78c788",
+   "final_psk_equal": true,
+   "first_b_completion_event": 1797340572.76837,
+   "next_emptydata_gap_s": 0.31840991973876953,
+   "next_initconf_gap_s": 0.7298920154571533,
+   "next_same_type_gap_s": 0.31840991973876953,
+   "packet_counts": {
+    "AtoB:InitConf": 3,
+    "AtoB:InitHello": 2,
+    "BtoA:EmptyData": 3,
+    "BtoA:RespHello": 2
+   },
+   "packets_total": 10,
+   "present": true
+  },
+  "InitConf": {
+   "drop": {
+    "dir": "AtoB",
+    "drops": 1,
+    "msg_type": "InitConf",
+    "size": 176,
+    "t": 1797340567.125726
+   },
+   "drop_to_b_completion_event_s": 1.090014934539795,
+   "exchanges_a": 1,
+   "exchanges_b": 1,
+   "final_fp_a": "31dccaf8b96735b7",
+   "final_fp_b": "31dccaf8b96735b7",
+   "final_psk_equal": true,
+   "first_b_completion_event": 1797340568.215741,
+   "next_emptydata_gap_s": 0.8861830234527588,
+   "next_initconf_gap_s": 0.3836519718170166,
+   "next_resphello_gap_s": 0.3647420406341553,
+   "next_same_type_gap_s": 0.3836519718170166,
+   "packet_counts": {
+    "AtoB:InitConf": 3,
+    "AtoB:InitHello": 3,
+    "BtoA:EmptyData": 2,
+    "BtoA:RespHello": 3
+   },
+   "packets_total": 11,
+   "present": true
+  },
+  "InitHello": {
+   "drop": {
+    "dir": "AtoB",
+    "drops": 1,
+    "msg_type": "InitHello",
+    "size": 1092,
+    "t": 1797340555.551701
+   },
+   "drop_to_b_completion_event_s": 2.15195894241333,
+   "exchanges_a": 1,
+   "exchanges_b": 1,
+   "final_fp_a": "95d2d48908b9f31d",
+   "final_fp_b": "95d2d48908b9f31d",
+   "final_psk_equal": true,
+   "first_b_completion_event": 1797340557.70366,
+   "next_emptydata_gap_s": 1.9861629009246826,
+   "next_initconf_gap_s": 1.4795188903808594,
+   "next_inithello_gap_s": 0.46955204010009766,
+   "next_resphello_gap_s": 0.9760849475860596,
+   "next_same_type_gap_s": 0.46955204010009766,
+   "packet_counts": {
+    "AtoB:InitConf": 2,
+    "AtoB:InitHello": 3,
+    "BtoA:EmptyData": 2,
+    "BtoA:RespHello": 2
+   },
+   "packets_total": 9,
+   "present": true
+  },
+  "RespHello": {
+   "drop": {
+    "dir": "BtoA",
+    "drops": 1,
+    "msg_type": "RespHello",
+    "size": 1132,
+    "t": 1797340561.555154
+   },
+   "drop_to_b_completion_event_s": 1.5498318672180176,
+   "exchanges_a": 1,
+   "exchanges_b": 1,
+   "final_fp_a": "a94afdb376820e96",
+   "final_fp_b": "a94afdb376820e96",
+   "final_psk_equal": true,
+   "first_b_completion_event": 1797340563.104986,
+   "next_emptydata_gap_s": 1.3758678436279297,
+   "next_initconf_gap_s": 0.8719849586486816,
+   "next_inithello_gap_s": 0.60188889503479,
+   "next_resphello_gap_s": 0.36616086959838867,
+   "next_same_type_gap_s": 0.36616086959838867,
+   "packet_counts": {
+    "AtoB:InitConf": 2,
+    "AtoB:InitHello": 3,
+    "BtoA:EmptyData": 2,
+    "BtoA:RespHello": 3
+   },
+   "packets_total": 10,
+   "present": true
+  }
+ }
+}

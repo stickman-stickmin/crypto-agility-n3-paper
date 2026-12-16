@@ -1,0 +1,56 @@
+{
+ "instance": 2,
+ "mode": "clean",
+ "out": "/tmp/e7-clean0",
+ "argv": [
+  "/tmp/e7_loss_relay.py",
+  "--mode",
+  "clean",
+  "--cycles",
+  "2",
+  "--out",
+  "/tmp/e7-clean0",
+  "--instance",
+  "2"
+ ],
+ "seed": 20261215,
+ "delay": 0.5,
+ "loss": 0.5,
+ "beta": 80.0,
+ "dropfirst": "",
+ "t_start": 1797340587.3412418,
+ "namespaces": [
+  "e72a",
+  "e72b",
+  "e72r"
+ ],
+ "underlay": {
+  "A": "10.102.0.1",
+  "B": "10.102.1.1",
+  "R_a": "10.102.0.2",
+  "R_b": "10.102.1.2"
+ },
+ "tunnel": {
+  "A": "10.102.3.1",
+  "B": "10.102.3.2"
+ },
+ "daemon_verbosity": "Verbose",
+ "rust_log": "info",
+ "config": "single-initiator (B has no endpoint) via relay",
+ "t_cycle_start": 1797340590.1034346,
+ "t_cycle_end": 1797340720.900025,
+ "final_psk_fp": [
+  "37c08e5fcea1a1a0",
+  "37c08e5fcea1a1a0"
+ ],
+ "b_exchanges": [
+  1797340590.1034346,
+  1797340720.900025
+ ],
+ "a_exchanges": [
+  1797340589.3438349,
+  1797340720.5862238
+ ],
+ "a_erases": [],
+ "b_erases": []
+}

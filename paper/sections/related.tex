@@ -1,78 +1,59 @@
 \section{Related Work}
 \label{s:related}
 
-\emph{KEM combiners and binding.} Combiners are a settled area, but the results
-are construction-specific: Giacon, Heuer and Poettering give named combiners
-with IND-CCA bounds~\cite{giacon2018kem}, and X-Wing's post-quantum result
-assumes ML-KEM-768 is IND-CCA and that SHA3-256 is a pseudorandom function; its
-classical result is proved in the ROM and additionally uses ciphertext
-second-preimage resistance~\cite{barbosa2024xwing}. The dual-PRF notion is from
-a different line of work~\cite{aviram2022combiners}; we invoke it only as the
-name for the known-key, secret-message extraction step that a PRF assumption
-does not cover. Recent work sharpens the case that KEM-based handshakes need
-more than IND-CCA: Cremers, Dax and Medinger formalise KEM binding properties
-and automate their analysis in Tamarin~\cite{cremers2024kem}, and Hashimoto et
-al.\ revisit PQ-WireGuard in light of those binding issues, redesigning it
-around a reinforced KEM~\cite{hashimoto2026pqwireguard}. Our claim is not a
-combiner theorem: we observe that the deployed schedule is a sequential
-keyed-MAC chain whose first secret enters under an adversary-known chaining
-value, state the extraction assumption that would close the gap, and stop there.
+\emph{KEM combiners and binding.} Giacon, Heuer and Poettering give named
+combiners with IND-CCA bounds~\cite{giacon2018kem}; X-Wing's post-quantum
+result assumes ML-KEM-768 is IND-CCA and SHA3-256 a PRF, and its classical
+result additionally uses ciphertext second-preimage
+resistance~\cite{barbosa2024xwing}. The dual-PRF notion comes from a different
+line~\cite{aviram2022combiners}; we invoke it only as the name for the
+known-key, secret-message extraction step a PRF assumption does not cover.
+Cremers, Dax and Medinger formalise KEM binding
+properties~\cite{cremers2024kem}, and Hashimoto et al.\ revisit PQ-WireGuard
+around a reinforced KEM~\cite{hashimoto2026pqwireguard}. We state the
+extraction assumption that would close the gap in our sequential chain and stop
+(Appendix~\ref{app:formal}).
 
-\emph{Key rotation, updatable encryption, PCS, and key management.} Key rotation
-and post-compromise security have their own literature, notably updatable
-encryption with post-compromise security~\cite{lehmann2018updatable}. That work
-assumes a mechanism that owns and performs the update; our question is lower in
-the stack:
-what a refresh daemon actually installs, where its timers live, and whether the
+\emph{Key rotation, updatable encryption, PCS, and key management.} Updatable
+encryption with post-compromise security assumes a mechanism that owns and
+performs the update~\cite{lehmann2018updatable}; our question is lower in the
+stack: what a refresh daemon installs, where its timers live, and whether the
 resulting state is observable. Key-management guidance supplies the vocabulary
 of cryptoperiods and retirement; HKDF supplies the PRF-and-extractor language
-for the key schedule~\cite{rfc5869}. None of these treats the case in which the
-component that rotates a key is not
-the component that uses it; we are not aware of a published lifecycle audit of
-the \RP{} composition.
+for the key schedule~\cite{rfc5869}.
 
 \emph{WireGuard, post-quantum variants, and Rosenpass.} The protocol is
-specified in~\cite{donenfeld2017wireguard}, and its message format and timers
-are documented by the project~\cite{wireguardprotocol}; its cryptographic core
-has been analysed computationally by Dowling and
-Paterson~\cite{dowling2018wireguard} and mechanically verified by Lipp, Blanchet
-and Bhargavan~\cite{lipp2019wireguard}, including the PSK mixing that \RP{}
-relies on. Those results establish what a \WG{} session guarantees \emph{given}
-a PSK; our question is who supplies the PSK and what happens when the supplier
-stops. Post-quantum variants change the handshake
-rather than wrapping the PSK: PQ-WireGuard replaces the key exchange with
-KEMs~\cite{pqwireguard2020}, and the redesign above alters the KEM
-interface~\cite{hashimoto2026pqwireguard}. \RP{} keeps the \WG{} handshake and
-rotates the PSK from outside. Its design is documented in the project
-whitepaper~\cite{varner2025rosenpass}, and a symbolic analysis ships with the
-pinned implementation~\cite{rosenpass2026analysis,rosenpass2026code}; neither
-covers the lifecycle semantics or operations surface studied here.
+specified in~\cite{donenfeld2017wireguard}, its message format and timers are
+documented by the project~\cite{wireguardprotocol}, and its cryptographic core
+has been analysed by Dowling and Paterson~\cite{dowling2018wireguard} and
+mechanically verified by Lipp, Blanchet and Bhargavan~\cite{lipp2019wireguard},
+including the PSK mixing~\RP{} relies on. Those results establish what a \WG{}
+session guarantees \emph{given} a PSK; ours is who supplies the PSK and what
+happens when the supplier stops. PQ-WireGuard replaces the key exchange with
+KEMs~\cite{pqwireguard2020}; \RP{} keeps the \WG{} handshake and rotates the PSK
+from outside. Its design is in the project whitepaper~\cite{varner2025rosenpass},
+and a symbolic analysis ships with the pinned
+implementation~\cite{rosenpass2026analysis,rosenpass2026code}; neither covers
+the lifecycle semantics or operations surface studied here.
 
 \emph{External key daemons: IKEv2, IPsec, and the SAD.} The closest operational
-analogue is the IPsec architecture, where a control plane (IKEv2~\cite{rfc7296})
-negotiates and rekeys security associations held in the data plane's Security
-Association Database~\cite{rfc4301}, with deployment guidance for IPsec/IKE and
-their SAs in NIST SP~800-77 Rev.~1~\cite{nist2024sp80077}. IKEv2 also
-standardises post-quantum PSK mixing inside its own key
-schedule~\cite{rfc8784}; there the PSK is consumed by the same negotiation state
-machine that installs the SAs. In \RP{} the join is a local \code{wg set} write
-into the kernel, which \WG{} neither acknowledges nor reports, and the timer
-lives in a separate user-space process. That ownership split, rather than the
-choice of primitives, is the axis this paper argues about.
+analogue is IPsec, where a control plane (IKEv2~\cite{rfc7296}) negotiates and
+rekeys security associations held in the data plane's Security Association
+Database~\cite{rfc4301}, with deployment guidance in NIST SP~800-77
+Rev.~1~\cite{nist2024sp80077}. IKEv2 also standardises post-quantum PSK mixing
+inside its own key schedule~\cite{rfc8784}; there the PSK is consumed by the
+same negotiation state machine that installs the SAs. In \RP{} the join is a
+local \code{wg set} write into the kernel, which \WG{} neither acknowledges nor
+reports, and the timer lives in a separate user-space process.
 
-\emph{Crypto-agility and migration.} Agility as a formal property goes back to
-Acar et al., who relate it to circular encryption~\cite{acar2010agility}. The
-standards literature asks for managed migration rather than merely specified
-algorithms: the IETF's agility guidance~\cite{rfc7696}, NIST's crypto-agility
-white paper~\cite{nist2025cswp39upd1}, and NIST's KEM
+\emph{Crypto-agility, migration, and verification.} Agility as a formal property
+goes back to Acar et al.~\cite{acar2010agility}. Standards work asks for managed
+migration: the IETF's agility guidance~\cite{rfc7696}, NIST's crypto-agility
+white paper~\cite{nist2025cswp39upd1}, and KEM
 recommendations~\cite{alagic2025kem}, with FIPS~203 fixing
-ML-KEM~\cite{nist2024fips203}. On the code-based leg, Classic McEliece was not
-selected in the fourth round, which is the concrete reason to ask what happens
-to a two-family hybrid when one family is retired.
-
-\emph{Symbolic and mechanised verification.} Our ProVerif model is a
-query-sensitivity check, not a refinement, and our Lean development is finite
-counting arithmetic~\cite{proverif}; \RP{}'s own symbolic analysis is broader on
-the handshake and has no lifecycle objects~\cite{rosenpass2026analysis}. No
-computational framework is instantiated here, and no claim depends on the two
-non-peer-reviewed 2026 assessments~\cite{cirg2026lattice,aumasson2026pq}.
+ML-KEM~\cite{nist2024fips203}; on the code-based leg, Classic McEliece was not
+selected in the fourth round. Our ProVerif model is a query-sensitivity check,
+not a refinement, and our Lean development is finite counting
+arithmetic~\cite{proverif}; \RP{}'s own symbolic analysis is broader on the
+handshake and has no lifecycle objects~\cite{rosenpass2026analysis}. No
+computational framework is instantiated here.

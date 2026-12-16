@@ -5,7 +5,6 @@
 Outputs (all in paper/tables/):
     tab_sens.tex         Scenario A, independent-loss scan (source arm)
     tab_burst.tex        Scenario A, burst-length scan, phase, per-stage attempts
-    tab_delta.tex        source-faithful arm vs epoch arm at p=30%, 50%
     tab_sim.tex          Scenario B, 14 configurations, 24 h budget with CIs
     tab_sensitivity.tex  downtime sigma and write-pipeline sensitivity
     tab_experiments.tex  E1-E6 summary (Measured filled from macros)
@@ -111,11 +110,11 @@ def tab_sens(A):
 
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
-\caption{Scenario~A, source-faithful arm: \numRunsA{} one-hour runs per cell;
+\caption{Scenario~A, source-derived arm: \numRunsA{} one-hour runs per cell;
 erased cycles, runs with an erasure, rate [run-level cluster bootstrap $95\%$
 CI], mean/$p_{95}$/max $W$ per cycle, mean transmissions (``att.''). $W$: earliest
 retirement to next completion or first erasure; floor \numWinFloor\,s, nominal
-ceiling \numWinCap\,s $=\Trej-\Treq$; observed max $60.0$\,s up to $p=40\%$,
+ceiling \numWinCap\,s $=\Trej-\Treq$; observed max \numFortyWinMax\,s up to $p=40\%$,
 \numFiftyWinMax\,s at $p=50\%$. At $p=0$: \numPZeroAttMean{} transmissions
 ($L=0.5$\,s exceeds the first retry delay). Pointwise within-model intervals;
 data \code{scenario\_a\_*.csv}.}
@@ -175,8 +174,8 @@ def tab_burst(A):
 \caption{Scenario~A, bursty channel: $\beta$ scanned at $10$, $20$ and $30\%$
 loss; \numRunsBurst{} one-hour runs per cell, stationary phase. Entry:
 erased/cycles, runs with an erasure, rate [cluster bootstrap $95\%$ CI]. At
-$p=30\%$, $\beta=10$\,s: mean down $10$\,s, mean up $23.3$\,s, mean cycle
-$33.3$\,s. Phase and per-stage attempts are in the text; pointwise within-model
+$p=30\%$, $\beta=10$\,s: mean down $10$\,s, mean up \numBurstTenUpS\,s, mean cycle
+\numBurstTenCycleS\,s. Phase and per-stage attempts are in the text; pointwise within-model
 intervals; data \code{scenario\_a\_*.csv}.}
 \label{tab:burst}
 \centering
@@ -206,7 +205,7 @@ def tab_delta(A):
     rows = []
     zero_cells = []
     for p in (0.30, 0.50):
-        for arm, name in (("src", "source-faithful"),
+        for arm, name in (("src", "source-derived"),
                           ("perstage", "perstage"),
                           ("epoch", "epoch")):
             cs = _cell_or_die(A, arm=arm, channel="independent", p=p)
@@ -234,7 +233,7 @@ def tab_delta(A):
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
 \caption{Three retransmission readings at $30\%$ and $50\%$ independent loss
-(\numRunsA{} one-hour runs per cell): source-faithful (two-stage), perstage
+(\numRunsA{} one-hour runs per cell): source-derived (two-stage), perstage
 (the earlier v3 reading, responder retransmits \code{RespHello} on a timer),
 and epoch (one attempt = three messages, joint success $(1-p)^3$, monotone
 index). Rate: erased/cycles with run-level cluster bootstrap $95\%$ interval;
@@ -579,18 +578,19 @@ Data: \code{data/sensitivity\_v4\_runs.csv}.}
 # tab_experiments
 # ==========================================================================
 def tab_experiments(exp):
-    rows = r"""E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs (mean \numEOneOutageMean\,s); last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
+    rows = r"""E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs; last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
 E2: one daemon killed & Survivor erases, tunnel forwards one keypair lifetime, then stops; default logs empty. \emph{Falsifier}: no erasure, outage at the erasure, or nonzero logs. & Erase \numETwoEraseMin--\numETwoEraseMax\,s; down \numETwoWindowMin--\numETwoWindowMax\,s later (total \numETwoTotalMin--\numETwoTotalMax\,s); last hs \numETwoLastHsMin--\numETwoLastHsMax\,s before down; \numETwoLogBytes{} B logs \\
 E3: control port blocked on ingress & Same shape with both daemons alive; last handshake after the block; recovery within a handshake; logs empty. \emph{Falsifier}: outage before erasure, no recovery, or nonzero logs. & Erase \numEThreeEraseMin--\numEThreeEraseMax\,s; down \numEThreeTotalMin--\numEThreeTotalMax\,s after block; last hs \numEThreeHandshakeMin--\numEThreeHandshakeMax\,s before down; recovery \numEThreeRecoveryMin--\numEThreeRecoveryMax\,s; \numEThreeLogBytes{} B logs \\
 E4: write racing an in-flight handshake & Only an in-flight write costs one \WG{} rekey timeout; pre/post within baseline; no persistent half-open state. \emph{Falsifier}: extra retry in pre or post, no extra cost in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts, \numEFourHsDisagree{} epoch disagreements; \numEFourPingFail/\numEFourTrials{} ping failures incl.\ \numEFourBasePingFail/\numEFourBaseN{} baseline; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN, pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN; final check passes \\
 E5: back-to-back \code{wg set} & Request order does not determine the installed value; a delayed first write wins more often. \emph{Falsifier}: the newer write always wins in plain back-to-back trials. & Older value won \numEFivePlainK/\numEFivePlainN{} in plain trials (\numEFivePlainPct\%, 95\% Wilson \numEFivePlainLo--\numEFivePlainHi\%; blocks \numEFivePlainBlockMin--\numEFivePlainBlockMax/100); 50\,ms delay: \numEFiveDelayedK/\numEFiveDelayedN{} (\numEFiveDelayedPct\%); 200\,ms: \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} (\numEFiveDelayedTwoHundredPct\%) \\
-E6: both daemons stopped & Tunnel forwards, PSKs stay equal and unchanged, keypair advances, \OSK{} age exceeds $180$\,s; logs empty. \emph{Falsifier}: tunnel down, PSKs change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; last \OSK{} older than \numESixOskAgeS\,s; \numESixLogBytes{} B logs (\numESixRuns\ run) \\"""
+E6: both daemons stopped & Tunnel forwards, PSKs stay equal and unchanged, keypair advances, \OSK{} age exceeds $180$\,s; logs empty. \emph{Falsifier}: tunnel down, PSKs change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; last \OSK{} older than \numESixOskAgeS\,s; \numESixLogBytes{} B logs (\numESixRuns\ run) \\
+E7: real binary under logged loss & Two-stage retransmission and fail-closed erasure on real daemons; source order of Table~\ref{tab:loss}. \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, or second \OSK{} write after duplicate \code{InitConf}. & Clean: \numESevenCleanPkts{} transmissions (\numESevenCleanEach/type), completions \numESevenCleanInterval\,s apart; targeted drops recover with one exchange/side and equal PSKs (InitHello +\numESevenHelloRetry\,s, RespHello +\numESevenRespRetry\,s, InitConf +\numESevenConfRetry\,s, EmptyData ack +\numESevenEmptyAck\,s / InitConf retry +\numESevenEmptyRetry\,s); long burst (4 runs): \numESevenLongErased/\numESevenLongCycles{} cycles erased (\numESevenLongRatePct\%), \numESevenLongEraseEvents{} erasure events \\"""
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
-\caption{E1--E6 on one host (two namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
+\caption{E1--E7 on one host (namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
 Measured = macros from \code{experiments/results/summary.json}; ranges are
 per-run min--max ($n>1$); not a deployment distribution. E5 is a per-trial
-Wilson interval and a kernel micro-benchmark.}
+Wilson interval and a kernel micro-benchmark; E7 uses a userspace relay.}
 \label{tab:experiments}
 \centering
 \footnotesize
@@ -615,7 +615,6 @@ def main():
     outputs = {
         "tab_sens.tex": tab_sens(A),
         "tab_burst.tex": tab_burst(A),
-        "tab_delta.tex": tab_delta(A),
         "tab_sim.tex": tab_sim(B),
         "tab_experiments.tex": tab_experiments(exp),
     }

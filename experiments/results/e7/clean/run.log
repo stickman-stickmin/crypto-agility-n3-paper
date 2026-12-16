@@ -1,0 +1,4 @@
+1797340588.278 started daemons a=189136 b=189138 mode=clean delay=0.50 loss=0.500 beta=80.0 seed=20261215
+1797340590.219 cycle start (B exchanged #1) at 1797340590.103
+1797340722.436 cycle end (B exchanged #2) at 1797340720.900
+1797340722.436 exchanges: A=2 B=2 ; erases: A=0 B=0

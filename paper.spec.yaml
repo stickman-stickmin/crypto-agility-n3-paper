@@ -1,11 +1,12 @@
-# paper.spec.yaml — v8 (2026-12-14)
-# Revision of main @ 551f8b2 (v4/v7) per review.md, for IEEE Transactions
+# paper.spec.yaml — v9 (2026-12-15)
+# Revision of v8 (6e22fb9) in response to the external review of v8
+# (review-TDSC-v8.md; not shipped in this repository), for IEEE Transactions
 # on Dependable and Secure Computing (TDSC), two-column IEEEtran.
 #
 # Evidence pins:
 #   Rosenpass v0.2.3 @ 512fe426be9281366d92a910d391fe8ddd72bd10;
 #   Linux 6.8 WireGuard tree; wireguard-tools 1.0.20210914.
-# Every number in the paper comes from generated/numbers.tex; see REPRO.md.
+# Every measured/derived number in the paper comes from generated/numbers.tex.
 meta:
   venue: "IEEE Transactions on Dependable and Secure Computing (TDSC)"
   template: IEEEtran
@@ -13,66 +14,66 @@ meta:
   twocolumn: true
   page_limit_hard: 20
   page_target: "<= 16 (hard limit 20, total PDF including references)"
-  total_pages: 18          # measured at the revision commit; update if recompiled
-  deadline: "not specified (revision prepared 2026-12-14)"
+  total_pages: 16
+  deadline: "not specified (revision prepared 2026-12-15)"
   direction: "Key-refresh agility and lifecycle observability of the WireGuard-Rosenpass composition (fail-closed semantics, retransmission, experiments, observability)"
-  revision_basis: "review.md (review of 551f8b2)"
-  response_doc: REVISION-RESPONSE-v8.md
+  revision_basis: "external review of v8 (review-TDSC-v8.md)"
+  response_doc: "REVISION-RESPONSE-v9.md"
 
 claims:
   - id: C1
-    statement: "Combiner: the key schedule is a sequential HMAC-BLAKE2b chain and the static RP PSK enters after the first McEliece secret. We do NOT claim an IND-CCA combiner or any security bound; the PRF reading does not cover the first secret-bearing input that is unknown while the chaining value is known (a dual-PRF/extractor-style assumption would). No reduction, no separation; proof-gap note only."
-    evidence: ["paper/main.tex Appendix A", "notes/source-facts.md", "lean/Combiner.lean", "proverif/"]
-    verification: "Source lines re-read; ProVerif 2.05 matrix re-run (six models, base + five single-rule controls; matrix unchanged); Lean 4.36 compiles with only propext/Quot.sound; X-Wing/dual-PRF attribution corrected (dual-PRF is Aviram et al. 2022)."
+    statement: "Combiner: the key schedule is a sequential HMAC-BLAKE2b chain and the static RP PSK enters after the first McEliece secret. We do NOT claim an IND-CCA combiner or any security bound; the PRF reading does not cover the first secret-bearing input unknown while the chaining value is known (a dual-PRF/extractor-style assumption would). No reduction, no separation; proof-gap note only."
+    evidence: ["paper/main.tex Appendix A", "lean/Combiner.lean", "proverif/"]
+    verification: "Source lines re-read; ProVerif 2.05 matrix (six models: base + five single-rule controls); Lean 4.36 compiles with only propext/Quot.sound; X-Wing/dual-PRF attribution Aviram et al. 2022."
     risk: high
     status: NARROWED
     gap_note: "No proof, no bound, no separation; the (Ext)/dual-PRF assumption for HMAC-BLAKE2b is not analysed. Lean checks counting arithmetic only; ProVerif is a query-sensitivity check, not a refinement."
   - id: C2
-    statement: "Retransmission semantics: only InitHello (L740) and InitConf (L811-812) are stored/retransmitted; RespHello and EmptyData are not. A lost RespHello is recovered by the next InitHello, whose backoff index continues; storing InitConf resets tx_count. The handshake is a two-stage machine (InitHello/RespHello round trip + InitConf; EmptyData is the ack)."
-    evidence: ["paper/main.tex Section III-C, Table III", "data/test_semantics.py", "data/rp_model.py", "notes/source-facts.md"]
-    verification: "Trajectory tests: 57 checks over all-delivered, InitHello/RespHello/InitConf/EmptyData losses, mixed loss, handshake death, duplicate InitConf, paired crash; 0 failed."
+    statement: "Retransmission semantics: only InitHello (L740) and InitConf (L811-812) are stored/retransmitted; RespHello and EmptyData are not. A lost RespHello is recovered by the next InitHello, whose backoff index continues; storing InitConf resets tx_count. The handshake is a two-stage machine."
+    evidence: ["paper/main.tex Section III-C, Tables II and III", "data/test_semantics.py", "data/rp_model.py", "experiments/results/e7/"]
+    verification: "Trajectory tests: 57 checks, 0 failed. E7 on the real binary: clean 8 transmissions (2/type); drop-first retransmission gaps InitHello 0.47 s, RespHello 0.60 s, InitConf 0.38 s, EmptyData ack 0.32 s / InitConf retry 0.73 s; one exchange per side, equal final PSKs."
     risk: low
     status: DONE
-    gap_note: "Tests check the Python encoding of the source; they are not a refinement of Rust. Single in-flight handshake is a stated abstraction."
+    gap_note: "Trajectory tests check the Python encoding; E7 relay is userspace with fixed 0.5 s delay, single-initiator; single in-flight handshake is a model abstraction."
   - id: C3
-    statement: "Lifecycle and ages: usable keypair age is bounded by WG's 180 s rejection deadline. While both daemons run and writes succeed in order, kappa <= 180 s (+ write delay D); when both daemons stop, the last shared OSK remains configured and both per-peer OSK ages and kappa grow without bound while keepalive traffic keeps the tunnel up. One stopped daemon's OSK age can grow, but the survivor erases within Trej, agreement ends, and the tunnel goes down within one more keypair lifetime. Failed/overtaken writes are a second route to an unbounded shared old OSK."
-    evidence: ["paper/main.tex Sections II-B, III-D, VI-D", "data/sim_v4_summary.json", "experiments/results/e1,e2,e3,e6", "notes/source-facts.md"]
-    verification: "E1 (3 runs), E2 (2), E3 (2), E6 (1); Scenario B 14 configs x 400 runs; paired shared downtime; both_stopped vs one_stopped; max OSK age and max kappa reported separately."
+    statement: "Lifecycle and ages: usable keypair age is bounded by WG's 180 s rejection deadline. While both daemons run continuously and writes succeed in order, kappa <= 180 s (+ write delay D); when both stop, the last shared OSK remains configured and both per-peer OSK ages and kappa grow without bound while keepalive/traffic keeps the tunnel up. A single stopped daemon whose survivor holds a session: survivor erases within Trej, agreement ends, tunnel down within one more keypair lifetime. A restart enters a sessionless state (no session, no die_at timer, old shared OSK remains) so kappa can exceed 180 s with both daemons running until a post-restart handshake completes. Failed/overtaken writes are a second route."
+    evidence: ["paper/main.tex Sections II-B, III-D, VI-D", "data/sim_v4_summary.json", "experiments/results/e1,e2,e3,e6", "data/rp_model.py"]
+    verification: "E1 (3 runs), E2 (2), E3 (2), E6 (1); Scenario B 14 configs x 400 runs; paired shared downtime; both_stopped/one_stopped/sessionless distinguished; max OSK age and max kappa reported separately."
     risk: medium
     status: DONE
-    gap_note: "Host reboot is not modelled (daemon stop only); both-stopped tunnel stays up only with traffic/keepalive; two-initiator collision path not modelled."
+    gap_note: "Host reboot is not modelled; both-stopped tunnel stays up only with traffic/keepalive; two-initiator collision path not modelled."
   - id: C4
-    statement: "Observability and scoring: P4 fails on all three surfaces (E: conditional transition records only, F output-key with outfile / info! at Verbose+RUST_LOG>=info, neither reports kappa; Q: none; M: none). P5 fails overall but a wg show preshared-keys query can detect the all-zero PSK of a never-negotiated peer in the default configuration; latest-handshakes bounds keypair age only. P1(a) holds, P1(b) conditional; P2 conditional and fails when both stop or writes fail; P3 holds on the successful-write domain."
-    evidence: ["paper/main.tex Table I, Sections III-E/III-F", "experiments/results/e2,e3,e6", "notes/source-facts.md"]
+    statement: "Observability and scoring: P4 fails on all three surfaces (E: conditional transition records only - output-key with outfile, pre-write, no timestamp/result; info! at Verbose+RUST_LOG>=info; neither reports kappa nor exists in both-stopped/sessionless states; Q: none; M: none). P5 fails overall; wg show preshared-keys prints (none) for unset/all-zero PSK and detects a never-provisioned peer but exposes no provenance or age; latest-handshakes bounds keypair age only. P1(a) holds, P1(b) conditional; P2 conditional and fails on both-stopped, sessionless, or write-fault; P3 (no fallback on a successful write) holds on the successful-write fault-model domain."
+    evidence: ["paper/main.tex Table I, Sections III-E/III-F", "experiments/results/e2,e3,e6"]
     verification: "Default-verbosity E2/E3/E6 daemon logs 0 bytes; source path audit of output-key/info!/wg show; E6 shows the frozen state with no record."
     risk: low
     status: DONE
     gap_note: "P4/P5 are source-path analyses with single-configuration data points; other integrations may differ."
   - id: C5
-    statement: "Simulation artifact: source-faithful two-peer model (two-stage retransmission, split writes, WG replay, write pipeline, independent and burst channels, paired shared downtime). Scenario A: 1000 runs/cell independent, 500 burst; Scenario B: 400 runs/config; run-level cluster bootstrap; zero cells reported with exact one-sided run-level bounds; burst lengths 5-80 s and phase; latency 0-1 s; downtime sigma; write-fault/reorder sensitivity."
-    evidence: ["data/rp_model.py", "data/sim_v4.py", "data/test_semantics.py", "data/scenario_a_runs.csv", "data/scenario_a_cycles.csv", "data/scenario_b_runs.csv", "data/sensitivity_v4_runs.csv", "data/sensitivity_v4_latency.csv", "data/sim_v4_summary.json"]
-    verification: "Two runs byte-identical CSVs; all checks pass; stats.py self-test 9/9; independent recomputation by stats owner; summary JSON only elapsed_s differs."
+    statement: "Simulation artifact: source-derived two-peer model (two-stage retransmission, split writes, WG replay, write pipeline, independent and burst channels, paired shared downtime). Scenario A: 1000 runs/cell independent, 500 burst; Scenario B: 400 runs/config; run-level cluster bootstrap; zero cells with exact one-sided run-level bounds; burst lengths 5-80 s and phase; latency 0-1 s; downtime sigma; write-fault/reorder sensitivity. E7 checks the real binary's retransmission order and erasure path under logged loss."
+    evidence: ["data/rp_model.py", "data/sim_v4.py", "data/test_semantics.py", "data/scenario_a_runs.csv", "data/scenario_a_cycles.csv", "data/scenario_b_runs.csv", "data/sensitivity_v4_runs.csv", "data/sensitivity_v4_latency.csv", "data/sim_v4_summary.json", "experiments/results/e7/"]
+    verification: "Two runs byte-identical CSVs; checks pass; stats.py self-test 9/9; E7 long burst arm: 8 erased cycles/55 cycles = 14.55% (Wilson 7.56-26.16%) vs model 14.30% (1,820/12,728); 16 erasure events; clean/targeted order matches Table II."
     risk: medium
-    status: DONE
-    gap_note: "Abstract model: single in-flight handshake, fixed one-way latency parameter, pair-level WG replay assuming rekey traffic, no data-plane loss, no host reboot. Model-form uncertainty exceeds sampling intervals."
+    status: NARROWED
+    gap_note: "Abstract model: single in-flight handshake, fixed latency parameter, pair-level WG replay assuming rekey traffic, no data-plane loss, no host reboot. Absolute rates are model-derived; model-form uncertainty exceeds sampling intervals."
   - id: C6
-    statement: "Experiments E1-E6 on one host/two netns: E1 repeated 3x; E2 2x with both-end PSK fingerprints; E3 2x ingress-only; E4 2 directions x 4 conditions x 5 repeats (50 trials); E5 1200 trials (plain/delayed50/delayed200); E6 both daemons stopped, 480 s observation. Raw logs and per-poll/per-trial telemetry committed; summary parsed by analyze_results.py."
-    evidence: ["experiments/e1..e6", "experiments/results/", "experiments/results/summary.json"]
-    verification: "E5 plain 194/400 old wins (48.5%), delayed 400/400, delayed200 400/400; E4 in-flight median 6.73 s vs baseline 1.42 s (10/10 extra retry), 0 timeouts, 0 hs disagreement>2s; E1 outage 179.2-180.0 s (last-hs age 180.7-181.2 s, recovery 2.9-13.9 s); E2 erase 174.2-174.4 s, down 120.7-122.9 s later, last-hs->down 181.1-183.6 s; E3 erase 172.5-172.8 s, down 122.0-122.2 s later, last-hs->down 180.6-180.8 s, recovery 2.0-5.6 s; E6 observe 480.4 s, 201/201 polls ok, 4 rekeys, OSK age 483.5 s, logs 0 B."
+    statement: "Experiments E1-E7 on one host/network namespaces: E1 repeated 3x; E2 2x; E3 2x ingress-only; E4 2 directions x 4 conditions x 5 repeats (50 trials); E5 1200 trials; E6 both daemons stopped, 480 s; E7 real daemons behind a logging UDP relay: clean cycle, four targeted first-packet drops, four parallel ~36-min burst runs. Raw logs and telemetry committed."
+    evidence: ["experiments/e1_psk_swap.sh .. e7_loss_relay.py", "experiments/results/", "experiments/results/summary.json", "experiments/results/e7/summary.json"]
+    verification: "E5 plain 194/400 old wins (48.5%), delayed 400/400, delayed200 400/400; E4 baseline 1.42 s, in-flight 6.73 s (10/10 extra retry), 0 timeouts, 0 hs disagreement>2s; E1 outage 179.2-180.0 s, last-hs age 180.7-181.2 s, recovery 2.9-13.9 s; E2 erase 174.2-174.4 s, down 120.7-122.9 s later, last-hs->down 181.1-183.6 s; E3 erase 172.5-172.8 s, down 122.0-122.2 s later, recovery 2.0-5.6 s; E6 observe 480.4 s, 201/201 polls ok, 4 rekeys, OSK age 483.5 s, logs 0 B; E7 long burst: 8/55 erased cycles (14.55%, Wilson 7.56-26.16%) vs model 14.30%; clean 8 transmissions (2/type); targeted drops recover with 1 exchange/side and equal PSKs."
     risk: medium
     status: DONE
-    gap_note: "Single host; no real loss/arrival process; E2/E3/E6 single-initiator; E4 window manufactured with netem; E5 micro-benchmark not a deployment rate; 13/50 E4 probe failures are virtualized-host stalls (in every case handshakes agree and PSKs match)."
+    gap_note: "Single host; no real two-host path; E2/E3/E6/E7 single-initiator; E4 window manufactured with netem; E5 micro-benchmark; E4 probe failures are virtualized-host stalls; E6 one run; E7 userspace relay with finite cycles; E1-E3 few repeats (ranges, no means for n<=3)."
   - id: M1
-    statement: "Motivation: migration must be managed (NIST CSWP 39-upd1, RFC 7696); crypto-agility spans several dimensions; this paper studies key-refresh agility. 2026 lattice and ML-assisted cryptanalysis assessments do not break deployed PQC KEMs."
+    statement: "Motivation: migration must be managed (NIST CSWP 39-upd1, RFC 7696); crypto-agility spans several dimensions; this paper studies key-refresh agility."
     evidence: ["paper/main.tex Section I", "paper/refs.bib"]
-    verification: "Citations verified from primary sources; CIRG/Cloudflare items marked non-peer-reviewed; no claim depends on them."
+    verification: "Citations verified from primary sources; no claim depends on non-peer-reviewed material."
     risk: low
     status: DONE
     gap_note: "Motivation only."
 
 revision_history:
-  - "v8 (2026-12-14): rebuild from 551f8b2 per review.md: corrected retransmission machine and model; reran Scenario A/B and sensitivities; E1-E6 re-run with telemetry; E4 expanded; E5/E6 added; P4/P5 three-surface scoring; run-level statistics; TDSC two-column paper at 18 pages (8 tables + 1 figure + 27 references + Appendix A); docs and artifacts aligned."
-  - "v5-v7 (v4 commit 551f8b2): E1-E4 single-host experiments and the v3 two-sided stage model."
+  - "v8 (2026-12-14): rebuild from 551f8b2 per external review: corrected retransmission machine and model; reran Scenario A/B and sensitivities; E1-E6 re-run with telemetry; E4 expanded; E5/E6 added; P4/P5 three-surface scoring; run-level statistics; TDSC two-column paper at 18 pages"
+  - "v9 (2026-12-15): response to external review of v8: sessionless/restart state added to P2/contract/abstract/Table I; P3 renamed no-fallback fault-model property; Definition 1 rewritten (E prefix-reconstructibility); wg show (none) correction; E7 real-binary logged-loss experiment added; E1-E3 means removed; E4 primary/secondary outcomes; Table III and Scenario-A/sensitivity tables moved to supplement; Appendix A compacted; paper reduced to 16 pages; refs.bib annotations normalized (25 entries); docs/artifacts aligned."
 
 human_review:
   spec_confirm: human
@@ -81,6 +82,6 @@ human_review:
   agent_decides: [wording, build loop, layout, table/figure formatting]
 
 ai_collaboration:
-  executor: "DeepSeek Harness agent team (lead, source, sim, sim2, stats, exp, lit), 2026-12-14"
-  reviewers: ["review.md (third-party review of 551f8b2)"]
-  log: "Source facts: notes/source-facts.md; stats audit: notes/stats-audit.md; related work: notes/related-work.md; simulation: notes/sim-report.md; experiments: notes/exp-report.md."
+  executor: "DeepSeek Harness agent team, 2026-12-15 (v9); 2026-12-14 (v8)"
+  reviewers: ["external review of v8 (review-TDSC-v8.md, not shipped)"]
+  log: "All evidence paths are the committed artifacts listed above; no external notes directory is referenced."

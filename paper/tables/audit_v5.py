@@ -314,7 +314,7 @@ print()
 print("checks passed: %d; known differences: %d; failures: %d"
       % (ok, len(known), len(fails)))
 if known:
-    print("Known differences (not failures; see notes/stats-report.md):")
+    print("Known differences (not failures):")
     for item in known[:20]:
         print("  KNOWN", item)
     if len(known) > 20:

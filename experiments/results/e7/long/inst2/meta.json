@@ -1,0 +1,11 @@
+{
+ "instance": 2,
+ "mode": "burst",
+ "delay": 0.5,
+ "loss": 0.3,
+ "beta": 80.0,
+ "seed": 20261217,
+ "t_loss_start_requested": 1797340803.358,
+ "t_end": 1797342979.82,
+ "stop_note": "stopped early by SIGTERM after about 36.2 min; meta reconstructed from run.log and stop time"
+}

@@ -1,11 +1,11 @@
-# Reproducing everything in the paper (v8)
+# Reproducing everything in the paper (v9)
 
-This file is the operational map for the v8 revision (IEEE TDSC two-column). It
+This file is the operational map for the v9 revision (IEEE TDSC two-column). It
 assumes a checkout of this repository at the revision commit. Paths are relative
 to the repository root unless stated. The simulation and the number generators
 use only the Python standard library (the figure generator also needs
 `matplotlib` and `numpy`); the VM experiments need a Linux host or the lab VM
-described in `TESTING.md` and `E:\vmware\说明.md`.
+described in `TESTING.md` and the local VM wrapper.
 
 ## 0. Environment
 
@@ -80,12 +80,14 @@ python paper/figures/make_figures.py      # -> paper/figures/refresh_timeline.pd
 
 The generators read the CSVs/JSON above and `experiments/results/summary.json`
 only; no number in the prose or a caption is hand-typed. `paper/tables/tab_sources.tex`
-is a hand-maintained source-evidence table (a static map, not data). Generated
-files: `numbers.tex`, `tab_sens.tex`, `tab_burst.tex`, `tab_sim.tex`,
+is a hand-maintained source-evidence table (a static map, not data). Generated files: `numbers.tex`, `tab_sens.tex`, `tab_burst.tex`, `tab_sim.tex`,
 `tab_sensitivity.tex`, `tab_experiments.tex`, and the two figure PDFs
-(`refresh_timeline.pdf` is in the 18-page paper; `downgrade_paths.pdf` is the
-24 h-budget view of Table VII, kept as an artifact and not included in the
-paper; `tab_delta.tex` is the three-way comparison, reportable in prose).
+(`refresh_timeline.pdf` is in the 16-page paper; `downgrade_paths.pdf` is a
+24 h-budget view kept as an artifact and not included in the paper).
+`tab_sources.tex` is a static supplementary table; `tab_delta.tex` is no longer
+generated (the three-way comparison is prose + macros). `supplement/main.tex`
+collects Tables S1--S4 (`tab_sources`, `tab_sens`, `tab_burst`,
+`tab_sensitivity`) and builds with one `pdflatex` pass.
 
 ## 3. The paper
 
@@ -97,8 +99,8 @@ pdflatex -interaction=nonstopmode main.tex
 pdflatex -interaction=nonstopmode main.tex
 ```
 
-Expected: 18 pages or fewer (hard limit 20), no unresolved references, no
-overfull boxes. The title page is an anonymous submission block; replace it with
+Expected: 16 pages (hard limit 20), no unresolved references, no overfull
+boxes. Build the supplement from `supplement/` with `pdflatex main.tex`. The title page is an anonymous submission block; replace it with
 the author block for camera-ready.
 
 ## 4. ProVerif query-sensitivity check (Appendix A)
@@ -125,9 +127,9 @@ Expected: exit 0, four `#print axioms` lines listing only `propext` and
 `Quot.sound`. The file has no imports and no `sorry`; `build.txt` records the
 output. It checks finite counting arithmetic, not a cryptographic bound.
 
-## 6. Experiments E1–E6 (VM)
+## 6. Experiments E1–E7 (VM)
 
-The VM and the wrapper are described in `TESTING.md` and `E:\vmware\说明.md`.
+The VM and the wrapper are described in `TESTING.md` and the local VM wrapper.
 From Git Bash on the host, with the sandbox off:
 
 ```bash
@@ -140,6 +142,16 @@ bash /e/vmware/vm.sh run /d/program/paper-v2.1/repo/experiments/e3_block_port.sh
 bash /e/vmware/vm.sh run /d/program/paper-v2.1/repo/experiments/e6_both_stop.sh    /tmp/e6-out
 bash /e/vmware/vm.sh run /d/program/paper-v2.1/repo/experiments/e3_negative_egress.sh /tmp/e3-neg-out
 bash /e/vmware/vm.sh run /d/program/paper-v2.1/repo/experiments/jitter_diagnostic.sh /tmp/jitter-out
+
+# E7 (real daemons behind a userspace logging UDP relay)
+bash /e/vmware/vm.sh put experiments/e7_loss_relay.py /tmp/e7_loss_relay.py
+bash /e/vmware/vm.sh ssh 'sudo -n python3 /tmp/e7_loss_relay.py --mode clean --cycles 2 --out /tmp/e7-clean0 --instance 2'
+bash /e/vmware/vm.sh ssh 'for typ in InitHello RespHello InitConf EmptyData; do sudo -n python3 /tmp/e7_loss_relay.py --mode targeted --dropfirst $typ --out /tmp/e7-t-$typ --instance 1; done'
+bash /e/vmware/vm.sh put experiments/e7_long_launch.sh /tmp/e7_long_launch.sh
+bash /e/vmware/vm.sh ssh 'sudo -n bash /tmp/e7_long_launch.sh 4 long burst'   # default 4 x 4800 s; committed run stopped at ~36 min
+# collect /tmp/e7-* into experiments/results/e7/{clean,targeted/<type>,long/inst0..3}
+python experiments/analyze_e7.py
+
 ```
 
 The last is a harness diagnostic for E4's scheduling stalls, not a protocol
@@ -152,13 +164,15 @@ them under `experiments/results/<eN>/`, then:
 python experiments/analyze_results.py     # parses logs/CSV -> experiments/results/summary.json
 ```
 
-`summary.json` is the only experiment input to the number generator. Raw logs
-and per-poll/per-trial CSVs are committed so that every interval and count can
-be recomputed. Timing runs must be exclusive on the VM (see `TESTING.md`); the
+`summary.json` (E1–E6) and `experiments/results/e7/summary.json` (E7, parsed
+by `python experiments/analyze_e7.py`) are the experiment inputs to the number
+generator. Raw logs, per-poll/per-trial telemetry and E7 packet/PSK/event logs
+are committed so that every interval and count can be recomputed. Timing runs must be exclusive on the VM (see `TESTING.md`); the
 total wall time is about 55–65 minutes. E1, E2 and E3 were repeated; E4 is
 2 directions × {baseline, pre, inflight, post} × 5 repeats (50 trials); E5 is
 1,200 trials in three variants; E6 is a 480 s observation after killing both
-daemons.
+daemons; E7 consists of a clean two-handshake run, four targeted drop-first
+runs, and four parallel burst runs (36.3 min each in the committed run; launcher default 4800 s, p=30%, beta=80 s).
 
 ## 7. Evidence manifest
 
@@ -174,7 +188,8 @@ not part of the tree.
 
 ## 8. What is not reproducible here
 
-- No deployed/two-host measurement, no packet capture, no real loss process.
+- No deployed/two-host measurement and no real loss process; E7 uses a userspace
+  logging relay on one host, not a kernel traffic shaper or a real path.
 - The VM's kernel and Rosenpass binary are pinned in `TESTING.md`; the
   experiments are single-host and susceptible to host scheduling (E4's probe
   window and E5's plain ordering are observed distributions, not constants).

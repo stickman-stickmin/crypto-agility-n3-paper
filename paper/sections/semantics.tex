@@ -33,11 +33,11 @@ $30\%$ loss for independent and bursty paths (Section~\ref{s:simulation}).
 
 \begin{figure*}[!tp]
 \centering
-\includegraphics[width=0.80\textwidth]{figures/refresh_timeline.pdf}
+\includegraphics[width=0.60\textwidth]{figures/refresh_timeline.pdf}
 \caption{The refresh clock and the stale window. (a)~The two peers' sessions,
 the installed keypair, its 120\,s rekey attempt and its 180\,s rejection
 deadline; the window $W$ runs from retirement to the next completed handshake or
-the first erasure. (b)~Survival $\Pr[W>x]$ at $p=30\%$ for the source-faithful
+the first erasure. (b)~Survival $\Pr[W>x]$ at $p=30\%$ for the source-derived
 arm under independent loss and under bursts with mean length $10$\,s and
 $80$\,s (run-level $95\%$ bands); the floor is the three-delay handshake time
 and the nominal cap is $60$\,s (the observed maximum at $30\%$ is
@@ -68,7 +68,7 @@ erasures end with different keys.
 Erasure is fail-closed at the level of the \emph{PSK}. It is not an operation on
 the \emph{data plane}: \code{wg set} writes one peer's \code{preshared-key}
 field (\code{app\_server.rs} L628--638), and nothing in \WG{} destroys an
-installed keypair when that field changes (Table~\ref{tab:sources}). Every
+installed keypair when that field changes (Table~S1). Every
 consequence is moved one handshake later: the installed keypair keeps carrying
 traffic; the \emph{next} \WG{} handshake mixes a PSK the peer does not share and
 fails; and the tunnel stops when that keypair reaches its rejection deadline,
@@ -190,21 +190,21 @@ calls \code{process::exit}, which skips destructors. \RP{} never reads the PSK
 back, so it cannot notice that the value it is responsible for has aged.
 
 \emph{Frozen} is the state in which no \RP{} process is evaluating the
-deadlines. A single stopped daemon does \emph{not} produce it, because its peer
-is still evaluating \emph{its} session. If $A$'s daemon stops and $B$'s does
-not, $B$ retires, tries to handshake, gets no answer, and at $\Trej$ deletes its
-session and writes its own random value. The two configured values now disagree,
-the next \WG{} handshake fails, and the tunnel goes down when the installed
-keypair reaches its rejection deadline---at most $180$\,s after $B$'s erasure.
-The failure is loud but not attributable: the only component that could have
-said ``my peer is not answering'' emitted its \code{stale} record to a file
-nobody configured (Section~\ref{s:mode}). E2 measures this sequence.
+deadlines. A single stopped daemon does \emph{not} produce it when the survivor
+holds a session: the survivor retires, tries to handshake, gets no answer, and
+at $\Trej$ deletes its session and writes its own random value. The two
+configured values now disagree, the next \WG{} handshake fails, and the tunnel
+goes down when the installed keypair reaches its rejection deadline---at most
+$180$\,s after the survivor's erasure. The failure is loud but not
+attributable: the only component that could have said ``my peer is not
+answering'' emitted its \code{stale} record to a file nobody configured
+(Section~\ref{s:mode}). E2 measures this sequence.
 
-Only a stop that takes \emph{both} daemons down leaves the pair frozen in the
-silent sense: a fleet action, a package upgrade, a configuration push, an
-orchestrator restarting the unit on both hosts. Neither peer erases, both keep
-the last \OSK, and the tunnel stays up as long as traffic or a keepalive keeps
-the kernel rekeying with it (E6 pings every $1$--$2$\,s); an idle tunnel would be
+A stop that takes \emph{both} daemons down leaves the pair frozen in the silent
+sense: a fleet action, a package upgrade, a configuration push, an orchestrator
+restarting the unit on both hosts. Neither peer erases, both keep the last
+\OSK, and the tunnel stays up as long as traffic or a keepalive keeps the
+kernel rekeying with it (E6 pings every $1$--$2$\,s); an idle tunnel would be
 rejected at $180$\,s, the old \OSK{} would remain configured, and the next
 traffic would trigger a new handshake that succeeds because the PSKs still
 match. While the tunnel is up, the \OSK{} ages and $\kappa$ grow without bound;
@@ -212,113 +212,131 @@ the stopped peers' \OSK{} ages do too. This is why ``only $\kappa$ is unbounded'
 is wrong, and why we report the ages separately. E6 observes this state for
 \numESixObserveS\,s; Section~\ref{s:simulation} models both crash regimes.
 
+\emph{The sessionless state.} A restart is not a no-op for the lifecycle.
+Sessions and handshakes live only in process memory. Startup does not write the
+PSK; the only two \code{output\_key} call sites are the \code{DeleteKey} arm and
+the \code{Exchanged} arm (\code{app\_server.rs} L539--540, L580). After a
+restart, \code{PeerPtr::poll} sees no session and requests an initiation
+immediately (\code{protocol.rs} L1069--1094), but until a handshake completes
+there is no session and therefore no \code{die\_at} timer: the old configured
+\OSK{} stays in the kernel, the data plane keeps forwarding, and no erasure is
+scheduled. If the post-restart handshake cannot complete---a blocked control
+port, a partition, or loss covering the $180$\,s handshake lifetime---this
+state persists with both daemons running. Even at nominal RTT it lasts one
+handshake (about $1$--$1.5$\,s), and if the old shared \OSK{} was already older
+than $\Trej$ at the restart, $\kappa$ exceeds $\Btwo$ during it. A restart that
+leaves one peer without a session also breaks the single-stop argument: the
+sessionless survivor has no \code{die\_at} timer and will not erase at $\Trej$
+until a handshake first completes. We therefore treat a session as part of the
+freshness condition, not only process liveness (Section~\ref{s:props}).
+
 \emph{Frozen is not the same as partitioned.} \RP{}'s timers are process-local
 monotonic clocks (\code{Timebase}, \code{util.rs} L96--113), read through
-\code{life\_left}/\code{youth\_left} (L709--715) on every poll; they advance
-whether or not a packet arrives. A partition therefore follows the same path as
-packet loss: retirement requests a handshake, it fails, and at $\Trej$ the peer
-erases (E3). A partition produces \emph{too much} activity; a dead process
-produces none. Only the second produces the frozen state, and only the
-both-stopped case leaves $\kappa$ unbounded, because a partition ends in an
-erasure that breaks the composition. We call the state \emph{frozen} rather
-than \emph{failed} because no component violates its own specification.
+\code{life\_left}/\code{youth\_left} (L709--715) on every poll and advancing
+without packets. A partition therefore follows the packet-loss path: retirement
+requests a handshake, it fails, and at $\Trej$ the peer erases (E3). A
+partition produces \emph{too much} activity; a dead process produces none. Only
+the latter gives the frozen state, and only the both-stopped case leaves
+$\kappa$ unbounded, because a partition ends in an erasure that breaks the
+composition.
 
 \subsection{Observability, Mode, and the Three Surfaces}
 \label{s:mode}
 
-P4 decides whether any of the above is detectable, and it is
-integration-dependent in this version. In \emph{wg} integration---the mode a
-production deployment uses---the \OSK{} is written to the peer's PSK field by
-\code{wg set <dev> peer <pk> preshared-key /dev/stdin}
-(\code{app\_server.rs} L628--638) with the 32-byte key base64-encoded onto the
-child's standard input. Nothing is written to standard output on that path.
+P4 is integration-dependent in this version. In \emph{wg} integration---the
+mode a production deployment uses---the \OSK{} is written to the peer's PSK
+field by \code{wg set <dev> peer <pk> preshared-key /dev/stdin}
+(\code{app\_server.rs} L628--638), base64-encoded onto the child's standard
+input; nothing is written to standard output on that path.
 
-An \code{output-key} record exists only when an \code{outfile} is configured; it
-has the form \code{output-key peer <id> key-file "<path>" <exchanged|stale>}
-(\code{app\_server.rs} L606--625): the key goes to the named file, and standard
-output carries only the peer identifier, the file path and a reason token. It is
-a \emph{transition} record, not a state query. The \code{stale} token is printed
-when the daemon decides to erase, at the \emph{end} of the stale interval and
-before the write is attempted; it says nothing during the interval in which the
-composition is already due for replacement, and is not emitted in the frozen
-state because no daemon is running. It therefore fails clauses (Q) and (M) and
-satisfies (E) only conditionally, for transitions that occur while a daemon runs
-and an \code{outfile} is configured.
+An \code{output-key} record exists only when an \code{outfile} is configured
+(\code{app\_server.rs} L606--625): the key goes to the named file and stdout
+carries the peer identifier, the path and a reason token
+\code{<exchanged|stale>}. It is a \emph{transition} record, not a state query.
+The \code{stale} token is printed when the daemon decides to erase, at the end
+of the stale interval and before the write is attempted; it says nothing during
+the interval in which replacement is already due and is not emitted in the
+frozen or sessionless states. It therefore fails (Q) and (M) and satisfies (E)
+only conditionally, for transitions that occur while a daemon runs and an
+\code{outfile} is configured.
 
-The default verbosity is \code{Quiet} (\code{config.rs} L135), which suppresses
-the \code{info!} records that would mark a rotation or an erasure
-(\code{app\_server.rs} L598--604); those need both \code{Verbose} and
-\code{RUST\_LOG}$\ge$info (with no filter, \code{env\_logger} defaults to
-\code{Error}). The \code{output-key} print is not filtered by verbosity, but the
-\code{Quiet} default removes the \code{info!} trail. The record that survives
-the default configuration on the wg path is \code{error!} on a failed \code{wg}
-call (L648), which reports the residual-state case and not the rotation. An
-operator in wg mode at default verbosity therefore sees nothing on a successful
-rotation or erasure and something only when the write itself fails. E2, E3 and
-E6 daemons---default verbosity, no \code{outfile}---produced \numETwoLogBytes,
-\numEThreeLogBytes{} and \numESixLogBytes{} bytes of output across erasures,
-outages and a both-stopped window.
+The default verbosity is \code{Quiet} (\code{config.rs} L135), suppressing the
+\code{info!} records that would mark a rotation or an erasure
+(\code{app\_server.rs} L598--604); those need \code{Verbose} and
+\code{RUST\_LOG}$\ge$info. The \code{output-key} print is not
+verbosity-filtered, but the default removes the \code{info!} trail. The record
+surviving the default configuration on the wg path is \code{error!} on a failed
+\code{wg} call (L648), which reports a residual-state case, not a rotation.
+An operator at default verbosity sees nothing on a successful rotation or
+erasure. E2, E3 and E6 daemons---default verbosity, no \code{outfile}---wrote
+\numETwoLogBytes, \numEThreeLogBytes{} and \numESixLogBytes{} bytes across
+erasures, outages and a both-stopped window.
 
 The PSK field is readable through \code{wg show <dev> preshared-keys}, which
-returns the 32-byte value (zero when unset). That recognises the all-zero value
-of a peer that never completed a handshake; it does not distinguish a non-zero
-manual PSK from an \RP{}-written one, nor recover an install time or age.
-\code{wg show latest-handshakes} bounds the keypair age but not the \OSK{} age or
-$\kappa$. There is an external state query for one part of P5 and no query for
-$\kappa$; the P4 and P5 rows of Table~\ref{tab:score} record the surfaces.
+prints \code{(none)} when the peer has no nonzero PSK and the 32-byte base64
+value otherwise: the parser sets \code{WGPEER\_HAS\_PRESHARED\_KEY} only for a
+nonzero key (wireguard-tools 1.0.20210914 \code{ipc-linux.h} L339--344), and
+\code{maybe\_key} returns \code{(none)} when the flag is clear (\code{show.c}
+L78--83). It recognises a peer never provisioned with a nonzero PSK, but not a
+nonzero manual PSK versus an \RP{}-written one, nor an install time or age.
+\code{wg show latest-handshakes} bounds the keypair age only. There is an
+external query for one part of P5 and no query for $\kappa$.
 
 \subsection{Scoring the Properties}
 \label{s:scoring}
 
 \emph{P1(a)} holds while the owning daemon runs: \code{PeerPtr::poll} fires an
-initiation when the session is absent or past \code{retire\_at} and no handshake
-is live; \code{initiation\_requested} is set at \code{SendInitiation} and reset
-when the handshake is inserted (L1084--1092, L383), not once per session. A live
-handshake delays a fresh request until its death at creation$+180$\,s.
-\emph{P1(b)} is a network property; Section~\ref{s:simulation} measures how often
-it fails under loss, and the limitations name the collision abstraction.
+initiation when the session is absent or past \code{retire\_at} and no
+handshake is live; \code{initiation\_requested} is set at
+\code{SendInitiation} and reset when the handshake is inserted (L1084--1092,
+L383). A live handshake delays a fresh request until its death at
+creation$+180$\,s. \emph{P1(b)} is a network property; the simulation measures
+how often it fails under loss, and the limitations name the collision
+abstraction.
 
-\emph{P2} is the correction. The usable keypair age is bounded by \WG{}
-independently; the composition age is bounded by $180$\,s (plus write delay $D$)
-while both daemons run and writes succeed in order. It \emph{fails} when both
-daemons stop, because neither session is evaluated and the last shared \OSK{}
-remains configured; $\kappa$ and the per-peer \OSK{} ages then grow without
-bound while the tunnel forwards. It also fails if both writes of a refresh fail
-or are overtaken (Section~\ref{s:writefault}). If only one daemon stops, the
-stopped peer's \OSK{} age can grow, but the survivor erases within $\Trej$,
-agreement ends, and the tunnel goes down within one more keypair lifetime.
-``At least one daemon running'' therefore does not keep a healthy composition
-bounded; maintaining freshness without an outage requires both daemons and
-ordered successful writes. Scored without these conditions P2 fails; the
-conditional statement is what the contract of Section~\ref{sec:discussion}
+\emph{P2} is the correction. Keypair age is bounded by \WG{} independently; the
+composition age is bounded by $180$\,s plus write delay $D$ during an interval
+starting with a successful ordered installation of the shared \OSK{} in which
+both daemons stay alive continuously and writes succeed in order. It \emph{fails}
+when both daemons stop (neither session is evaluated and the old shared \OSK{}
+remains configured, so both per-peer \OSK{} ages and $\kappa$ grow without
+bound while the tunnel forwards); after a restart before a post-restart
+handshake completes (sessionless: no session, no erasure timer, old shared
+\OSK{} still configured), for $1$--$1.5$\,s at nominal RTT and indefinitely if
+post-restart handshakes fail; and when both writes of a refresh fail or are
+overtaken (Section~\ref{s:writefault}). If only one daemon stops and the
+survivor holds a session, the survivor erases within $\Trej$, agreement ends,
+and the tunnel goes down one keypair lifetime later; a sessionless survivor does
+not erase. A running daemon is therefore not by itself evidence of freshness;
+the conditional statement is what the contract of Section~\ref{sec:discussion}
 names.
 
-\emph{P3} holds on its domain: no fallback path exists, erasure is fail-closed
-on a successful write, and a negotiated peer cannot quietly end up on classic
-operation while the write succeeds. Write faults are covered by the model's
-write-fault arm and by E4/E5. The never-negotiated peer never entered the
-domain, which is why it is scored under P5.
+\emph{P3} holds on its domain as a no-fallback property of successful writes:
+no fallback path exists, erasure is fail-closed on a successful write, and a
+negotiated peer cannot quietly end up on classic operation while the write
+succeeds. This is a fault-model property, not resistance to an active downgrade
+adversary: blocking negotiation from the start yields the never-negotiated
+state scored under P5, and failed, delayed or overlapping writes leave the
+domain (Section~\ref{s:erasure}; the model's write-fault arm and E4/E5). P3
+also makes no combiner-security claim (Appendix~\ref{app:formal}).
 
-\emph{P4} fails on all three surfaces. Two built-in transition paths exist: the
-conditional \code{output-key} record (with \code{outfile}, default verbosity) and
-the \code{info!} records (at \code{Verbose} with \code{RUST\_LOG}$\ge$info).
-Neither reports $\kappa$, neither is written at the $\kappa>\Btwo$ crossing in
-the frozen state, and the only state query exposes PSK bytes or the last \WG{}
-handshake time, from which neither \OSK{} age nor $\kappa$ follows. E2, E3 and E6
-observed the absence: default daemons wrote no bytes across a kill, an erasure,
-an outage and a both-stopped window.
+\emph{P4} fails on all three surfaces: the conditional \code{output-key}
+record and the \code{info!} records carry no timestamp or write outcome, report
+no $\kappa$, and do not exist in the both-stopped or sessionless states where
+$\varphi_{\mathrm{old}}$ becomes true; no query reports $\kappa$. E2, E3 and E6
+observed the absence at default verbosity: the daemons wrote no bytes across a
+kill, an erasure, an outage and a both-stopped window.
 
-\emph{P5} fails, with the qualification in Table~\ref{tab:score}: an external
-\code{wg show preshared-keys} query returns PSK bytes and so can detect the
-all-zero value of a never-negotiated peer in the default configuration; but a
-nonzero manual PSK cannot be distinguished from an \RP{}-written one,
-\code{latest-handshakes} bounds only the keypair age, and there is no active
-coverage report or continuous monitor. The exposure is detectable by a bespoke
-script and by no interface the composition provides.
+\emph{P5} fails with the qualification of Table~\ref{tab:score}: an external
+\code{wg show preshared-keys} query prints \code{(none)} for an unset/all-zero
+PSK and so detects a peer never provisioned with a nonzero PSK (partial
+coverage); a nonzero manual PSK is indistinguishable from an \RP{}-written one,
+\code{latest-handshakes} bounds only keypair age, and there is no active
+coverage report or monitor.
 
 One implementation observation belongs here. The version-1 domain-separation
 label names BLAKE2s while the function that consumes it is HMAC over keyed
-BLAKE2b (Table~\ref{tab:sources}, row~14). The string is not inert: it is mixed
+BLAKE2b (Table~S1, row~14). The string is not inert: it is mixed
 as the root of the labelled PRF tree, so editing the label is a protocol change;
 the repair is to fix the documentation (and, in a coordinated version bump, the
 label).
@@ -328,23 +346,20 @@ label).
 
 All code references are to \RP{} v0.2.3, tag \code{v0.2.3}, commit
 \code{512fe42} (2026-08-03)~\cite{rosenpass2026code}; paths are relative to
-\code{rosenpass/src/}. Every behaviour asserted in this paper appears in
-Table~\ref{tab:sources} with the line range that implements it, re-read from the
+\code{rosenpass/src/}. Every behaviour asserted in this paper has a line range
+in the supplementary source-evidence table (Table~S1, distributed with the
+artifact repository as \code{paper/tables/tab\_sources.tex}), re-read from the
 pinned tree. Where documentation and code disagree---the retransmission comment
 at L767--768 is one example---we report the code.
-
-\input{tables/tab_sources}
 
 The table yields three observations. The refresh path is fail-closed on
 successful writes and the data plane does not know it; the unsignalled interval
 is a fraction of the session's life, and neither constant bounds the data plane
 or the composition when both daemons stop; and the bound is enforced in user
 space only---\code{DeleteKey} is produced inside \code{Pollable for PeerPtr},
-and nothing takes over when that poll loop stops. Some things could not be
-settled from the source alone: whether a PSK write leaves installed keypairs
-alone was read from the kernel netlink handler and tested in E1; how often
-\code{wg set} fails or is overtaken in a deployment is not measured; host reboot
-is outside the model and would turn the silent frozen state into an outage. The
-code also gets real things right: the combiner absorbs ciphertexts and public
-keys (Appendix~\ref{app:formal}), and erasure is a deliberate fail-closed
-choice.
+and nothing takes over when that poll loop stops. Some facts could not be
+settled from source alone: whether a PSK write leaves installed keypairs alone
+was read from the kernel netlink handler and tested in E1; how often \code{wg
+set} fails or is overtaken in deployment is not measured; host reboot is outside
+the model. The code also gets real things right: the combiner absorbs
+ciphertexts and public keys, and erasure is a deliberate fail-closed choice.

@@ -1,9 +1,9 @@
 % GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
-\caption{E1--E6 on one host (two namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
+\caption{E1--E7 on one host (namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
 Measured = macros from \code{experiments/results/summary.json}; ranges are
 per-run min--max ($n>1$); not a deployment distribution. E5 is a per-trial
-Wilson interval and a kernel micro-benchmark.}
+Wilson interval and a kernel micro-benchmark; E7 uses a userspace relay.}
 \label{tab:experiments}
 \centering
 \footnotesize
@@ -13,12 +13,13 @@ Wilson interval and a kernel micro-benchmark.}
 \toprule
 Experiment & Prediction (falsifier) & Measured \\
 \midrule
-E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs (mean \numEOneOutageMean\,s); last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
+E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs; last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
 E2: one daemon killed & Survivor erases, tunnel forwards one keypair lifetime, then stops; default logs empty. \emph{Falsifier}: no erasure, outage at the erasure, or nonzero logs. & Erase \numETwoEraseMin--\numETwoEraseMax\,s; down \numETwoWindowMin--\numETwoWindowMax\,s later (total \numETwoTotalMin--\numETwoTotalMax\,s); last hs \numETwoLastHsMin--\numETwoLastHsMax\,s before down; \numETwoLogBytes{} B logs \\
 E3: control port blocked on ingress & Same shape with both daemons alive; last handshake after the block; recovery within a handshake; logs empty. \emph{Falsifier}: outage before erasure, no recovery, or nonzero logs. & Erase \numEThreeEraseMin--\numEThreeEraseMax\,s; down \numEThreeTotalMin--\numEThreeTotalMax\,s after block; last hs \numEThreeHandshakeMin--\numEThreeHandshakeMax\,s before down; recovery \numEThreeRecoveryMin--\numEThreeRecoveryMax\,s; \numEThreeLogBytes{} B logs \\
 E4: write racing an in-flight handshake & Only an in-flight write costs one \WG{} rekey timeout; pre/post within baseline; no persistent half-open state. \emph{Falsifier}: extra retry in pre or post, no extra cost in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts, \numEFourHsDisagree{} epoch disagreements; \numEFourPingFail/\numEFourTrials{} ping failures incl.\ \numEFourBasePingFail/\numEFourBaseN{} baseline; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN, pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN; final check passes \\
 E5: back-to-back \code{wg set} & Request order does not determine the installed value; a delayed first write wins more often. \emph{Falsifier}: the newer write always wins in plain back-to-back trials. & Older value won \numEFivePlainK/\numEFivePlainN{} in plain trials (\numEFivePlainPct\%, 95\% Wilson \numEFivePlainLo--\numEFivePlainHi\%; blocks \numEFivePlainBlockMin--\numEFivePlainBlockMax/100); 50\,ms delay: \numEFiveDelayedK/\numEFiveDelayedN{} (\numEFiveDelayedPct\%); 200\,ms: \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} (\numEFiveDelayedTwoHundredPct\%) \\
 E6: both daemons stopped & Tunnel forwards, PSKs stay equal and unchanged, keypair advances, \OSK{} age exceeds $180$\,s; logs empty. \emph{Falsifier}: tunnel down, PSKs change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; last \OSK{} older than \numESixOskAgeS\,s; \numESixLogBytes{} B logs (\numESixRuns\ run) \\
+E7: real binary under logged loss & Two-stage retransmission and fail-closed erasure on real daemons; source order of Table~\ref{tab:loss}. \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, or second \OSK{} write after duplicate \code{InitConf}. & Clean: \numESevenCleanPkts{} transmissions (\numESevenCleanEach/type), completions \numESevenCleanInterval\,s apart; targeted drops recover with one exchange/side and equal PSKs (InitHello +\numESevenHelloRetry\,s, RespHello +\numESevenRespRetry\,s, InitConf +\numESevenConfRetry\,s, EmptyData ack +\numESevenEmptyAck\,s / InitConf retry +\numESevenEmptyRetry\,s); long burst (4 runs): \numESevenLongErased/\numESevenLongCycles{} cycles erased (\numESevenLongRatePct\%), \numESevenLongEraseEvents{} erasure events \\
 \bottomrule
 \end{tabular}
 \end{table*}

@@ -1,12 +1,6 @@
-% refs.bib -- every entry below was checked against a first-party source
-% (IACR ePrint/DOI page, arXiv abs page, NIST CSRC/DOI, IETF/RFC Editor,
-% Crossref DOI metadata, publisher page, or the project's own repository).
-% Entries added or audited for the TDSC revision (2026-12-14) carry a
-% "% verified:" comment naming the primary page checked; see
-% notes/related-work.md for the full audit table and the corrections made.
-% Fields that could not be confirmed from a first-party source were left out
-% rather than guessed.
 
+
+% verified: https://doi.org/10.1007/978-3-319-76578-5_7
 @inproceedings{giacon2018kem,
   author    = {Federico Giacon and Felix Heuer and Bertram Poettering},
   title     = {{KEM} Combiners},
@@ -19,6 +13,7 @@
   doi       = {10.1007/978-3-319-76578-5_7}
 }
 
+% verified: https://doi.org/10.62056/a3qj89n4e
 @article{barbosa2024xwing,
   author  = {Manuel Barbosa and Deirdre Connolly and Jo{\~a}o Diogo Duarte and Aaron Kaiser
              and Peter Schwabe and Karolin Varner and Bas Westerbaan},
@@ -31,9 +26,8 @@
   note    = {Also Cryptology ePrint Archive, Paper 2024/039}
 }
 
-% verified: https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/11/
-% (draft-11, 23 September 2026; active individual Internet-Draft, intended
-% status Informational).  Title is as printed on the draft.
+
+% verified: https://csrc.nist.gov/pubs/sp/800/227/final
 @techreport{alagic2025kem,
   author      = {Gorjan Alagic and Elaine Barker and Lily Chen and Dustin Moody
                  and Angela Robinson and Hamilton Silberg and Noah Waller},
@@ -47,30 +41,7 @@
   url         = {https://csrc.nist.gov/pubs/sp/800/227/final}
 }
 
-% verified: https://cirg.org/statements/1/ (statement dated 30 November 2026
-% by the Cryptography Incident Review Group; a non-peer-reviewed assessment).
-@misc{cirg2026lattice,
-  author       = {{Cryptography Incident Review Group}},
-  title        = {Initial Assessment of {Anthropic's} Findings on Lattice Cryptography},
-  year         = {2026},
-  month        = nov,
-  howpublished = {CIRG Statement 1},
-  url          = {https://cirg.org/statements/1/},
-  note         = {Published 30 November 2026; non-peer-reviewed incident assessment}
-}
-
-% verified: https://blog.cloudflare.com/pq-is-still-safe/ (authors and
-% 1 December 2026 date confirmed; non-peer-reviewed industry analysis).
-@misc{aumasson2026pq,
-  author       = {{JP} Aumasson and Mari Galicer and Christopher Patton and Bas Westerbaan},
-  title        = {Post-quantum cryptography is still safe},
-  year         = {2026},
-  month        = dec,
-  howpublished = {Cloudflare Blog},
-  url          = {https://blog.cloudflare.com/pq-is-still-safe/},
-  note         = {Published 1 December 2026; non-peer-reviewed industry analysis}
-}
-
+% verified: https://doi.org/10.1109/EuroSP.2019.00026
 @inproceedings{lipp2019wireguard,
   author    = {Benjamin Lipp and Bruno Blanchet and Karthikeyan Bhargavan},
   title     = {A Mechanised Cryptographic Proof of the {WireGuard} Virtual Private Network Protocol},
@@ -81,6 +52,7 @@
   doi       = {10.1109/EuroSP.2019.00026}
 }
 
+% verified: https://doi.org/10.14722/ndss.2017.23160
 @inproceedings{donenfeld2017wireguard,
   author    = {Jason A. Donenfeld},
   title     = {{WireGuard}: Next Generation Kernel Network Tunnel},
@@ -90,15 +62,9 @@
   doi       = {10.14722/ndss.2017.23160}
 }
 
-% verified: pinned revision at
-% https://github.com/rosenpass/rosenpass/blob/512fe426be9281366d92a910d391fe8ddd72bd10/papers/whitepaper.md
-% (title "Rosenpass"; authors Varner, Lipp, Zaeske and Schmidt, the last listed
-% as scientific illustrator).  The live PDF at https://rosenpass.eu/whitepaper.pdf
-% is a later revision (9e72f1e, 2026-10-19) that adds P. Dua as a fifth author
-% and is not the pinned text.  The document carries no publication date and
-% describes itself as "a guide for engineers and researchers"; it says a
-% scientific paper on the security properties "is work in progress".  The year
-% below is the year of the pinned revision, not a claim of peer review.
+
+% verified: https://github.com/rosenpass/rosenpass/blob/512fe426be9281366d92a910d391fe8ddd72bd10/papers/whitepaper.md
+% Pinned whitepaper revision; year is the revision year, not peer review.
 @misc{varner2025rosenpass,
   author       = {Karolin Varner and Benjamin Lipp and Wanja Zaeske and Lisa Schmidt},
   title        = {Rosenpass},
@@ -108,6 +74,7 @@
   note         = {Engineering guide, not a peer-reviewed paper; accessed 13 December 2026}
 }
 
+% verified: https://github.com/rosenpass/rosenpass
 @misc{rosenpass2026code,
   author       = {{Rosenpass Team}},
   title        = {Rosenpass: reference implementation in {Rust}, version 0.2.3},
@@ -116,6 +83,7 @@
   note         = {Tag v0.2.3 = commit 512fe426be9281366d92a910d391fe8ddd72bd10, committed 2026-08-03}
 }
 
+% verified: https://csrc.nist.gov/pubs/fips/203/final
 @techreport{nist2024fips203,
   author      = {{National Institute of Standards and Technology}},
   title       = {Module-Lattice-Based Key-Encapsulation Mechanism Standard},
@@ -128,10 +96,9 @@
   url         = {https://csrc.nist.gov/pubs/fips/203/final}
 }
 
+
 % verified: https://bblanche.gitlabpages.inria.fr/proverif/
-% Scope note: this is a tool reference.  The version used is 2.05; the year is
-% the access year, because the page carries no release date for that version and
-% the version number is not a publication date.
+% ProVerif 2.05; year is access year.
 @misc{proverif,
   author       = {Bruno Blanchet and Vincent Cheval and Marc Sylvestre},
   title        = {{ProVerif}: Cryptographic Protocol Verifier, User Manual and Reference},
@@ -147,10 +114,9 @@
 % were verified against NIST's own publisher-deposited Crossref metadata.
 % ---------------------------------------------------------------------------
 
-% verified: https://www.nist.gov/publications/considerations-achieving-crypto-agility-strategies-and-practices-0
-% and https://api.crossref.org/works/10.6028/NIST.CSWP.39-upd1
-% Update 1 is the current version: NIST approved CSWP 39-upd1 on 2026-06-24 and
-% published it on 2026-06-29.  Author order below follows the NIST page.
+
+% verified: https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39-upd1.pdf
+% Update 1 approved 2026-06-24, published 2026-06-29.
 @techreport{nist2025cswp39upd1,
   author      = {Elaine Barker and Lidong Chen and David Cooper and Dustin Moody
                  and Andrew Regenscheid and Murugiah Souppaya and William Newhouse
@@ -165,8 +131,8 @@
   url         = {https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39-upd1.pdf}
 }
 
-% verified: https://www.rfc-editor.org/info/rfc7696
-% doi verified: https://api.crossref.org/works/10.17487/RFC7696
+
+% verified: https://www.rfc-editor.org/rfc/rfc7696
 @misc{rfc7696,
   author       = {R. Housley},
   title        = {Guidelines for Cryptographic Algorithm Agility and Selecting
@@ -178,8 +144,8 @@
   url          = {https://www.rfc-editor.org/rfc/rfc7696}
 }
 
-% verified: https://api.crossref.org/works/10.1109/SP40001.2021.00030
-% preprint: https://eprint.iacr.org/2020/379
+
+% verified: https://doi.org/10.1109/SP40001.2021.00030
 @inproceedings{pqwireguard2020,
   author    = {Andreas H{\"u}lsing and Kai-Chun Ning and Peter Schwabe
                and Fiona Johanna Weber and Philip R. Zimmermann},
@@ -191,8 +157,9 @@
   doi       = {10.1109/SP40001.2021.00030}
 }
 
-% verified: https://www.usenix.org/conference/usenixsecurity25/presentation/lafourcade
-% preprint: https://eprint.iacr.org/2025/1179
+
+% verified: https://www.wireguard.com/protocol/
+% No byline or publication date; year is access year.
 @misc{wireguardprotocol,
   author       = {Jason A. Donenfeld},
   title        = {Protocol \& Cryptography},
@@ -203,12 +170,8 @@
                   access year. Accessed 13 December 2026}
 }
 
-% verified: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/net/wireguard/netlink.c
-% Relevance: in set_peer() a new WGPEER_A_PRESHARED_KEY is copied into
-% peer->handshake.preshared_key and nothing else happens -- the peer's current
-% keypairs are not expired.  By contrast, changing the device private key calls
-% wg_noise_expire_current_peer_keypairs() for every peer.  This is the source
-% evidence for the claim that a PSK change does not clear existing keypairs.
+
+% verified: https://github.com/rosenpass/rosenpass/tree/512fe426be9281366d92a910d391fe8ddd72bd10/analysis
 @misc{rosenpass2026analysis,
   author       = {{Rosenpass Team}},
   title        = {Symbolic Analysis of the {Rosenpass} Handshake and Refresh
@@ -224,14 +187,14 @@
 % ---------------------------------------------------------------------------
 % Added for the TDSC revision's Related Work (reference audit, 2026-12-14).
 % Each entry was checked against the primary source named in its "% verified:"
-% comment; notes/related-work.md holds the audit table.  The first group uses
+% comment.  The first group uses
 % the exact keys cited by the drafted sections/related.tex; the second group
 % supplies the additional strands requested for the revision (HMAC/HKDF/PRF,
 % dual-PRF, IPsec SAD/IKEv2, the computational WireGuard analysis).
 % ---------------------------------------------------------------------------
 
-% verified: https://api.crossref.org/works/10.1007/978-3-319-63697-9_4
-% CRYPTO 2017, Part III, LNCS 10403, pp. 98--129.  (Not CCS 2017.)
+
+% verified: https://doi.org/10.1007/978-3-319-78372-7_22
 @inproceedings{lehmann2018updatable,
   author    = {Anja Lehmann and Bj{\"o}rn Tackmann},
   title     = {Updatable Encryption with Post-Compromise Security},
@@ -244,7 +207,8 @@
   doi       = {10.1007/978-3-319-78372-7_22}
 }
 
-% verified: https://api.crossref.org/works/10.1109/CSF.2016.19
+
+% verified: https://www.rfc-editor.org/rfc/rfc5869
 @misc{rfc5869,
   author       = {H. Krawczyk and P. Eronen},
   title        = {{HMAC}-based Extract-and-Expand Key Derivation Function ({HKDF})},
@@ -255,7 +219,8 @@
   url          = {https://www.rfc-editor.org/rfc/rfc5869}
 }
 
-% verified: https://www.rfc-editor.org/info/rfc7296
+
+% verified: https://www.rfc-editor.org/rfc/rfc7296
 @misc{rfc7296,
   author       = {C. Kaufman and P. Hoffman and Y. Nir and P. Eronen and T. Kivinen},
   title        = {Internet Key Exchange Protocol Version 2 ({IKEv2})},
@@ -266,10 +231,9 @@
   url          = {https://www.rfc-editor.org/rfc/rfc7296}
 }
 
-% verified: https://www.nist.gov/publications/guide-ipsec-vpns and
-% https://doi.org/10.6028/NIST.SP.800-77r1.  The report is NIST SP 800-77
-% Rev. 1, published 30 June 2020.  The key name follows the drafted related.tex
-% and is a misnomer (not 2024); rename to nist2020sp80077 if convenient.
+
+% verified: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-77r1.pdf
+% NIST SP 800-77 Rev. 1 (2020); the key name follows the drafted related.tex.
 @techreport{nist2024sp80077,
   author      = {Elaine B. Barker and Quynh H. Dang and Sheila E. Frankel
                  and Karen Scarfone and Paul Wouters},
@@ -283,9 +247,8 @@
   url         = {https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-77r1.pdf}
 }
 
-% verified: https://arxiv.org/abs/2106.09599
-% Preprint (literature survey); no peer-reviewed venue found in the sources
-% consulted.  Author list is the arXiv page's list.
+
+% verified: https://doi.org/10.1145/3658644.3670283
 @inproceedings{cremers2024kem,
   author    = {Cas Cremers and Alexander Dax and Niklas Medinger},
   title     = {Keeping Up with the {KEMs}: Stronger Security Notions for {KEMs}
@@ -298,9 +261,8 @@
   doi       = {10.1145/3658644.3670283}
 }
 
-% verified: https://api.crossref.org/works/10.1109/SP63933.2026.00057 and
-% https://inria.hal.science/hal-05444065 (four authors incl. G. Niot;
-% pp. 1098--1117; IEEE S&P 2026).
+
+% verified: https://doi.org/10.1109/SP63933.2026.00057
 @inproceedings{hashimoto2026pqwireguard,
   author    = {Keitaro Hashimoto and Shuichi Katsumata and Guilhem Niot
                and Thom Wiggers},
@@ -316,7 +278,8 @@
 
 % ---- additional strands requested for the revision -------------------------
 
-% verified: https://api.crossref.org/works/10.1007/978-3-642-13190-5_21
+
+% verified: https://doi.org/10.1007/978-3-642-13190-5_21
 @inproceedings{acar2010agility,
   author    = {Tolga Acar and Mira Belenkiy and Mihir Bellare and David Cash},
   title     = {Cryptographic Agility and Its Relation to Circular Encryption},
@@ -329,7 +292,8 @@
   doi       = {10.1007/978-3-642-13190-5_21}
 }
 
-% verified: https://www.rfc-editor.org/info/rfc2104
+
+% verified: https://eprint.iacr.org/2022/065
 @misc{aviram2022combiners,
   author       = {Nimrod Aviram and Benjamin Dowling and Ilan Komargodski
                   and Kenneth G. Paterson and Eyal Ronen and Eylon Yogev},
@@ -341,7 +305,8 @@
   note         = {Preprint}
 }
 
-% verified: https://api.crossref.org/works/10.1007/978-3-319-93387-0_1
+
+% verified: https://doi.org/10.1007/978-3-319-93387-0_1
 @inproceedings{dowling2018wireguard,
   author    = {Benjamin Dowling and Kenneth G. Paterson},
   title     = {A Cryptographic Analysis of the {WireGuard} Protocol},
@@ -354,7 +319,8 @@
   doi       = {10.1007/978-3-319-93387-0_1}
 }
 
-% verified: https://www.rfc-editor.org/info/rfc4301
+
+% verified: https://www.rfc-editor.org/rfc/rfc4301
 @misc{rfc4301,
   author       = {S. Kent and K. Seo},
   title        = {Security Architecture for the {Internet Protocol}},
@@ -365,7 +331,8 @@
   url          = {https://www.rfc-editor.org/rfc/rfc4301}
 }
 
-% verified: https://www.rfc-editor.org/info/rfc8784
+
+% verified: https://www.rfc-editor.org/rfc/rfc8784
 @misc{rfc8784,
   author       = {S. Fluhrer and P. Kampanakis and D. McGrew and V. Smyslov},
   title        = {Mixing Preshared Keys in the {Internet Key Exchange Protocol

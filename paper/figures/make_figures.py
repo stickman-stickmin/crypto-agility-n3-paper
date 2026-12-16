@@ -5,7 +5,7 @@
     figures/refresh_timeline.pdf
         (a) the two clocks / three objects / keypair timeline schematic
         (b) empirical survival of the stale window W at p=30% for the
-            source-faithful arm under independent loss and under bursty loss
+            source-derived arm under independent loss and under bursty loss
             with mean burst 10 s and 80 s, with pointwise run-level cluster
             bootstrap 95% bands (2,000 resamples over runs)
     figures/downgrade_paths.pdf
