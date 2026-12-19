@@ -1,0 +1,63 @@
+{
+ "scenario": "b",
+ "instance": 0,
+ "out": "/tmp/e8-b",
+ "argv": [
+  "/tmp/e8_restart_sessionless.py",
+  "--scenario",
+  "b",
+  "--out",
+  "/tmp/e8-b",
+  "--instance",
+  "0"
+ ],
+ "t_start": 1797595789.1810982,
+ "delay": 0.5,
+ "block_seconds": 480.0,
+ "post_seconds": 300.0,
+ "observe_seconds": 480.0,
+ "daemon_verbosity": "Quiet (default; no outfile)",
+ "config": "two-sided (both endpoints; startup stagger via relay)",
+ "namespaces": [
+  "e80a",
+  "e80b",
+  "e80r"
+ ],
+ "t_base": 1797595792.4308677,
+ "fp_base": "1e54ee0f43c8149a",
+ "baseline_ping_ok": true,
+ "t_kill": 1797595792.431117,
+ "t_restart": 1797595792.8750672,
+ "fp_at_restart": "1e54ee0f43c8149a",
+ "observe_end_fp": [
+  "1e54ee0f43c8149a",
+  "1e54ee0f43c8149a"
+ ],
+ "log_bytes_end": [
+  0,
+  0
+ ],
+ "t_end": 1797596272.9812632,
+ "final_fp": [
+  "1e54ee0f43c8149a",
+  "1e54ee0f43c8149a"
+ ],
+ "final_hs": [
+  "1797596152",
+  "1797596152"
+ ],
+ "alive_end": [
+  1,
+  0
+ ],
+ "log_bytes_end_final": [
+  0,
+  0
+ ],
+ "load_end": {
+  "load1": "0.01",
+  "load5": "0.06",
+  "load15": "0.07",
+  "steal_ticks": "0"
+ }
+}

@@ -1104,6 +1104,11 @@ def build_macros():
         vals["numBurst%sCycles" % tag] = fint(cs["N"])
         if tag == "Eighty":
             vals["numBurstEightyRatePct"] = pct(cs["rate"], 2)
+            vals["numBurstEightyAttMean"] = fl(cs["att_mean"], 2)
+            vals["numBurstEightyAttHello"] = fl(cs["att_hello"], 2)
+            vals["numBurstEightyAttResp"] = fl(cs["att_resp"], 2)
+            vals["numBurstEightyAttConf"] = fl(cs["att_conf"], 2)
+            vals["numBurstEightyAttEmpty"] = fl(cs["att_empty"], 2)
     vals["numBurstTenUpS"] = fl(10.0 * (1.0 - 0.30) / 0.30, 1)
     vals["numBurstTenCycleS"] = fl(10.0 / 0.30, 1)
     b10 = burst30_10.summary() if burst30_10.R else None
@@ -1482,61 +1487,201 @@ def build_macros():
 
     # ---------------- E7 (experiments/results/e7/summary.json)
     e7p = REPO / "experiments" / "results" / "e7" / "summary.json"
-    for _k in ("numESevenCleanPkts", "numESevenCleanEach",
-               "numESevenCleanInterval", "numESevenHelloRetry",
-               "numESevenRespRetry", "numESevenConfRetry",
-               "numESevenEmptyRetry", "numESevenEmptyAck",
-               "numESevenTargetedExchangesPerSide", "numESevenInstances",
-               "numESevenLongCycles", "numESevenLongErased",
-               "numESevenLongEraseEvents", "numESevenLongRatePct",
-               "numESevenLongRateLo", "numESevenLongRateHi",
-               "numESevenLongMinutes"):
+    e7_defaults = [
+        "numESevenCleanRuns", "numESevenCleanPkts", "numESevenCleanEach",
+        "numESevenCleanSecondMin", "numESevenCleanSecondMax",
+        "numESevenCleanSecondLong", "numESevenCleanSecondByB",
+        "numESevenCleanInterval", "numESevenCleanIntervalMin",
+        "numESevenCleanIntervalMax", "numESevenTargetedRuns",
+        "numESevenTargetedTotal", "numESevenTargetedRecovered",
+        "numESevenTargetedExchangesPerSide",
+        "numESevenHelloRetry", "numESevenHelloRetryMin", "numESevenHelloRetryMax",
+        "numESevenRespRetry", "numESevenRespRetryMin", "numESevenRespRetryMax",
+        "numESevenConfRetry", "numESevenConfRetryMin", "numESevenConfRetryMax",
+        "numESevenEmptyAck", "numESevenEmptyAckMin", "numESevenEmptyAckMax",
+        "numESevenEmptyRetry", "numESevenEmptyRetryMin", "numESevenEmptyRetryMax",
+        "numESevenInstances", "numESevenLongCycles", "numESevenLongClosedCycles",
+        "numESevenOpenTailCycles", "numESevenOpenTailErased",
+        "numESevenLongErased", "numESevenLongEraseEvents",
+        "numESevenLongRatePct", "numESevenLongRateLo", "numESevenLongRateHi",
+        "numESevenPerInstRateMinPct", "numESevenPerInstRateMaxPct",
+        "numESevenLongAttemptsPerCycle", "numESevenLoadMax",
+        "numESevenStealTicks", "numESevenLongMinutes",
+        "numESevenLongAttHello", "numESevenLongAttResp",
+        "numESevenLongAttConf", "numESevenLongAttEmpty",
+    ]
+    for _k in e7_defaults:
         vals.setdefault(_k, "??")
     try:
         e7 = json.loads(e7p.read_text(encoding="utf-8"))
         cl = e7.get("clean", {})
         tg = e7.get("targeted", {})
         lg = e7.get("long", {})
-        vals["numESevenCleanPkts"] = fint(cl.get("cycle_packets", 0))
-        cnts = cl.get("cycle_counts", {})
+        if cl.get("n_runs"):
+            vals["numESevenCleanRuns"] = fint(cl["n_runs"])
+        if cl.get("first_packets_min") is not None:
+            vals["numESevenCleanPkts"] = fint(cl["first_packets_min"])
+        cnts = cl.get("first_counts") or {}
         if cnts:
             vals["numESevenCleanEach"] = fint(max(cnts.values()))
+        if cl.get("second_packets_min") is not None:
+            vals["numESevenCleanSecondMin"] = fint(cl["second_packets_min"])
+            vals["numESevenCleanSecondMax"] = fint(cl["second_packets_max"])
+            vals["numESevenCleanSecondLong"] = fint(cl.get("n_second_longer", 0))
+            vals["numESevenCleanSecondByB"] = "B" if cl.get("all_second_by_b") else "mixed"
         if cl.get("cycle_interval_s") is not None:
-            vals["numESevenCleanInterval"] = fl(cl["cycle_interval_s"], 1)
-        for key, macro in (("InitHello", "numESevenHelloRetry"),
-                           ("RespHello", "numESevenRespRetry"),
-                           ("InitConf", "numESevenConfRetry"),
-                           ("EmptyData", "numESevenEmptyRetry")):
-            t = tg.get(key, {})
-            v = t.get("next_same_type_gap_s")
-            if key == "EmptyData":
-                v = t.get("next_initconf_gap_s")
-            if key == "RespHello":
-                v = t.get("next_inithello_gap_s")
-            if v is not None:
-                vals[macro] = fl(v, 2)
-        emp = tg.get("EmptyData", {})
-        if emp.get("next_emptydata_gap_s") is not None:
-            vals["numESevenEmptyAck"] = fl(emp["next_emptydata_gap_s"], 2)
-        ex = [tg[k].get("exchanges_a") for k in tg if tg[k].get("exchanges_a")]
-        if ex:
-            vals["numESevenTargetedExchangesPerSide"] = fint(min(ex))
+            vals["numESevenCleanInterval"] = fl(cl["cycle_interval_s"], 2)
+            vals["numESevenCleanIntervalMin"] = fl(cl["cycle_interval_min_s"], 2)
+            vals["numESevenCleanIntervalMax"] = fl(cl["cycle_interval_max_s"], 2)
+        # targeted repeats
+        n_runs = [tg[k].get("n_runs", 0) for k in tg if tg[k].get("n_runs")]
+        if n_runs:
+            vals["numESevenTargetedRuns"] = fint(max(n_runs))
+            vals["numESevenTargetedTotal"] = fint(sum(n_runs))
+            vals["numESevenTargetedRecovered"] = fint(
+                sum(tg[k].get("n_recovered", 0) for k in tg))
+        gap_map = (
+            ("InitHello", "next_inithello_gap_s", "numESevenHelloRetry"),
+            ("RespHello", "next_resphello_gap_s", "numESevenRespRetry"),
+            ("InitConf", "next_initconf_gap_s", "numESevenConfRetry"),
+            ("EmptyData", "next_emptydata_gap_s", "numESevenEmptyAck"),
+            ("EmptyData", "next_initconf_gap_s", "numESevenEmptyRetry"),
+        )
+        for msg, gkey, macro in gap_map:
+            g = (tg.get(msg, {}).get("gaps") or {}).get(gkey)
+            if g:
+                vals[macro] = fl(g["mean"], 2)
+                vals[macro + "Min"] = fl(g["min"], 2)
+                vals[macro + "Max"] = fl(g["max"], 2)
+        if tg and all(tg[k].get("all_recovered") for k in tg):
+            vals["numESevenTargetedExchangesPerSide"] = "1"
         if lg.get("n_instances"):
             vals["numESevenInstances"] = fint(lg["n_instances"])
+            vals["numESevenOpenTailCycles"] = fint(lg.get("open_tail_cycles", 0))
+            vals["numESevenOpenTailErased"] = fint(lg.get("erased_open_tail_cycles", 0))
+            vals["numESevenLongMinutes"] = fl(
+                lg.get("total_run_seconds", 0.0) / lg["n_instances"] / 60.0, 1)
         if lg.get("cycles"):
             vals["numESevenLongCycles"] = fint(lg["cycles"])
+            vals["numESevenLongClosedCycles"] = fint(lg.get("closed_cycles", 0))
             vals["numESevenLongErased"] = fint(lg["erased_cycles"])
             vals["numESevenLongEraseEvents"] = fint(lg["erasure_events"])
-            vals["numESevenLongRatePct"] = fl(100.0 * lg["erased_cycles"] / lg["cycles"], 2)
-            lo, hi = lg.get("rate_wilson95", [0, 0])
+            vals["numESevenLongRatePct"] = fl(
+                100.0 * lg["erased_cycles"] / lg["cycles"], 2)
+            lo, hi = lg.get("rate_cluster_ci95_pct", [0, 0])
             vals["numESevenLongRateLo"] = fl(lo, 2)
             vals["numESevenLongRateHi"] = fl(hi, 2)
-            if lg.get("n_instances"):
-                vals["numESevenLongMinutes"] = fl(
-                    lg.get("total_run_seconds", 0.0) /
-                    lg["n_instances"] / 60.0, 1)
+            vals["numESevenPerInstRateMinPct"] = fl(
+                lg.get("per_instance_rate_min_pct", 0.0), 2)
+            vals["numESevenPerInstRateMaxPct"] = fl(
+                lg.get("per_instance_rate_max_pct", 0.0), 2)
+            if lg.get("attempts_per_cycle_mean") is not None:
+                vals["numESevenLongAttemptsPerCycle"] = fl(
+                    lg["attempts_per_cycle_mean"], 2)
+            abt = lg.get("attempts_by_type_per_cycle_mean") or {}
+            for mkey, macro in (("InitHello", "numESevenLongAttHello"),
+                                ("RespHello", "numESevenLongAttResp"),
+                                ("InitConf", "numESevenLongAttConf"),
+                                ("EmptyData", "numESevenLongAttEmpty")):
+                if mkey in abt:
+                    vals[macro] = fl(abt[mkey], 2)
+            ls = lg.get("load_summary") or {}
+            if ls:
+                vals["numESevenLoadMax"] = fl(ls.get("load1_max", 0.0), 2)
+                vals["numESevenStealTicks"] = fint(
+                    ls.get("steal_delta_ticks_total", 0))
     except Exception as exc:
         warn("E7 summary unavailable: %s" % exc)
+
+    # ---------------- single-initiator model control
+    sip = DATA / "single_initiator_summary.json"
+    si_defaults = [
+        "numSingleInitBurstRuns", "numSingleInitBurstCycles",
+        "numSingleInitBurstErased", "numSingleInitBurstRatePct",
+        "numSingleInitBurstRateLo", "numSingleInitBurstRateHi",
+        "numSingleInitBurstAtt", "numSingleInitPZeroRuns",
+        "numSingleInitPZeroCycles", "numSingleInitPZeroPeriod",
+        "numSingleInitPZeroRetire", "numSingleInitPZeroDie",
+        "numSingleInitBurstWindowMax", "numSingleInitBurstWindowMean",
+    ]
+    for _k in si_defaults:
+        vals.setdefault(_k, "??")
+    try:
+        si = json.loads(sip.read_text(encoding="utf-8"))
+        b = si["burst_80_30_stationary"]
+        z = si["p0_independent"]
+        vals["numSingleInitBurstRuns"] = fint(b["n_runs"])
+        vals["numSingleInitBurstCycles"] = fint(b["n_cycles"])
+        vals["numSingleInitBurstErased"] = fint(b["n_erased_cycles"])
+        vals["numSingleInitBurstRatePct"] = fl(b["rate_pct"], 2)
+        vals["numSingleInitBurstRateLo"] = fl(b["cluster_bootstrap_ci95_pct"][0], 2)
+        vals["numSingleInitBurstRateHi"] = fl(b["cluster_bootstrap_ci95_pct"][1], 2)
+        vals["numSingleInitBurstAtt"] = fl(b["attempts_per_cycle"], 2)
+        vals["numSingleInitBurstWindowMax"] = fl(b["window_max_s"], 1)
+        vals["numSingleInitBurstWindowMean"] = fl(b["window_mean_s"], 2)
+        vals["numSingleInitPZeroRuns"] = fint(z["n_runs"])
+        vals["numSingleInitPZeroCycles"] = fint(z["n_cycles"])
+        vals["numSingleInitPZeroPeriod"] = fl(z["period_mean_after_first_s"], 1)
+        vals["numSingleInitPZeroRetire"] = fl(
+            z["retire_offset_mean_after_first_s"], 1)
+        vals["numSingleInitPZeroDie"] = fl(z["die_offset_mean_after_first_s"], 1)
+    except Exception as exc:
+        warn("single-initiator summary unavailable: %s" % exc)
+
+    # ---------------- E8 (experiments/results/e8/summary.json)
+    e8p = REPO / "experiments" / "results" / "e8" / "summary.json"
+    e8_defaults = [
+        "numEEightBlockSeconds", "numEEightBlockEndAgeS", "numEEightBlockPingPolls",
+        "numEEightBlockedHello",
+        "numEEightPostSeconds", "numEEightTimeToFirstChange",
+        "numEEightTimeToShared", "numEEightMismatchSeconds",
+        "numEEightMismatchEpisodes", "numEEightLongestMismatch",
+        "numEEightNewShared", "numEEightLogBytesBlock",
+        "numEEightObserveSeconds", "numEEightOldAgeEnd", "numEEightPingPollsB",
+        "numEEightInitHelloAttemptsB", "numEEightLogBytesB",
+        "numEEightPostPackets",
+    ]
+    for _k in e8_defaults:
+        vals.setdefault(_k, "??")
+    try:
+        e8 = json.loads(e8p.read_text(encoding="utf-8"))
+        ea = e8.get("a", {})
+        eb = e8.get("b", {})
+        if ea.get("present"):
+            vals["numEEightBlockSeconds"] = fl(ea.get("block_seconds", 0.0), 1)
+            vals["numEEightBlockEndAgeS"] = fl(
+                ea.get("old_psk_age_at_block_end_s", 0.0), 1)
+            vals["numEEightBlockPingPolls"] = fint(ea.get("ping_polls_blocked", 0))
+            vals["numEEightBlockedHello"] = fint(ea.get("blocked_packets", 0))
+            vals["numEEightPostSeconds"] = fl(ea.get("post_seconds", 0.0), 1)
+            if ea.get("time_to_first_change_s") is not None:
+                vals["numEEightTimeToFirstChange"] = fl(
+                    ea["time_to_first_change_s"], 2)
+            if ea.get("time_to_first_shared_new_s") is not None:
+                vals["numEEightTimeToShared"] = fl(
+                    ea["time_to_first_shared_new_s"], 2)
+            if ea.get("mismatch_seconds_after_release") is not None:
+                vals["numEEightMismatchSeconds"] = fl(
+                    ea["mismatch_seconds_after_release"], 2)
+            vals["numEEightMismatchEpisodes"] = fint(
+                ea.get("mismatch_episodes", 0))
+            vals["numEEightLongestMismatch"] = fl(
+                ea.get("longest_mismatch_episode_s", 0.0), 2)
+            vals["numEEightNewShared"] = fint(
+                ea.get("new_shared_osk_values", 0))
+            lb = ea.get("log_bytes_block") or [0, 0]
+            vals["numEEightLogBytesBlock"] = fint(max(lb) if lb else 0)
+            vals["numEEightPostPackets"] = fint(ea.get("post_release_packets", 0))
+        if eb.get("present"):
+            vals["numEEightObserveSeconds"] = fl(eb.get("observe_seconds", 0.0), 1)
+            vals["numEEightOldAgeEnd"] = fl(eb.get("old_psk_age_at_end_s", 0.0), 1)
+            vals["numEEightPingPollsB"] = fint(eb.get("ping_polls", 0))
+            vals["numEEightInitHelloAttemptsB"] = fint(
+                eb.get("post_inithello_a2b", 0))
+            lb = eb.get("log_bytes_end") or [0, 0]
+            vals["numEEightLogBytesB"] = fint(lb[0] if lb else 0)
+    except Exception as exc:
+        warn("E8 summary unavailable: %s" % exc)
 
     # ---------------- extra caption/diagnostic macros (letters only)
     vals.setdefault("numWinFloor", "1.5")

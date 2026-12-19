@@ -1,7 +1,8 @@
-# paper.spec.yaml — v9 (2026-12-15)
-# Revision of v8 (6e22fb9) in response to the external review of v8
-# (review-TDSC-v8.md; not shipped in this repository), for IEEE Transactions
-# on Dependable and Secure Computing (TDSC), two-column IEEEtran.
+# paper.spec.yaml — v10 (2026-12-18)
+# Revision of v9 (4530b38) in response to the external review of v9
+# (review-TDSC-v9.md; not shipped in this repository), for IEEE Transactions
+# on Dependable and Secure Computing (TDSC), two-column IEEEtran, fixed
+# 15-page limit (total PDF including references).
 #
 # Evidence pins:
 #   Rosenpass v0.2.3 @ 512fe426be9281366d92a910d391fe8ddd72bd10;
@@ -12,18 +13,18 @@ meta:
   template: IEEEtran
   language: en
   twocolumn: true
-  page_limit_hard: 20
-  page_target: "<= 16 (hard limit 20, total PDF including references)"
-  total_pages: 16
-  deadline: "not specified (revision prepared 2026-12-15)"
+  page_limit_hard: 15
+  page_target: "15 pages fixed (total PDF including references)"
+  total_pages: 15
+  deadline: "not specified (revision prepared 2026-12-18)"
   direction: "Key-refresh agility and lifecycle observability of the WireGuard-Rosenpass composition (fail-closed semantics, retransmission, experiments, observability)"
-  revision_basis: "external review of v8 (review-TDSC-v8.md)"
-  response_doc: "REVISION-RESPONSE-v9.md"
+  revision_basis: "external review of v9 (review-TDSC-v9.md)"
+  response_doc: "REVISION-RESPONSE-v10.md"
 
 claims:
   - id: C1
     statement: "Combiner: the key schedule is a sequential HMAC-BLAKE2b chain and the static RP PSK enters after the first McEliece secret. We do NOT claim an IND-CCA combiner or any security bound; the PRF reading does not cover the first secret-bearing input unknown while the chaining value is known (a dual-PRF/extractor-style assumption would). No reduction, no separation; proof-gap note only."
-    evidence: ["paper/main.tex Appendix A", "lean/Combiner.lean", "proverif/"]
+    evidence: ["supplement/main.tex Appendix A", "lean/Combiner.lean", "proverif/"]
     verification: "Source lines re-read; ProVerif 2.05 matrix (six models: base + five single-rule controls); Lean 4.36 compiles with only propext/Quot.sound; X-Wing/dual-PRF attribution Aviram et al. 2022."
     risk: high
     status: NARROWED
@@ -31,38 +32,38 @@ claims:
   - id: C2
     statement: "Retransmission semantics: only InitHello (L740) and InitConf (L811-812) are stored/retransmitted; RespHello and EmptyData are not. A lost RespHello is recovered by the next InitHello, whose backoff index continues; storing InitConf resets tx_count. The handshake is a two-stage machine."
     evidence: ["paper/main.tex Section III-C, Tables II and III", "data/test_semantics.py", "data/rp_model.py", "experiments/results/e7/"]
-    verification: "Trajectory tests: 57 checks, 0 failed. E7 on the real binary: clean 8 transmissions (2/type); drop-first retransmission gaps InitHello 0.47 s, RespHello 0.60 s, InitConf 0.38 s, EmptyData ack 0.32 s / InitConf retry 0.73 s; one exchange per side, equal final PSKs."
+    verification: "Trajectory tests: 60 checks, 0 failed. E7 (two-sided) clean: first handshake 8 transmissions (2/type), second 8-10, completions 121.61 s apart; targeted (5 runs/type, 20/20 recovered, one exchange per side, equal final PSKs): InitHello +0.27-0.83 s, RespHello +0.35-0.52 s (a response to an InitHello retransmission 0.50-0.51 s earlier), InitConf +0.27-0.48 s, EmptyData ack +0.28-0.44 s / next InitConf retry +0.51-0.77 s."
     risk: low
     status: DONE
-    gap_note: "Trajectory tests check the Python encoding; E7 relay is userspace with fixed 0.5 s delay, single-initiator; single in-flight handshake is a model abstraction."
+    gap_note: "Trajectory tests check the Python encoding; E7 relay is userspace with fixed 0.5 s delay, two-sided with startup stagger; single in-flight handshake is a model abstraction."
   - id: C3
-    statement: "Lifecycle and ages: usable keypair age is bounded by WG's 180 s rejection deadline. While both daemons run continuously and writes succeed in order, kappa <= 180 s (+ write delay D); when both stop, the last shared OSK remains configured and both per-peer OSK ages and kappa grow without bound while keepalive/traffic keeps the tunnel up. A single stopped daemon whose survivor holds a session: survivor erases within Trej, agreement ends, tunnel down within one more keypair lifetime. A restart enters a sessionless state (no session, no die_at timer, old shared OSK remains) so kappa can exceed 180 s with both daemons running until a post-restart handshake completes. Failed/overtaken writes are a second route."
-    evidence: ["paper/main.tex Sections II-B, III-D, VI-D", "data/sim_v4_summary.json", "experiments/results/e1,e2,e3,e6", "data/rp_model.py"]
-    verification: "E1 (3 runs), E2 (2), E3 (2), E6 (1); Scenario B 14 configs x 400 runs; paired shared downtime; both_stopped/one_stopped/sessionless distinguished; max OSK age and max kappa reported separately."
+    statement: "Lifecycle and ages: usable keypair age is bounded by WG's 180 s rejection deadline. While both daemons run continuously and writes succeed in order and within D, kappa <= 180 s + D; when both stop, the last shared OSK remains configured and both per-peer OSK ages and kappa grow without bound while keepalive/traffic keeps the tunnel up. A single stopped daemon whose survivor holds a session: survivor erases within Trej, agreement ends, tunnel down within one more keypair lifetime. A restart enters a sessionless state (no session, no die_at timer, old shared OSK remains) so kappa can exceed 180 s with both daemons running until a post-restart handshake completes. Failed/overtaken writes are a second route."
+    evidence: ["paper/main.tex Sections II-B, III-D, VI-D", "data/sim_v4_summary.json", "experiments/results/e1,e2,e3,e6", "experiments/results/e8/", "data/rp_model.py"]
+    verification: "E1 (3 runs), E2 (2), E3 (2), E6 (1); Scenario B 14 configs x 400 runs; paired shared downtime; both_stopped/one_stopped/sessionless distinguished; max OSK age and max kappa reported separately; E8 observes the sessionless state on the real binary (both restarted + RP blocked 480 s: tunnel forwards, PSK old, 0 B logs; release -> new shared OSK in 3.31 s; single restart: survivor does not erase in 480 s)."
     risk: medium
     status: DONE
-    gap_note: "Host reboot is not modelled; both-stopped tunnel stays up only with traffic/keepalive; two-initiator collision path not modelled."
+    gap_note: "Host reboot is not modelled; both-stopped tunnel stays up only with traffic/keepalive; two-initiator collision path not modelled (E8(a) observes one simultaneous-initiation race; a crossed exchange is timing-dependent and not bounded)."
   - id: C4
-    statement: "Observability and scoring: P4 fails on all three surfaces (E: conditional transition records only - output-key with outfile, pre-write, no timestamp/result; info! at Verbose+RUST_LOG>=info; neither reports kappa nor exists in both-stopped/sessionless states; Q: none; M: none). P5 fails overall; wg show preshared-keys prints (none) for unset/all-zero PSK and detects a never-provisioned peer but exposes no provenance or age; latest-handshakes bounds keypair age only. P1(a) holds, P1(b) conditional; P2 conditional and fails on both-stopped, sessionless, or write-fault; P3 (no fallback on a successful write) holds on the successful-write fault-model domain."
-    evidence: ["paper/main.tex Table I, Sections III-E/III-F", "experiments/results/e2,e3,e6"]
-    verification: "Default-verbosity E2/E3/E6 daemon logs 0 bytes; source path audit of output-key/info!/wg show; E6 shows the frozen state with no record."
+    statement: "Observability and scoring: P4 fails on all three surfaces (E: conditional transition records only - output-key with outfile, pre-write, no timestamp/result; info! at Verbose+RUST_LOG>=info; neither reports kappa nor exists in both-stopped/sessionless states; Q: none; M: none). P5 fails overall; wg show preshared-keys prints (none) for unset/all-zero PSK and detects a never-provisioned peer but exposes no provenance or age; latest-handshakes bounds keypair age only. P1(a) holds, P1(b) conditional; P2 conditional and fails on both-stopped, sessionless, or write-fault (both writes failing/reordered); P3 (no fallback on a successful write) holds on the successful-write fault-model domain (manual reconfiguration excluded)."
+    evidence: ["paper/main.tex Table I, Sections III-E/III-F", "experiments/results/e2,e3,e6,e8"]
+    verification: "Default-verbosity E2/E3/E6/E8 daemon logs 0 bytes; source path audit of output-key/info!/wg show; E6 and E8 show the frozen/sessionless states with no record."
     risk: low
     status: DONE
     gap_note: "P4/P5 are source-path analyses with single-configuration data points; other integrations may differ."
   - id: C5
-    statement: "Simulation artifact: source-derived two-peer model (two-stage retransmission, split writes, WG replay, write pipeline, independent and burst channels, paired shared downtime). Scenario A: 1000 runs/cell independent, 500 burst; Scenario B: 400 runs/config; run-level cluster bootstrap; zero cells with exact one-sided run-level bounds; burst lengths 5-80 s and phase; latency 0-1 s; downtime sigma; write-fault/reorder sensitivity. E7 checks the real binary's retransmission order and erasure path under logged loss."
-    evidence: ["data/rp_model.py", "data/sim_v4.py", "data/test_semantics.py", "data/scenario_a_runs.csv", "data/scenario_a_cycles.csv", "data/scenario_b_runs.csv", "data/sensitivity_v4_runs.csv", "data/sensitivity_v4_latency.csv", "data/sim_v4_summary.json", "experiments/results/e7/"]
-    verification: "Two runs byte-identical CSVs; checks pass; stats.py self-test 9/9; E7 long burst arm: 8 erased cycles/55 cycles = 14.55% (Wilson 7.56-26.16%) vs model 14.30% (1,820/12,728); 16 erasure events; clean/targeted order matches Table II."
+    statement: "Simulation artifact: source-derived two-peer model (two-stage retransmission, split writes, WG replay, write pipeline, independent and burst channels, paired shared downtime) plus a matched single-initiator arm. Scenario A: 1000 runs/cell independent, 500 burst; Scenario B: 400 runs/config; run-level cluster bootstrap; zero cells with exact one-sided run-level bounds; burst lengths 5-80 s and phase; latency 0-1 s; downtime sigma; write-fault/reorder sensitivity. E7 checks the real binary's retransmission order and erasure path under logged loss in the matched two-sided regime."
+    evidence: ["data/rp_model.py", "data/sim_v4.py", "data/run_single_initiator_control.py", "data/test_semantics.py", "data/scenario_a_runs.csv", "data/scenario_a_cycles.csv", "data/scenario_b_runs.csv", "data/sensitivity_v4_runs.csv", "data/sensitivity_v4_latency.csv", "data/sim_v4_summary.json", "data/single_initiator_summary.json", "experiments/results/e7/"]
+    verification: "Two runs byte-identical CSVs; checks pass; stats.py self-test 9/9; single-initiator arm 1,873/11,944 = 15.68% (cluster 15.10-16.32), cycle 131.0 s, attempts/cycle 12.38; two-sided arm 1,820/12,728 = 14.30%, cycle 121.5 s; E7 long: 4 serial 80.0 min runs (load max 1.13, steal 0 ticks): 145 cycles (141 closed + 4 open tail, 0 erased), 18 erased cycles = 12.41% (36 erasure events), instance-level cluster 95% CI 9.46-15.49% (per-instance 3/33, 6/36, 4/41, 5/35 = 9.09-16.67%), 15.06 transmissions/cycle (InitHello 9.11, RespHello 1.85, InitConf 2.04, EmptyData 2.06) vs two-sided model 12.38 (5.97/1.91/2.31/2.20); matched two-sided model 14.30% (1,820/12,728); single-initiator model arm 15.68%."
     risk: medium
     status: NARROWED
     gap_note: "Abstract model: single in-flight handshake, fixed latency parameter, pair-level WG replay assuming rekey traffic, no data-plane loss, no host reboot. Absolute rates are model-derived; model-form uncertainty exceeds sampling intervals."
   - id: C6
-    statement: "Experiments E1-E7 on one host/network namespaces: E1 repeated 3x; E2 2x; E3 2x ingress-only; E4 2 directions x 4 conditions x 5 repeats (50 trials); E5 1200 trials; E6 both daemons stopped, 480 s; E7 real daemons behind a logging UDP relay: clean cycle, four targeted first-packet drops, four parallel ~36-min burst runs. Raw logs and telemetry committed."
-    evidence: ["experiments/e1_psk_swap.sh .. e7_loss_relay.py", "experiments/results/", "experiments/results/summary.json", "experiments/results/e7/summary.json"]
-    verification: "E5 plain 194/400 old wins (48.5%), delayed 400/400, delayed200 400/400; E4 baseline 1.42 s, in-flight 6.73 s (10/10 extra retry), 0 timeouts, 0 hs disagreement>2s; E1 outage 179.2-180.0 s, last-hs age 180.7-181.2 s, recovery 2.9-13.9 s; E2 erase 174.2-174.4 s, down 120.7-122.9 s later, last-hs->down 181.1-183.6 s; E3 erase 172.5-172.8 s, down 122.0-122.2 s later, recovery 2.0-5.6 s; E6 observe 480.4 s, 201/201 polls ok, 4 rekeys, OSK age 483.5 s, logs 0 B; E7 long burst: 8/55 erased cycles (14.55%, Wilson 7.56-26.16%) vs model 14.30%; clean 8 transmissions (2/type); targeted drops recover with 1 exchange/side and equal PSKs."
+    statement: "Experiments E1-E8 on one host/network namespaces: E1 repeated 3x; E2 2x; E3 2x ingress-only; E4 2 directions x 4 conditions x 5 repeats (50 trials); E5 1200 trials; E6 both daemons stopped, 480 s; E7 real daemons behind a logging UDP relay, two-sided: clean x3, five targeted first-packet drops per type (20), four serial 80-min burst runs with load/steal logged; E8 restart/sessionless (both restarted + RP blocked 480 s; single restart with peer dead). Raw logs and telemetry committed."
+    evidence: ["experiments/e1_psk_swap.sh .. e8_restart_sessionless.py", "experiments/results/", "experiments/results/summary.json", "experiments/results/e7/summary.json", "experiments/results/e8/summary.json"]
+    verification: "E5 plain 194/400 old wins (48.5%), delayed 400/400, delayed200 400/400; E4 baseline 1.42 s, in-flight 6.73 s (10/10 extra retry), 0 timeouts, 0 hs disagreement>2s; E1 outage 179.2-180.0 s, last-hs age 180.7-181.2 s, recovery 2.9-13.9 s; E2 erase 174.2-174.4 s, down 120.7-122.9 s later, last-hs->down 181.1-183.6 s; E3 erase 172.5-172.8 s, down 122.0-122.2 s later, recovery 2.0-5.6 s; E6 observe 480.4 s, 201/201 polls ok, 4 rekeys, OSK age 483.5 s, logs 0 B; E7 clean 121.60-121.62 s, targeted 20/20 recovered, long: 4 serial 80.0 min runs (load max 1.13, steal 0 ticks): 145 cycles (141 closed + 4 open tail, 0 erased), 18 erased cycles = 12.41% (36 erasure events), instance-level cluster 95% CI 9.46-15.49% (per-instance 3/33, 6/36, 4/41, 5/35 = 9.09-16.67%), 15.06 transmissions/cycle (InitHello 9.11, RespHello 1.85, InitConf 2.04, EmptyData 2.06) vs two-sided model 12.38 (5.97/1.91/2.31/2.20); matched two-sided model 14.30% (1,820/12,728); single-initiator model arm 15.68%; E8(a) 221 polls, old OSK age 480.2 s, 0 B, release -> shared new OSK in 3.31 s, then B,A,B; E8(b) 225 polls, old age 480.6 s, 74 InitHello, 0 B."
     risk: medium
     status: DONE
-    gap_note: "Single host; no real two-host path; E2/E3/E6/E7 single-initiator; E4 window manufactured with netem; E5 micro-benchmark; E4 probe failures are virtualized-host stalls; E6 one run; E7 userspace relay with finite cycles; E1-E3 few repeats (ranges, no means for n<=3)."
+    gap_note: "Single host; no real two-host path; E2/E3/E6 single-initiator; E4 window manufactured with netem; E5 micro-benchmark; E4 probe failures are virtualized-host stalls; E6 one run; E7 userspace relay with finite cycles; E8 one run per scenario; E1-E3 few repeats (ranges, no means for n<=3)."
   - id: M1
     statement: "Motivation: migration must be managed (NIST CSWP 39-upd1, RFC 7696); crypto-agility spans several dimensions; this paper studies key-refresh agility."
     evidence: ["paper/main.tex Section I", "paper/refs.bib"]
@@ -74,6 +75,7 @@ claims:
 revision_history:
   - "v8 (2026-12-14): rebuild from 551f8b2 per external review: corrected retransmission machine and model; reran Scenario A/B and sensitivities; E1-E6 re-run with telemetry; E4 expanded; E5/E6 added; P4/P5 three-surface scoring; run-level statistics; TDSC two-column paper at 18 pages"
   - "v9 (2026-12-15): response to external review of v8: sessionless/restart state added to P2/contract/abstract/Table I; P3 renamed no-fallback fault-model property; Definition 1 rewritten (E prefix-reconstructibility); wg show (none) correction; E7 real-binary logged-loss experiment added; E1-E3 means removed; E4 primary/secondary outcomes; Table III and Scenario-A/sensitivity tables moved to supplement; Appendix A compacted; paper reduced to 16 pages; refs.bib annotations normalized (25 entries); docs/artifacts aligned."
+  - "v10 (2026-12-18): response to external review of v9: single-initiator model arm added (15.68% vs 14.30%); E7 converted to the two-sided configuration with startup stagger and rerun serially (4 x 80 min, clean x3, targeted x5/type, load/steal logged), instance-level cluster bootstrap; E8 added (both-restart + 480 s block; single-restart sessionless survivor); P2/P3/Table I/contribution-1 precision fixes; E1 reclassified, erased cycles/erasure events unified; NIST SP 800-57 + monitoring refs (29 entries); artifact availability; local VM paths cleaned; paper at fixed 15 pages with Appendix A moved to supplement."
 
 human_review:
   spec_confirm: human
@@ -82,6 +84,6 @@ human_review:
   agent_decides: [wording, build loop, layout, table/figure formatting]
 
 ai_collaboration:
-  executor: "DeepSeek Harness agent team, 2026-12-15 (v9); 2026-12-14 (v8)"
-  reviewers: ["external review of v8 (review-TDSC-v8.md, not shipped)"]
+  executor: "DeepSeek Harness agent team, 2026-12-18 (v10); 2026-12-15 (v9); 2026-12-14 (v8)"
+  reviewers: ["external review of v9 (review-TDSC-v9.md, not shipped)"]
   log: "All evidence paths are the committed artifacts listed above; no external notes directory is referenced."

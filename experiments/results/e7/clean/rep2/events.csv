@@ -1,0 +1,10 @@
+t,side,kind,line
+1797596541.450975,a,exchange,[2026-12-18T12:22:21Z INFO  rosenpass::app_server] Exchanged key with peer f5FCwAdJjOM5x2ZV+Ba5u5JfEyO71eCFlFCBgI0GvLE=
+1797596541.741318,a,other,"[2026-12-18T12:22:21Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.1.2:9999 }: Unexpected package in session [{}]=3840f439. Expected RespConf, got RespHello. disabled backtrace"
+1797596542.036449,b,exchange,[2026-12-18T12:22:21Z INFO  rosenpass::app_server] Exchanged key with peer 3ZVdHhn8Xz8DYWvPSgJg1wTl24ctTpXReb+5hMLNxbk=
+1797596543.138178,a,other,"[2026-12-18T12:22:22Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.1.2:9999 }: Got RespConf packet for non-existent session [{}]=3840f439 disabled backtrace"
+1797596663.161260,b,exchange,[2026-12-18T12:24:23Z INFO  rosenpass::app_server] Exchanged key with peer 3ZVdHhn8Xz8DYWvPSgJg1wTl24ctTpXReb+5hMLNxbk=
+1797596663.994956,a,exchange,[2026-12-18T12:24:23Z INFO  rosenpass::app_server] Exchanged key with peer f5FCwAdJjOM5x2ZV+Ba5u5JfEyO71eCFlFCBgI0GvLE=
+1797596663.994956,b,other,"[2026-12-18T12:24:23Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.0.2:9999 }: Unexpected package in session [{}]=fdc8608f. Expected RespConf, got RespHello. disabled backtrace"
+1797596663.994956,b,other,"[2026-12-18T12:24:23Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.0.2:9999 }: Unexpected package in session [{}]=fdc8608f. Expected RespConf, got RespHello. disabled backtrace"
+1797596664.529043,b,other,"[2026-12-18T12:24:24Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.0.2:9999 }: Got RespConf packet for non-existent session [{}]=fdc8608f disabled backtrace"

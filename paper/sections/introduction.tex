@@ -1,88 +1,87 @@
 \section{Introduction}
 \label{sec:problem}
 
-Public-key cryptography is being replaced while it is in use. Standards have
+Post-quantum migration makes key rotation a runtime property: standards have
 settled \emph{which} post-quantum primitives to deploy
-\cite{nist2024fips203,barbosa2024xwing}; NIST's guidance on key encapsulation
-and managed migration~\cite{alagic2025kem,nist2025cswp39upd1}, with an
-algorithm-identification discipline recommended for a
-decade~\cite{rfc7696}, makes the operational point: a system must be able to
+\cite{nist2024fips203,barbosa2024xwing}, and NIST's guidance on key
+encapsulation and managed migration~\cite{alagic2025kem,nist2025cswp39upd1},
+with an algorithm-identification discipline recommended for a
+decade~\cite{rfc7696}, adds the operational point---a system must be able to
 change its key material on a schedule, and it must be possible to tell from
-outside whether the change actually happened.
+outside whether the change happened.
 
 \WG{}~\cite{donenfeld2017wireguard,lipp2019wireguard} with
 \RP{}~\cite{varner2025rosenpass,rosenpass2026code} is a documented reference
 design for this question. \WG{} is deliberately unagile: a peer's pre-shared
-key (PSK) is a static configuration value with no rotation mechanism. \RP{}
-runs beside \WG{}, negotiates a fresh output session key from a hybrid of two
-Classic McEliece encapsulations and one Kyber-512 encapsulation, and writes it
-into the \WG{} interface as the PSK every couple of minutes.
+key (PSK) is static configuration with no rotation mechanism. \RP{} runs beside
+it, negotiates a fresh output session key (\OSK) from a hybrid of two Classic
+McEliece encapsulations and one Kyber-512 encapsulation, and writes it into the
+\WG{} interface as the PSK every couple of minutes.
 
-Crypto-agility is not one property; this paper studies one dimension,
-\emph{key-refresh agility}: runtime replacement of key material, and whether
-the replacement is observable from outside the process that performs it. It is
-the dimension a deployed hybrid VPN implements, and the one where a correct
-protocol composes into an incorrect system.
+Crypto-agility is not one property; we study \emph{key-refresh agility}:
+runtime replacement of key material, and whether the replacement is observable
+from outside the process that performs it.
 
 \subsection{Contributions}
 
 \begin{enumerate}
 \item \emph{A joint lifecycle model of two clocks and three ages.} We model the
-      \RP{} session and the \WG{} keypair as one transition system, with source
-      lines for each state and transition (Section~\ref{s:refresh}). The usable
-      keypair age is bounded by \WG{}'s $180$\,s rejection deadline; while both
-      daemons stay alive continuously, the composition age $\kappa$ is bounded
-      by the same deadline; when \emph{both} stop the last shared \OSK{} remains
-      configured and both per-peer \OSK{} ages and $\kappa$ grow without bound.
-      A single stopped daemon whose peer holds a session is converted by the
-      survivor's erasure into a bounded outage; a daemon that restarts enters a
-      \emph{sessionless} state with no erasure timer until a post-restart
-      handshake completes, so $\kappa$ can exceed the bound while both daemons
-      run. Among daemon-stop states only the both-stopped state is silent and
-      unbounded; failed or overtaken writes are a second route.
+      \RP{} session and the \WG{} keypair as one transition system with source
+      lines per transition (Section~\ref{s:refresh}). The usable keypair age is
+      bounded by \WG{}'s $180$\,s rejection deadline; while both daemons stay
+      alive continuously and every write (including erasure writes) succeeds,
+      is applied in issue order and within $D$, the composition age $\kappa$ is
+      bounded by $180$\,s$+D$; when \emph{both} stop the last shared \OSK{}
+      remains configured and both per-peer \OSK{} ages and $\kappa$ grow without
+      bound. A single stopped daemon whose peer holds a session becomes a
+      bounded outage via the survivor's erasure; a restarted daemon is
+      \emph{sessionless}---no session, no erasure timer---so $\kappa$ can exceed
+      the bound while both run. A refresh whose two writes fail or are reordered
+      is a second route.
 \item \emph{A two-stage retransmission machine and a corrected quantitative
       picture.} Only \code{InitHello} and \code{InitConf} are stored for
       retransmission; \code{RespHello} and \code{EmptyData} are not. A lost
-      \code{RespHello} is recovered by the next \code{InitHello}, whose backoff
-      index is not reset; storing \code{InitConf} does reset it
+      \code{RespHello} is recovered by the next \code{InitHello} without
+      resetting its backoff; storing \code{InitConf} resets it
       (Section~\ref{s:retrans}). We test every loss position with scripted
       trajectory tests, build a source-derived discrete-event model, and rerun
       the loss, burst and crash scans with run-level statistics
-      (Section~\ref{s:simulation}); absolute rates are model results, and E7
-      checks the retransmission order and erasure path on the real binary. Zero
-      observations at $0$--$10\%$ loss are counts with run-level upper bounds,
-      not unreachability; the model records \numThirtyErased\ erasures at $30\%$.
-\item \emph{Single-host experiments (E1--E7).} Four composition experiments
-      (E1--E3, E6) measure a mismatched PSK write, one daemon killed, the \RP{}
-      port blocked on ingress, and a both-stopped window; two isolating
-      micro-experiments cover a PSK write racing an in-flight \WG{} handshake
-      (E4) and back-to-back \code{wg set} writes (E5); E7 runs the real daemons
-      behind a logging UDP relay and checks the clean-cycle retransmission
-      sequence, the four first-packet loss positions, and high-loss erasure
-      counts (Section~\ref{s:experiments}). These establish event order and a
-      handful of intervals, not a deployment measurement.
+      (Section~\ref{s:simulation}). Absolute rates are model results; E7 checks
+      retransmission order and the erasure path on the real binary in the
+      matched two-sided regime. Zero observations at $0$--$10\%$ loss are counts
+      with run-level upper bounds, not unreachability; the model records
+      \numThirtyErased{} erased cycles at $30\%$.
+\item \emph{Single-host experiments (E1--E8).} Three composition experiments
+      (E2, E3, E6) measure one daemon killed, the \RP{} port blocked on ingress,
+      and a both-stopped window; three isolating experiments cover a mismatched
+      PSK write (E1), a PSK write racing an in-flight \WG{} handshake (E4), and
+      back-to-back \code{wg set} writes (E5); E7 runs the real daemons behind a
+      logging UDP relay in the two-sided regime (clean cycle, five repeats per
+      loss position, four serial high-loss runs); E8 restarts the daemons to
+      observe the sessionless state and simultaneous initiation
+      (Section~\ref{s:experiments}). They establish event order and a handful
+      of intervals, not a deployment measurement.
 \item \emph{A three-surface observability assessment and an agility contract.}
       We score five refresh-agility properties across built-in reporting (E),
-      external state queries (Q) and continuous monitoring (M). The
-      implementation fails composition-boundedness once daemons can stop or
-      restart or writes can fail, and fails observability: the one event record
-      exists only with an \code{outfile}, is written before the write is
-      attempted, and reports a transition rather than $\kappa$; no interface
-      reports $\kappa$. \code{wg show} prints \code{(none)} for a
-      never-negotiated peer's PSK but cannot establish provenance or age.
-      Section~\ref{sec:discussion} turns this into four contract clauses.
+      state queries (Q) and continuous monitoring (M). The implementation fails
+      composition-boundedness once daemons can stop or restart or writes can
+      fail, and fails observability: the one event record needs an \code{outfile},
+      precedes the write, and reports a transition rather than $\kappa$; no
+      interface reports $\kappa$, and \code{wg show} cannot establish PSK
+      provenance or age. Section~\ref{sec:discussion} turns this into four
+      contract clauses.
 \end{enumerate}
 
 \subsection{Evidence Boundary}
 
-\textbf{We do not measure a deployed VPN.} Our evidence is: (i) source-level
-analysis of \RP{} v0.2.3 at commit \code{512fe42}; (ii) a ProVerif model used
-only as a query-sensitivity check; (iii) a discrete-event model of an
-explicitly stated abstraction; (iv) a Lean counting-arithmetic development; and
-(v) seven single-host experiments in network namespaces (E1--E6 intervals; E7
-the real binary under logged loss). Only E1--E6 and E7 observe running
-software, in topologies chosen to make the mechanism visible, not to represent
-a network. The formal artefacts are not related to the source or to one another
-by a refinement theorem (Appendix~\ref{app:formal}). Nothing here bears on
-algorithm identification, negotiation integrity, fleet migration, or primitive
-choice; the object is the lifecycle of the installed key.
+\textbf{We do not measure a deployed VPN.} Our evidence is source analysis of
+\RP{} v0.2.3 (commit \code{512fe42}); a ProVerif model used only as a
+query-sensitivity check; a discrete-event model of an explicitly stated
+abstraction; a Lean counting-arithmetic development; and eight single-host
+experiments in network namespaces (E1--E6 intervals, E7 the real binary under
+logged loss, E8 restart/sessionless). Only E1--E8 observe running software, in
+topologies chosen to make the mechanism visible, not to represent a network.
+The formal artefacts are not related to the source or to one another by a
+refinement theorem (supplementary Appendix~A). Nothing here bears on algorithm
+identification, negotiation integrity, fleet migration, or primitive choice;
+the object is the lifecycle of the installed key.

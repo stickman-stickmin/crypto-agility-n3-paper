@@ -10,32 +10,28 @@ conclusion is named below and exercised in a sensitivity arm.
 
 \emph{Two peers, two-stage machine.} Each peer has its own session timers, crash
 process and configured PSK field. A handshake is the two-stage exchange of
-Table~\ref{tab:loss}: only \code{InitHello} and \code{InitConf} are stored and
-retransmitted; \code{RespHello} and \code{EmptyData} are generated on receipt
-and never stored. The initiator installs a session and writes the \OSK{} when it
-accepts \code{RespHello}; the responder installs and writes when it accepts
+Table~\ref{tab:loss}; the initiator installs a session and writes the \OSK{}
+when it accepts \code{RespHello}, the responder when it accepts
 \code{InitConf}. The two writes are separate events, and roles and retirement
-constants follow from the source rather than being imposed by index.
+constants follow from the source.
 
 \emph{Latency and channel.} A message sent at $t$ arrives at $t+L$ with
-$L=0.5$\,s unless lost, so messages of one handshake are separated in time
-instead of sharing one instant. In the \emph{independent} model each send is
-lost with probability $p$. In the \emph{bursty} model the wire alternates
-between up and down states with mean down duration $\beta$ and mean up duration
+$L=0.5$\,s unless lost. In the \emph{independent} model each send is lost with
+probability $p$. In the \emph{bursty} model the wire alternates between up and
+down states with mean down duration $\beta$ and mean up duration
 $\beta(1-p)/p$, so the stationary down fraction is $p$; the initial state is
 drawn from the stationary distribution, and a start-up phase is compared. The
 bursty model exists because the fail-closed path depends on a \emph{whole
-window} being lost, which independent loss cannot express; $\beta$ is scanned.
+window} being lost, which independent loss cannot express.
 
 \emph{WireGuard plane.} A keypair is created by a successful \WG{} handshake
 while the configured PSKs agree; rekey is attempted $120$\,s after creation and
 retried every $5$\,s, and the keypair is rejected at $180$\,s. This is a
 pair-level replay against the PSK-agreement timeline, not a model of the
-kernel's data-driven rekey: the initiator-driven trigger and timer jitter are
-approximated, and the replay assumes traffic or a keepalive drives rekeying (an
-idle tunnel is rejected at $180$\,s and the next traffic re-handshakes with the
-still-matching PSK). Because \WG{}'s timers never feed back into \RP{}, it is a
-replay rather than a coupled simulation.
+kernel's data-driven rekey: the trigger and timer jitter are approximated, and
+the replay assumes traffic or a keepalive drives rekeying. Because \WG{}'s
+timers never feed back into \RP{}, it is a replay rather than a coupled
+simulation.
 
 \emph{Write pipeline.} Each write is scheduled as an event; the default arm
 applies it immediately and successfully, and the write-fault arm gives it a
@@ -43,31 +39,28 @@ delay, a failure probability and completion-order application. A failed write
 leaves the previous value; an earlier-issued write applied after a later one to
 the same peer leaves the older value. The default runs therefore assume a
 successful, immediate, ordered write; E4 and E5 show that this assumption is
-false in the implementation, and Section~\ref{s:writefault} quantifies the
-model's sensitivity to it.
+false in the implementation (Section~\ref{s:writefault}).
 
 \emph{Abstractions.} At most one handshake is in flight at a time: the source
 permits both peers to initiate and has a collision path, which we do not model;
 when two peers would initiate, one is kept and the suppression is recorded. The
 data plane does not lose packets, so outage durations are lower bounds; a crash
-is a daemon stop, not a host reboot; biscuit replay and \WG{} handshake internals
-are outside the model. The initial condition is an established shared \OSK{} and
-keypair at $t=0$; a crash process starts at $t=0$. Scenario~B's
-never-negotiated arm starts with both PSKs zero.
+is a daemon stop, not a host reboot. The initial condition is an established
+shared \OSK{} and keypair at $t=0$; Scenario~B's never-negotiated arm starts with
+both PSKs zero.
 
 \emph{Runs and statistics.} Scenario~A is \numRunsA{} one-hour runs per cell for
 the independent scan and \numRunsBurst{} per cell for the burst scan; one run is
 the cluster. Scenario~B is \numRunsB{} runs of $24$\,h per configuration. Seeds
-are fixed (\code{20261213}); the scripts use only the Python standard library,
-and two consecutive executions produce byte-identical CSVs (the summary JSON
-differs only in \code{elapsed\_s}). Erasure counts use run-level cluster
-bootstrap intervals: runs are resampled with replacement and the statistic is
-total erased cycles over total cycles in the resample. For a cell with no
-observed erasure we report the count, the number of affected runs, and the
-one-sided exact $95\%$ upper bound on the per-run probability of at least one
-erasure, $1-0.05^{1/R}$, not a cycle-level Wilson bound that treats correlated
-cycles as independent. Within-model intervals say nothing about model-form
-uncertainty; Section~\ref{s:validity} addresses that.
+are fixed (\code{20261213}); two consecutive executions produce byte-identical
+CSVs (the summary JSON differs only in \code{elapsed\_s}). Erasure counts use
+run-level cluster bootstrap intervals: runs are resampled with replacement and
+the statistic is total erased cycles over total cycles in the resample. For a
+cell with no observed erasure we report the count, the number of affected runs,
+and the one-sided exact $95\%$ upper bound on the per-run probability of at
+least one erasure, $1-0.05^{1/R}$, not a cycle-level Wilson bound that treats
+correlated cycles as independent. Within-model intervals say nothing about
+model-form uncertainty; Section~\ref{s:validity} addresses that.
 
 \subsection{Trajectory Tests}
 \label{s:trajectory}
@@ -76,15 +69,13 @@ Before running the scan we check the message machine itself.
 \code{data/test\_semantics.py} drives the same state machine through a scripted
 zero-latency channel and asserts the send sequence for each loss position:
 all-delivered; first-copy, repeated and until-death losses of \code{InitHello},
-\code{RespHello}, \code{InitConf} and \code{EmptyData}; and a mixed case. It
-also asserts that after a lost \code{RespHello} the initiator's next
-transmission is \code{InitHello} with a continued backoff index and that the
-responder starts no \code{RespHello} timer; that storing \code{InitConf}
-restarts the backoff at $n=0$; that a duplicate \code{InitConf} re-sends
-\code{EmptyData} without a second \OSK{} write; and that an \code{EmptyData}
-loss is recovered by an \code{InitConf} retransmission. All 57 checks pass.
-They check our encoding of the source, not the Rust code: they are the
-trajectory analogue of the sensitivity matrix in Appendix~\ref{app:formal}.
+\code{RespHello}, \code{InitConf} and \code{EmptyData}; a mixed case; and a
+single-initiator case. It also asserts the loss semantics of Table~\ref{tab:loss}
+(no responder \code{RespHello} timer, continued \code{InitHello} backoff,
+\code{InitConf} index restart, duplicate \code{InitConf} re-sending
+\code{EmptyData} without a second \OSK{} write, \code{EmptyData} recovered by
+an \code{InitConf} retransmission). All 60 checks pass. They check our encoding of the source, not the Rust code: they are
+the trajectory analogue of the sensitivity matrix in supplementary Appendix~A.
 
 \subsection{Scenario A: Independent Loss, Bursts, and Phase}
 \label{s:scenario-a}
@@ -98,24 +89,19 @@ no cycle has a zero window. As loss rises the window lengthens, but slowly: at
 $30\%$ loss its mean is \numThirtyWinMean\,s with $95$th percentile
 \numThirtyWinTail\,s and maximum \numThirtyWinMax\,s against a nominal aligned
 cap of \numWinCap\,s. The cap is not exact at high loss: split session creation
-can move the retirement deadline earlier, and a slow \code{InitConf} then
-lengthens the stale interval; the observed maximum is \numFiftyWinMax\,s at
-$50\%$ (bounded by the handshake lifetime), while at $30\%$ it stays at or below
-\numThirtyWinMax\,s. A cycle uses \numThirtyAttMean{} one-way transmissions on
+can retire early and a slow \code{InitConf} lengthens the interval; the
+maximum is \numFiftyWinMax\,s at $50\%$ (bounded by the handshake lifetime). A cycle uses \numThirtyAttMean{} one-way transmissions on
 average (\numThirtyAttHello{} \code{InitHello}, \numThirtyAttResp{}
 \code{RespHello}, \numThirtyAttConf{} \code{InitConf}, \numThirtyAttEmpty{}
 \code{EmptyData}). The count is not four even at zero loss: the first
 retransmission timer of $0.25$--$0.5$\,s fires before a $1$\,s round-trip
 response can arrive, so the initiator retransmits \code{InitHello} and
-\code{InitConf} before the first acknowledgement returns; the responder answers
-each delivered \code{InitHello}. At $p=0$ the mean is \numPZeroAttMean{}
-transmissions per cycle (about \numPZeroAttPerMsg{} per message), and loss adds to that
-baseline. This is a source-derived consequence of the timer formula and the
-chosen latency, and it is why the per-stage counts in the burst arm are not
-degenerate.
+\code{InitConf} before the first acknowledgement returns. At $p=0$ the mean is
+\numPZeroAttMean{} transmissions per cycle (about \numPZeroAttPerMsg{} per
+message).
 
-At $30\%$ independent loss there were \numThirtyErased\ erasures in
-\numThirtyCycles\ cycles, in \numThirtyRunsWith{} of \numRunsA{} runs; the
+At $30\%$ independent loss there were \numThirtyErased{} erased cycles in
+\numThirtyCycles{} cycles, in \numThirtyRunsWith{} of \numRunsA{} runs; the
 run-level one-sided $95\%$ upper confidence limit on the per-run probability of
 any erasure is \numThirtyRunUpperPct\%. The fail-closed path is therefore
 reachable at $30\%$ in this model, just rare. At $0$, $5$ and $10\%$ no erasure
@@ -126,15 +112,7 @@ as upper bounds, not as unreachability: with finitely many retransmissions in a
 $60$\,s window the probability that all necessary transmissions fail is
 positive, and a zero count cannot establish a zero probability. At $40\%$ and
 $50\%$ the rate rises to \numFortyErased/\numFortyCycles{} and
-\numFiftyErased/\numFiftyCycles, respectively (Supplementary Table~S2). The
-qualitative reason is that a handshake fails only if the \code{InitHello} phase
-delivers no \code{RespHello} or the \code{InitConf} phase delivers no
-\code{InitConf} within the handshake lifetime; because progress is kept across
-a lost \code{RespHello} and the \code{InitConf} backoff restarts, the
-probability is small at moderate loss. A model that treats the handshake as one
-three-message attempt gets a different answer; we report that comparison below.
-
-
+\numFiftyErased/\numFiftyCycles, respectively (Supplementary Table~S2).
 
 \emph{Bursts.} Supplementary Table~S3 scans mean burst length
 $\beta\in\{5,10,20,40,80\}$\,s at $10$, $20$ and $30\%$ average loss, with a
@@ -144,37 +122,39 @@ length: \numBurstFiveErased/\numBurstFiveCycles{} at $5$\,s,
 \numBurstTwentyErased/\numBurstTwentyCycles{} at $20$\,s,
 \numBurstFortyErased/\numBurstFortyCycles{} at $40$\,s, and
 \numBurstEightyErased/\numBurstEightyCycles{} at $80$\,s; independent $30\%$
-loss sits near $\beta=5$\,s. The mechanism is not only \code{InitHello}
-starvation: with message latency, the handshake messages are sent at different
-instants and a burst boundary can separate them. In the $30\%$, $\beta=10$\,s
-cell the mean transmissions per cycle were \numBurstTenAttHello{}
+loss sits near $\beta=5$\,s. The initiation regime is part of the comparison: a
+single-initiator arm (only $A$ initiates, $130$\,s retirement, $50$\,s retry
+window, cycle \numSingleInitPZeroPeriod\,s at $p=0$) gives
+\numSingleInitBurstErased/\numSingleInitBurstCycles{} (\numSingleInitBurstRatePct\%,
+cluster 95\% CI \numSingleInitBurstRateLo--\numSingleInitBurstRateHi) in the
+same $p=30\%$, $\beta=80$\,s, stationary cell, against
+\numBurstEightyErased/\numBurstEightyCycles{} for the two-sided role
+alternation, so E7 uses the two-sided configuration. The mechanism is not only
+\code{InitHello} starvation: with message latency, handshake messages are sent
+at different instants and a burst boundary can separate them. In the $30\%$,
+$\beta=10$\,s cell the mean transmissions per cycle were \numBurstTenAttHello{}
 \code{InitHello}, \numBurstTenAttResp{} \code{RespHello}, \numBurstTenAttConf{}
 \code{InitConf} and \numBurstTenAttEmpty{} \code{EmptyData}; the burst arm
-therefore exercises the response-loss and confirmation-loss paths as well,
-unlike a zero-latency model in which all three messages share one channel state.
-At $p=30\%$, a $10$\,s burst mean corresponds to a mean down period of $10$\,s,
-up period of about \numBurstTenUpS\,s and cycle of about \numBurstTenCycleS\,s;
-this is the timescale the burst parameter describes, not ``a burst every few
-seconds''.
+therefore exercises the response-loss and confirmation-loss paths as well. At
+$p=30\%$, a $10$\,s burst mean corresponds to a mean down period of $10$\,s, up
+period of about \numBurstTenUpS\,s and cycle of about \numBurstTenCycleS\,s.
 
 Starting every run in the up state changes the $p=30\%$, $\beta=10$\,s count
 from \numPhaseTenStationaryErased{} to \numPhaseTenUpErased, and at $\beta=80$\,s
 from \numPhaseEightyStationaryErased{} to \numPhaseEightyUpErased; the phase
 effect is small and the direction of the burst-length effect is unchanged. The
-practical reading is not ``packet loss is harmless'': the quantity is governed
-by how long the path stays bad relative to the $60$\,s window and by the
-retransmission semantics, not by the average loss rate alone.
+quantity is governed by how long the path stays bad relative to the $60$\,s
+window and by the retransmission semantics, not by the average loss rate alone.
 
 \subsection{Scenario B: Where a Day Goes}
 \label{s:scenario-b}
 
 Table~\ref{tab:sim} gives the $24$\,h budget as five non-overlapping segments
-that sum to $24$\,h: forwarding with no post-quantum
-key (classic or never-negotiated), forwarding with agreeing PSKs and
-$\kappa>180$\,s, forwarding with disagreeing PSKs (the pending-outage state),
-and tunnel down. (The components are disjoint in time; the five bands sum to the
-$24$\,h horizon.) A sixth segment---a data-plane key older than $180$\,s---is
-empty in every configuration because \WG{} bounds that age itself.
+that sum to $24$\,h: forwarding with no post-quantum key (classic or
+never-negotiated), forwarding with agreeing PSKs and $\kappa>180$\,s,
+forwarding with disagreeing PSKs (the pending-outage state), and tunnel down. A
+sixth segment---a data-plane key older than $180$\,s---is empty in every
+configuration because \WG{} bounds that age itself.
 
 \emph{Baseline and decision points.} In the baseline a peer pair goes through
 \numBaseDecisionPoints{} changes in $24$\,h at which a key or a keypair changes
@@ -201,12 +181,10 @@ persistent disagreement for \numIndMmFive, \numIndMmTwenty\ and
 \numIndMmOne\,h. At $1.00$\,h$^{-1}$, \numIndCrashesOne\ crashes per day are
 observed (below the nominal \numIndCrashesNominalOne, because a stopped peer
 has no clock), \numIndOutagesOne{} convert, \numIndConvOnePct\% of crashes. The
-mechanism is Section~\ref{s:frozen}: the survivor retires, fails to handshake,
-erases at $\Trej$, and the data plane follows at keypair rejection. The failure
-is \emph{loud} but unattributable: the only record goes to an \code{outfile}
-production integrations do not configure. Crash-process phase also produces
-short both-down intervals, appearing as both-stopped time and the small
-$\kappa>180$\,h column; E2 observed the shape in two runs.
+failure is \emph{loud} but unattributable: the only record goes to an
+\code{outfile} production integrations do not configure. Crash-process phase
+also produces short both-down intervals, appearing as both-stopped time and the
+small $\kappa>180$\,h column.
 
 \emph{Both peers stop: silent, and unbounded.} With the same rates applied to
 the pair, both peers crash together and share one log-normal downtime draw.
@@ -228,7 +206,9 @@ clears the session on crash and restart as the source does (\code{rp\_model.py}
 \code{\_crash\_peer}/\code{\_restart\_peer}), so the pre-existing \OSK{}
 stays until the first post-restart handshake completes. At nominal latency that
 is one handshake; with the control port blocked or loss covering the handshake
-lifetime it would be unbounded, the sessionless state not separately tabulated.
+lifetime it would be unbounded; the model folds this window into the
+$\kappa>\Btwo$ hours rather than tabulating it separately, and E8
+(Section~\ref{s:exp-e8}) observes the state directly on the real binary.
 A host reboot would drop both keypairs and turn this into an outage.
 
 \emph{Blocking the control port.} If the \RP{} UDP port becomes unreachable
@@ -237,23 +217,18 @@ average and the data plane goes down \numEraseToDown\,s after erasure when the
 keypair is rejected; the permanent variant costs \numBlockPermDownHours\,h of
 the remaining day, the transient variant (exponential block, mean one hour)
 \numTransDownHours\,h. Damage is proportional to block duration plus at most
-$360$\,s: $180$\,s to erasure and $180$\,s residual keypair life. The permanent
-variant starts at a fixed offset (one hour) at one cycle phase and yields
-\numBlockToErase\,s to erasure and \numEraseToDown\,s more to down; the
-transient variant averages \numTransBlockToDownMean\,s and reaches
-\numTransBlockToDownMax\,s. We quote the $360$\,s bound.
+$360$\,s: $180$\,s to erasure and $180$\,s residual keypair life (transient
+variant: mean \numTransBlockToDownMean\,s, maximum \numTransBlockToDownMax\,s).
 
 \input{tables/tab_sim}
 
 \emph{Intervals and conditional status.} Every entry in Table~\ref{tab:sim} is
 a mean over \numRunsB{} runs with a run-level bootstrap $95\%$ interval; the
-text quotes point estimates. These are conditional results: crash rates, the
-log-normal downtime (median $300$\,s, $\sigma=0.8$), initial phase and
-never-negotiated fractions are inputs. Supplementary Table~S4 scans the
-downtime shape ($\sigma\in\{0,0.8,1.2\}$) at the highest crash rate; longer or
-heavier-tailed downtime lengthens the biased regimes roughly in proportion. The
-paired arm is not a prediction for independent restart times; it is the case in
-which both peers share one downtime.
+text quotes point estimates. Crash rates, the log-normal downtime (median
+$300$\,s, $\sigma=0.8$), initial phase and never-negotiated fractions are
+inputs. Supplementary Table~S4 scans the downtime shape
+($\sigma\in\{0,0.8,1.2\}$) at the highest crash rate; longer or heavier-tailed
+downtime lengthens the biased regimes roughly in proportion.
 
 \subsection{Write Delay, Reordering and Failure}
 \label{s:writefault}
@@ -272,23 +247,22 @@ bound $180\,\mathrm{s}+D$. Write failure dominates: at one-percent per-write
 failure the baseline acquires \numWriteFailBaseStuck\,h of stuck mismatch and
 \numWriteFailBaseDown\,h of down time per $24$\,h, and the crash-ind-0.20/h
 configuration \numWriteFailCrashStuck\,h and \numWriteFailCrashDown\,h.
-Reordering is rare (writes are normally $\sim120$\,s apart; close pairs appear
-only after an erasure and a quick success); the forced-reorder arm produced
-\numReorderForcedReorders\ reorder (\numReorderForcedPushes\ deferred push) in
-\numReorderForcedN\ runs, with no measurable outage effect. E5's back-to-back
-writes are milliseconds apart and not \RP{}'s pattern. This is model
-sensitivity, not a measured distribution.
+Reordering is rare (writes are normally $\sim120$\,s apart); the forced-reorder
+arm produced \numReorderForcedReorders\ reorder (\numReorderForcedPushes\ deferred
+push) in \numReorderForcedN\ runs, with no measurable outage effect. This is
+model sensitivity, not a measured distribution.
 
 \subsection{Model Validity: What a Coarser Reading Would Have Said}
 \label{s:validity}
 
 The absolute rates in this section are model results; Section~\ref{s:exp-e7}
 checks the same two-stage machine, retransmission order and erasure path on the
-real binary under logged loss, but it does not measure a long-run rate over
-thousands of cycles, so the counts above remain model-derived and the relative
-comparisons are the more robust output. Three readings are compared: the
-source-derived arm; the \emph{perstage} arm,
-in which the responder keeps its own timer and retransmits \code{RespHello};
+real binary under logged loss in the matched two-sided regime, and
+Section~\ref{s:exp-e8} observes the restart/sessionless state directly, but
+neither measures a deployment rate over many independent hosts, so the counts
+above remain model-derived and the relative comparisons are the more robust
+output. Three readings are compared: the source-derived arm; the \emph{perstage}
+arm, in which the responder keeps its own timer and retransmits \code{RespHello};
 and the \emph{epoch} arm, which treats one attempt as three messages with joint
 success probability $(1-p)^3$ and lets the retransmission index grow
 monotonically across the handshake epoch. At $30\%$ loss the source
@@ -298,30 +272,17 @@ arm erases \numThirtyErased/\numThirtyCycles, the perstage arm
 $50\%$ the counts are \numFiftyErased/\numFiftyCycles,
 \numPerstageFiftyErased/\numPerstageFiftyCycles{} and
 \numEpochFiftyErased/\numEpochFiftyCycles. The two wrong readings err in opposite
-directions. The perstage arm---the old three-stage model in which the responder
-retransmits \code{RespHello}---understates the rate about
+directions. The perstage arm understates the rate about
 \numPerstageFactorFifty$\times$ at $50\%$ and reports zero through $40\%$; the
 epoch arm overstates it about \numEpochFactorThirty$\times$ at $30\%$ and
 \numEpochFactorFifty$\times$ at $50\%$, because it discards the progress of a
-partly delivered handshake and spends the whole epoch's backoff budget on the
-first stage. The source-derived arm lies between them. The earlier claim that a
-coarser model overstates reachability by orders of magnitude therefore does not
-carry over: the old reading was optimistic and the coarser one pessimistic. We
-report both wrong arms because the discrepancy is itself a result about this
-class of analysis: an erasure rate for this design is not a property of the
-protocol species until the retransmission semantics and the temporal correlation
-of loss are fixed.
+partly delivered handshake. The source-derived arm lies between them: an erasure
+rate for this design is not a property of the protocol species until the
+retransmission semantics and the temporal correlation of loss are fixed.
 
-Three further checks: the paired arm uses one shared downtime draw (independent
-restarts would understate the both-stopped interval); the initial phase is
-compared above; and a latency scan at $p=30\%$ gives independent erased/cycles
-\numLatencyZeroErased, \numLatencyQuarterErased, \numLatencyHalfErased{} and
-\numLatencyOneErased\ at $L=0,0.25,0.5,1.0$ (500 runs each), with mean $W$
-\numLatencyZeroWinMean, \numLatencyQuarterWinMean, \numLatencyHalfWinMean{} and
-\numLatencyOneWinMean\,s. As $L$ decreases the window floor and transmissions
-shrink, while the erasure rate changes only slightly; at $L=0.5$ the early retry
-gives about \numPZeroAttMean{} transmissions per clean handshake; at $L=0$ the
-four messages suffice and the window floor is zero. At most one handshake in flight and daemon-level crashes remain
-limitations, named in Section~\ref{sec:discussion}.
-
-
+A latency scan at $p=30\%$ gives independent erased/cycles \numLatencyZeroErased,
+\numLatencyQuarterErased, \numLatencyHalfErased{} and \numLatencyOneErased\ at
+$L=0,0.25,0.5,1.0$ (500 runs each), with mean $W$ \numLatencyZeroWinMean,
+\numLatencyQuarterWinMean, \numLatencyHalfWinMean{} and \numLatencyOneWinMean\,s.
+As $L$ decreases the window floor and transmissions shrink, while the erasure
+rate changes only slightly; at $L=0$ the four messages suffice.

@@ -90,7 +90,7 @@ def tab_sens(A):
             foot = (
                 "\\par\\vspace{2pt}\n"
                 "\\begin{minipage}{\\linewidth}\\scriptsize\n"
-                "$^{\\dagger}$Zero cells ($p=0,5,10\\%$): 0 erasures in "
+                "$^{\\dagger}$Zero cells ($p=0,5,10\\%$): 0 erased cycles in "
                 "\\numZeroRuns\\ runs (\\numZeroCycles\\ cycles each). The "
                 "exact one-sided 95\\% upper bound on the per-run probability "
                 "of any erasure is $1-0.05^{1/R}=$ \\numZeroRunUpperPct\\% "
@@ -103,7 +103,7 @@ def tab_sens(A):
             foot = (
                 "\\par\\vspace{2pt}\n"
                 "\\begin{minipage}{\\linewidth}\\scriptsize\n"
-                "$^{\\dagger}$Zero cell: 0 erasures in $R$ runs; the exact "
+                "$^{\\dagger}$Zero cell: 0 erased cycles in $R$ runs; the exact "
                 "one-sided 95\\% upper bound on the per-run probability of any "
                 "erasure is $1-0.05^{1/R}$.\n"
                 "\\end{minipage}\n")
@@ -160,12 +160,12 @@ def tab_burst(A):
         zb = _zero_bound_pct(R0)
         if all(c["R"] == R0 for c in zero_cells):
             zero_note = (
-                "$^{\\dagger}$Zero cell: 0 erasures in %s runs; exact "
+                "$^{\\dagger}$Zero cell: 0 erased cycles in %s runs; exact "
                 "one-sided 95\\% upper bound on the per-run probability of "
                 "any erasure $1-0.05^{1/R}=%s\\%%$ ($R=%s$). "
                 % (fint(R0), fl(zb, 2), fint(R0)))
         else:
-            zero_note = ("$^{\\dagger}$Zero cell: 0 erasures; exact one-sided "
+            zero_note = ("$^{\\dagger}$Zero cell: 0 erased cycles; exact one-sided "
                          "95\\% upper bound on the per-run probability is "
                          "$1-0.05^{1/R}$. ")
 
@@ -221,7 +221,7 @@ def tab_delta(A):
         foot = (
             "\n\\par\\vspace{2pt}\n"
             "\\begin{minipage}{\\linewidth}\\scriptsize\n"
-            "$^{\\dagger}$Zero cell: 0 erasures in "
+            "$^{\\dagger}$Zero cell: 0 erased cycles in "
             f"{fint(R)} runs; exact one-sided 95\\% upper bound on the "
             "per-run probability of any erasure $1-0.05^{1/R}=$ "
             "\\numZeroRunUpperPct\\% "
@@ -238,7 +238,7 @@ def tab_delta(A):
 and epoch (one attempt = three messages, joint success $(1-p)^3$, monotone
 index). Rate: erased/cycles with run-level cluster bootstrap $95\%$ interval;
 mean $W$ over cycles (ratio of per-run window sums for perstage/epoch).
-$^{\dagger}$0 erasures in $R$ runs: exact one-sided 95\% run-level upper
+$^{\dagger}$0 erased cycles in $R$ runs: exact one-sided 95\% run-level upper
 bound \numZeroRunUpperPct\% ($R=1{,}000$); the naive cycle-level Wilson limit
 (\numZeroNaiveCycleUpperPct\%) is not a run-level statement. Pointwise
 within-model intervals. Data: \code{data/scenario\_a\_*.csv}.}
@@ -539,7 +539,7 @@ def tab_sensitivity():
             lat_foot = (
                 "\n\\par\\vspace{2pt}\n"
                 "\\begin{minipage}{\\linewidth}\\scriptsize\n"
-                "$^{\\dagger}$Zero cell: 0 erasures in %s runs; exact "
+                "$^{\\dagger}$Zero cell: 0 erased cycles in %s runs; exact "
                 "one-sided 95\\% upper bound on the per-run probability of any "
                 "erasure $1-0.05^{1/R}=%s\\%%$ ($R=%s$).\n"
                 "\\end{minipage}\n" % (fint(R0), fl(_zero_bound_pct(R0), 2),
@@ -578,25 +578,26 @@ Data: \code{data/sensitivity\_v4\_runs.csv}.}
 # tab_experiments
 # ==========================================================================
 def tab_experiments(exp):
-    rows = r"""E1: PSK write on one side & Outage at the installed keypair's rejection deadline, not at the write; both ends' PSK fingerprints differ while traffic still flows. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs; last handshake \numEOneLastHsMin--\numEOneLastHsMax\,s old; write landed \numEOneWriteLagMin--\numEOneWriteLagMax\,s after it; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
-E2: one daemon killed & Survivor erases, tunnel forwards one keypair lifetime, then stops; default logs empty. \emph{Falsifier}: no erasure, outage at the erasure, or nonzero logs. & Erase \numETwoEraseMin--\numETwoEraseMax\,s; down \numETwoWindowMin--\numETwoWindowMax\,s later (total \numETwoTotalMin--\numETwoTotalMax\,s); last hs \numETwoLastHsMin--\numETwoLastHsMax\,s before down; \numETwoLogBytes{} B logs \\
-E3: control port blocked on ingress & Same shape with both daemons alive; last handshake after the block; recovery within a handshake; logs empty. \emph{Falsifier}: outage before erasure, no recovery, or nonzero logs. & Erase \numEThreeEraseMin--\numEThreeEraseMax\,s; down \numEThreeTotalMin--\numEThreeTotalMax\,s after block; last hs \numEThreeHandshakeMin--\numEThreeHandshakeMax\,s before down; recovery \numEThreeRecoveryMin--\numEThreeRecoveryMax\,s; \numEThreeLogBytes{} B logs \\
-E4: write racing an in-flight handshake & Only an in-flight write costs one \WG{} rekey timeout; pre/post within baseline; no persistent half-open state. \emph{Falsifier}: extra retry in pre or post, no extra cost in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts, \numEFourHsDisagree{} epoch disagreements; \numEFourPingFail/\numEFourTrials{} ping failures incl.\ \numEFourBasePingFail/\numEFourBaseN{} baseline; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN, pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN; final check passes \\
-E5: back-to-back \code{wg set} & Request order does not determine the installed value; a delayed first write wins more often. \emph{Falsifier}: the newer write always wins in plain back-to-back trials. & Older value won \numEFivePlainK/\numEFivePlainN{} in plain trials (\numEFivePlainPct\%, 95\% Wilson \numEFivePlainLo--\numEFivePlainHi\%; blocks \numEFivePlainBlockMin--\numEFivePlainBlockMax/100); 50\,ms delay: \numEFiveDelayedK/\numEFiveDelayedN{} (\numEFiveDelayedPct\%); 200\,ms: \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} (\numEFiveDelayedTwoHundredPct\%) \\
-E6: both daemons stopped & Tunnel forwards, PSKs stay equal and unchanged, keypair advances, \OSK{} age exceeds $180$\,s; logs empty. \emph{Falsifier}: tunnel down, PSKs change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; last \OSK{} older than \numESixOskAgeS\,s; \numESixLogBytes{} B logs (\numESixRuns\ run) \\
-E7: real binary under logged loss & Two-stage retransmission and fail-closed erasure on real daemons; source order of Table~\ref{tab:loss}. \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, or second \OSK{} write after duplicate \code{InitConf}. & Clean: \numESevenCleanPkts{} transmissions (\numESevenCleanEach/type), completions \numESevenCleanInterval\,s apart; targeted drops recover with one exchange/side and equal PSKs (InitHello +\numESevenHelloRetry\,s, RespHello +\numESevenRespRetry\,s, InitConf +\numESevenConfRetry\,s, EmptyData ack +\numESevenEmptyAck\,s / InitConf retry +\numESevenEmptyRetry\,s); long burst (4 runs): \numESevenLongErased/\numESevenLongCycles{} cycles erased (\numESevenLongRatePct\%), \numESevenLongEraseEvents{} erasure events \\"""
+    rows = r"""E1: PSK write on one side & Outage at the keypair deadline, not at the write. \emph{Falsifier}: traffic stops at the write. & Outage \numEOneOutageMin--\numEOneOutageMax\,s after write over \numEOneRuns\ runs; last hs \numEOneLastHsMin--\numEOneLastHsMax\,s old; recovery \numEOneRecoveryMin--\numEOneRecoveryMax\,s \\
+E2: one daemon killed & Survivor erases; tunnel stops one keypair later; default logs empty. \emph{Falsifier}: no erasure, outage at erasure, nonzero logs. & Erase \numETwoEraseMin--\numETwoEraseMax\,s; down \numETwoWindowMin--\numETwoWindowMax\,s later (total \numETwoTotalMin--\numETwoTotalMax\,s); last hs \numETwoLastHsMin--\numETwoLastHsMax\,s; \numETwoLogBytes{} B logs \\
+E3: control port blocked on ingress & Same shape with both daemons alive; recovery after unblocking. \emph{Falsifier}: outage before erasure, no recovery, nonzero logs. & Erase \numEThreeEraseMin--\numEThreeEraseMax\,s; down \numEThreeTotalMin--\numEThreeTotalMax\,s after block; last hs \numEThreeHandshakeMin--\numEThreeHandshakeMax\,s; recovery \numEThreeRecoveryMin--\numEThreeRecoveryMax\,s; \numEThreeLogBytes{} B logs \\
+E4: write racing an in-flight handshake & Only an in-flight write costs one rekey timeout. \emph{Falsifier}: extra retry pre/post, none in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN{} (pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN); \numEFourPingFail/\numEFourTrials{} ping fails incl.\ \numEFourBasePingFail{} baseline \\
+E5: back-to-back \code{wg set} & Request order does not determine the installed value. \emph{Falsifier}: newer write always wins in plain trials. & Older won \numEFivePlainK/\numEFivePlainN{} plain (\numEFivePlainPct\%, 95\% CI \numEFivePlainLo--\numEFivePlainHi), \numEFiveDelayedK/\numEFiveDelayedN{} at 50\,ms, \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} at 200\,ms \\
+E6: both daemons stopped & Tunnel forwards, PSKs unchanged, \OSK{} age $>180$\,s, logs empty. \emph{Falsifier}: down, PSK change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; \OSK{} older than \numESixOskAgeS\,s; \numESixRekeyCount{} rekeys; \numESixLogBytes{} B logs (one run) \\
+E7: real binary under logged loss & Two-stage retransmission and erasure on the real binary in the two-sided regime (Table~\ref{tab:loss}). \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, second \OSK{} write after duplicate \code{InitConf}, or cycle length outside that regime. & Clean (\numESevenCleanRuns): \numESevenCleanPkts{} transmissions first handshake, second \numESevenCleanSecondMin--\numESevenCleanSecondMax, completions \numESevenCleanInterval\,s apart; targeted (\numESevenTargetedRuns/type, \numESevenTargetedRecovered/\numESevenTargetedTotal{} recovered): InitHello +\numESevenHelloRetryMin--\numESevenHelloRetryMax\,s, RespHello +\numESevenRespRetryMin--\numESevenRespRetryMax\,s, InitConf +\numESevenConfRetryMin--\numESevenConfRetryMax\,s, EmptyData ack +\numESevenEmptyAckMin--\numESevenEmptyAckMax\,s / retry +\numESevenEmptyRetryMin--\numESevenEmptyRetryMax\,s; long (\numESevenInstances{} serial): \numESevenLongErased/\numESevenLongCycles{} erased (\numESevenLongRatePct\%, cluster 95\% CI \numESevenLongRateLo--\numESevenLongRateHi), \numESevenLongEraseEvents{} events \\
+E8: restart and sessionless state & Restarted daemons keep old \OSK{} with no erasure timer, tunnel forwards, logs empty; release converges. \emph{Falsifier}: erasure before a post-restart handshake, tunnel down, nonzero logs. & Both restarted, blocked \numEEightBlockSeconds\,s: \numEEightBlockPingPolls{} polls, old \OSK{} age $>$\numEEightBlockEndAgeS\,s, 0\,B logs; release: shared new \OSK{} after \numEEightTimeToShared\,s; single restart: \numEEightObserveSeconds\,s, age $>$\numEEightOldAgeEnd\,s, \numEEightInitHelloAttemptsB{} InitHello, 0\,B \\"""
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
-\caption{E1--E7 on one host (namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
+\caption{E1--E8 on one host (namespaces, veth, \WG{} 6.8, \RP{} v0.2.3).
 Measured = macros from \code{experiments/results/summary.json}; ranges are
 per-run min--max ($n>1$); not a deployment distribution. E5 is a per-trial
-Wilson interval and a kernel micro-benchmark; E7 uses a userspace relay.}
+Wilson interval and a kernel micro-benchmark; E7/E8 use a userspace relay.}
 \label{tab:experiments}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
 \renewcommand{\arraystretch}{0.93}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}p{8.9cm}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.35cm}>{\raggedright\arraybackslash}p{5.9cm}>{\raggedright\arraybackslash}p{9.25cm}@{}}
 \toprule
 Experiment & Prediction (falsifier) & Measured \\
 \midrule

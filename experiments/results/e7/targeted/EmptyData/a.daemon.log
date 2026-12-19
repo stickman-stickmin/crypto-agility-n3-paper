@@ -1,2 +1,0 @@
-[2026-12-15T13:16:12Z INFO  rosenpass::app_server] Exchanged key with peer lbSlXOqY3rY0JyZPRmeAEleFsvI47gzG64mbYDaCP88=
-[2026-12-15T13:16:12Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.101.1.2:9999 }: Unexpected package in session [{}]=1182f4b8. Expected RespConf, got RespHello. disabled backtrace

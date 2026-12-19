@@ -1,0 +1,4 @@
+1797595792.431 EVENT baseline fp=1e54ee0f43c8149a ping_ok=True
+1797595792.875 EVENT single_restart B dead; A restarted alone (sessionless)
+1797596272.981 EVENT observe_end fp_a=1e54ee0f43c8149a fp_b=1e54ee0f43c8149a log_bytes_a=0
+1797596272.982 end: fp=['1e54ee0f43c8149a', '1e54ee0f43c8149a'] alive=[1, 0] log_bytes=[0, 0]

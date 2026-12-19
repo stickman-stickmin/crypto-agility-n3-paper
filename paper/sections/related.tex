@@ -12,15 +12,23 @@ Cremers, Dax and Medinger formalise KEM binding
 properties~\cite{cremers2024kem}, and Hashimoto et al.\ revisit PQ-WireGuard
 around a reinforced KEM~\cite{hashimoto2026pqwireguard}. We state the
 extraction assumption that would close the gap in our sequential chain and stop
-(Appendix~\ref{app:formal}).
+(supplementary Appendix~A).
 
 \emph{Key rotation, updatable encryption, PCS, and key management.} Updatable
 encryption with post-compromise security assumes a mechanism that owns and
 performs the update~\cite{lehmann2018updatable}; our question is lower in the
 stack: what a refresh daemon installs, where its timers live, and whether the
 resulting state is observable. Key-management guidance supplies the vocabulary
-of cryptoperiods and retirement; HKDF supplies the PRF-and-extractor language
-for the key schedule~\cite{rfc5869}.
+of cryptoperiods and retirement~\cite{nist2020sp80057}; HKDF supplies the
+PRF-and-extractor language for the key schedule~\cite{rfc5869}.
+
+\emph{Runtime monitoring and auditability.} Observability of a running system
+has its own vocabulary: safety and liveness properties~\cite{alpern1987recognizing},
+enforceable security policies~\cite{schneider2000enforceable}, and runtime
+verification~\cite{leucker2009runtime}. Definition~\ref{def:obs} separates
+three surfaces in that vocabulary: (E) asks for a trace-level record from
+which the predicate is reconstructible, (Q) for a state query, and (M) for a
+sound monitor with a bounded-delay alarm.
 
 \emph{WireGuard, post-quantum variants, and Rosenpass.} The protocol is
 specified in~\cite{donenfeld2017wireguard}, its message format and timers are
@@ -51,8 +59,7 @@ goes back to Acar et al.~\cite{acar2010agility}. Standards work asks for managed
 migration: the IETF's agility guidance~\cite{rfc7696}, NIST's crypto-agility
 white paper~\cite{nist2025cswp39upd1}, and KEM
 recommendations~\cite{alagic2025kem}, with FIPS~203 fixing
-ML-KEM~\cite{nist2024fips203}; on the code-based leg, Classic McEliece was not
-selected in the fourth round. Our ProVerif model is a query-sensitivity check,
+ML-KEM~\cite{nist2024fips203}. Our ProVerif model is a query-sensitivity check,
 not a refinement, and our Lean development is finite counting
 arithmetic~\cite{proverif}; \RP{}'s own symbolic analysis is broader on the
 handshake and has no lifecycle objects~\cite{rosenpass2026analysis}. No

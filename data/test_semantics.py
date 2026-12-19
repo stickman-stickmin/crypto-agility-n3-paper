@@ -369,6 +369,23 @@ def case_paired_crash():
                                        tl["dataplane_down_s"]))
 
 
+def case_single_initiator():
+    c = "single-initiator (scenario a, L=0.5): only A initiates"
+    rp, _ = run_case("single", run_seconds=300.0, L=0.5, scenario="a",
+                     single_initiator=True)
+    ih_b = msgs(rp, "InitHello", B_SIDE)
+    ih_a = msgs(rp, "InitHello", A_SIDE)
+    check(c + " [no InitHello from B; A initiates]", len(ih_b) == 0 and len(ih_a) > 0,
+          "A=%d B=%d" % (len(ih_a), len(ih_b)))
+    comps = rp["completions"]
+    check(c + " [all completions initiated by A]",
+          len(comps) >= 2 and all(x["initiator"] == A_SIDE for x in comps),
+          "completions=%d" % len(comps))
+    check(c + " [cycle period 131.0 s = 130 + 2L]",
+          len(comps) >= 2 and abs((comps[1]["t"] - comps[0]["t"]) - 131.0) < 1e-6,
+          "gap=%.6f" % (comps[1]["t"] - comps[0]["t"]) if len(comps) >= 2 else "n/a")
+
+
 CASES = [
     case_all_delivered,
     case_init_hello_1_lost,
@@ -380,6 +397,7 @@ CASES = [
     case_empty_data_1_2_lost,
     case_mixed,
     case_paired_crash,
+    case_single_initiator,
 ]
 
 

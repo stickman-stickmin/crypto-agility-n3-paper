@@ -1,0 +1,5 @@
+t,side,kind,line
+1797602339.169069,a,exchange,[2026-12-18T13:58:58Z INFO  rosenpass::app_server] Exchanged key with peer 0cM4xKS4SafXbxp9t6yTXbt7xGUbjWz9QQxXmJMmntA=
+1797602339.445664,b,exchange,[2026-12-18T13:58:59Z INFO  rosenpass::app_server] Exchanged key with peer QC2PL5V12dlXFVcDjcK5mt4w23QFscOm5LbSy4tWaKE=
+1797602339.975652,a,other,"[2026-12-18T13:58:59Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.101.1.2:9999 }: Unexpected package in session [{}]=557eadc4. Expected RespConf, got RespHello. disabled backtrace"
+1797602340.238951,a,other,"[2026-12-18T13:59:00Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.101.1.2:9999 }: Got RespConf packet for non-existent session [{}]=557eadc4 disabled backtrace"

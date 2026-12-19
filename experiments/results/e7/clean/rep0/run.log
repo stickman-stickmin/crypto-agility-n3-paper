@@ -1,0 +1,5 @@
+1797596287.516 started daemons a=28145 b=28147 mode=clean delay=0.50 loss=0.500 beta=80.0 seed=20261215
+1797596289.532 startup stagger released after first shared OSK at 1797596289.532
+1797596289.532 cycle start (B exchanged #1) at 1797596289.219
+1797596412.694 cycle end (B exchanged #2) at 1797596410.279
+1797596412.694 exchanges: A=2 B=2 ; erases: A=0 B=0

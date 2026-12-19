@@ -1,0 +1,4 @@
+[2026-12-18T12:22:21Z INFO  rosenpass::app_server] Exchanged key with peer f5FCwAdJjOM5x2ZV+Ba5u5JfEyO71eCFlFCBgI0GvLE=
+[2026-12-18T12:22:21Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.1.2:9999 }: Unexpected package in session [{}]=3840f439. Expected RespConf, got RespHello. disabled backtrace
+[2026-12-18T12:22:22Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.100.1.2:9999 }: Got RespConf packet for non-existent session [{}]=3840f439 disabled backtrace
+[2026-12-18T12:24:23Z INFO  rosenpass::app_server] Exchanged key with peer f5FCwAdJjOM5x2ZV+Ba5u5JfEyO71eCFlFCBgI0GvLE=

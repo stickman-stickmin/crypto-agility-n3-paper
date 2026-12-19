@@ -1,2 +1,4 @@
-1797340801.645 started daemons a=193921 b=193923 mode=burst delay=0.50 loss=0.300 beta=80.0 seed=20261217
-1797340803.358 baseline shared; loss activated at 1797340803.358; running 4800.0 s
+1797670785.863 started daemons a=1410 b=1411 mode=burst delay=0.50 loss=0.300 beta=80.0 seed=20261217
+1797670787.717 startup stagger released after first shared OSK at 1797670787.717
+1797670787.718 baseline shared; loss activated at 1797670787.718; running 4800.0 s
+1797675588.219 exchanges: A=41 B=41 ; erases: A=4 B=4

@@ -1,0 +1,4 @@
+t,side,kind,line
+1797602439.154937,a,exchange,[2026-12-18T14:00:38Z INFO  rosenpass::app_server] Exchanged key with peer fFv3zMODHip93Ny9eCXr90vQgEhefaeI7Rf+jjezAv8=
+1797602439.461788,a,other,"[2026-12-18T14:00:39Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.101.1.2:9999 }: Unexpected package in session [{}]=cb4e2cb4. Expected RespConf, got RespHello. disabled backtrace"
+1797602439.461788,b,exchange,[2026-12-18T14:00:39Z INFO  rosenpass::app_server] Exchanged key with peer UVC59j7u32OnwLz4fQJdtfDlUqVl+6EpOR2abOdXawI=

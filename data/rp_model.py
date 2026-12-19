@@ -59,7 +59,9 @@ DELIBERATE ABSTRACTIONS (stated in the paper as well)
 1. At most ONE handshake object is in flight at a time.  If two peers would
    initiate at the same instant, A (side 0) wins, the loser is counted in
    `suppressed_initiation`, and the loser retries when the handshake clears.
-   This abstracts the source's concurrent-initiator/collision path.
+   This abstracts the source's concurrent-initiator/collision path.  With
+   cfg["single_initiator"]=True only A may initiate (the E7-style regime);
+   B can still respond and still retires/erases its own session.
 2. Biscuit crypto is abstracted to a monotone biscuit number plus the
    responder generation that created it; a biscuit is valid only inside the
    responder daemon generation that issued it, and a new InitConf installs a
@@ -379,6 +381,9 @@ class PairSimulation:
         self.latency = float(cfg.get("latency", DEFAULT_LATENCY))
         self.arm = cfg.get("arm", "src")                   # "src" or "perstage"
         self.start_negotiated = bool(cfg.get("start_negotiated", True))
+        # Single-initiator arm: only A may initiate (B can still respond).
+        # Default False preserves the two-sided role-alternating model.
+        self.single_initiator = bool(cfg.get("single_initiator", False))
 
         self.crash_rate_h = float(cfg.get("crash_rate", 0.0) or 0.0)
         self.crash_mode = cfg.get("crash_mode")
@@ -648,7 +653,8 @@ class PairSimulation:
     def consider_initiation(self, t):
         if self._stop_now is not None and t >= self._stop_now - 1e-9:
             return
-        cands = [s for s in (A_SIDE, B_SIDE) if self._eligible(s, t)]
+        sides = (A_SIDE,) if self.single_initiator else (A_SIDE, B_SIDE)
+        cands = [s for s in sides if self._eligible(s, t)]
         if not cands:
             return
         if self.hs is not None:

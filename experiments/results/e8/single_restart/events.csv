@@ -1,0 +1,4 @@
+t,event,detail
+1797595792.430874,baseline,fp=1e54ee0f43c8149a ping_ok=True
+1797595792.875072,single_restart,B dead; A restarted alone (sessionless)
+1797596272.981284,observe_end,fp_a=1e54ee0f43c8149a fp_b=1e54ee0f43c8149a log_bytes_a=0

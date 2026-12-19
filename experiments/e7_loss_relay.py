@@ -17,9 +17,14 @@ The relay classifies a datagram by its first payload byte, which is the
 plaintext Rosenpass message type (msgs.rs: 0x81 InitHello, 0x82 RespHello,
 0x83 InitConf, 0x84 EmptyData).  It logs every decision to packets.csv.
 
-The Rosenpass configuration is single-initiator (B has no endpoint), as in
-E2/E3/E6: with both endpoints, two handshakes start at t=0 and hit the
-simultaneous-initiation path, which the model does not represent.
+The Rosenpass configuration is two-sided (both peers have an endpoint), the
+same regime as the source-derived model's role alternation.  A fresh two-sided
+startup would make both peers initiate at t=0 and hit the simultaneous-
+initiation path; the relay therefore drops B->A InitHello silently until the
+first shared OSK is observed (startup stagger).  After that first handshake
+the 120 s/130 s role offset alternates the initiator as in the model.  The
+legacy single-initiator configuration is still available with
+--single-initiator for comparison.
 
 The daemons run with verbosity = "Verbose" and RUST_LOG=info so that the
 daemon log carries the implementation's own output_key reasons
@@ -151,6 +156,10 @@ def relay_main(args):
         key = (direction, mtype)
         state["counts"][key] = state["counts"].get(key, 0) + 1
         n = state["counts"][key]
+        if args.mode == "block":
+            if args.block_control and not os.path.exists(args.block_control):
+                return "drop", "block"
+            return "forward", "up"
         if args.mode == "clean":
             return "forward", "up"
         if args.mode == "targeted":
@@ -216,6 +225,12 @@ def relay_main(args):
                     direction = "BtoA"
                     out_sock, dst = sock_b, dst_a
                 mtype = data[0]
+                if (args.stagger_control and direction == "BtoA"
+                        and mtype == 0x81
+                        and not os.path.exists(args.stagger_control)):
+                    # startup stagger gate: not a measured channel decision
+                    log("STAGGER_DROP t=%.6f BtoA InitHello" % t)
+                    continue
                 action, ch = decide(t, direction, mtype)
                 pkt_w.writerow(["%.6f" % t, direction,
                                 MSG_NAMES.get(mtype, "0x%02x" % mtype),
@@ -249,7 +264,8 @@ def relay_main(args):
 # ===========================================================================
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["clean", "targeted", "indep", "burst"],
+    ap.add_argument("--mode", choices=["clean", "targeted", "indep", "burst",
+                                       "block"],
                     default="clean")
     ap.add_argument("--out", default="/tmp/e7-out")
     ap.add_argument("--instance", type=int, default=0)
@@ -269,6 +285,10 @@ def main():
     ap.add_argument("--dst-a", default="")
     ap.add_argument("--dst-b", default="")
     ap.add_argument("--control", default="")
+    ap.add_argument("--block-control", default="")
+    ap.add_argument("--stagger-control", default="")
+    ap.add_argument("--single-initiator", action="store_true",
+                    help="legacy config: B has no endpoint")
     args = ap.parse_args()
     if args.relay:
         sys.exit(relay_main(args))
@@ -413,8 +433,10 @@ device = "wg0"
 peer = "{pub_b}"
 ''')
         with open(cfg_b, "w") as f:
-            # B has NO endpoint (single-initiator, as in E2/E3/E6): only A
-            # initiates, so startup cannot produce a simultaneous initiation.
+            # Two-sided by default: both peers have endpoints and alternate the
+            # initiator role via the 120/130 s offset.  The legacy
+            # --single-initiator mode omits B's endpoint (B can only respond).
+            b_ep = "" if args.single_initiator else f'endpoint = "{ip_ra}:{RP_PORT}"\n'
             f.write(f'''public_key = "{os.path.join(wd, "b.rp.pub")}"
 secret_key = "{os.path.join(wd, "b.rp.sec")}"
 listen = ["{ip_b}:{RP_PORT}"]
@@ -422,7 +444,7 @@ verbosity = "Verbose"
 
 [[peers]]
 public_key = "{os.path.join(wd, "a.rp.pub")}"
-device = "wg0"
+{b_ep}device = "wg0"
 peer = "{pub_a}"
 ''')
         os.chmod(cfg_a, 0o600)
@@ -431,6 +453,7 @@ peer = "{pub_a}"
         # ---- start relay inside nsR ----
         control = os.path.join(work, "go")
         relay_log = open(os.path.join(out, "relay.stdout.log"), "w")
+        stagger_control = os.path.join(work, "stagger_go")
         relay_cmd = ["ip", "netns", "exec", nsR, sys.executable, "-u",
                      os.path.abspath(__file__), "--relay",
                      "--out", out, "--mode", args.mode,
@@ -439,6 +462,8 @@ peer = "{pub_a}"
                      "--sock-a", ip_ra, "--sock-b", ip_rb,
                      "--dst-a", ip_a, "--dst-b", ip_b,
                      "--control", control, "--dropfirst", args.dropfirst]
+        if not args.single_initiator:
+            relay_cmd += ["--stagger-control", stagger_control]
         if args.run_seconds > 0:
             relay_cmd += ["--relay-seconds", str(args.run_seconds + 60)]
         else:
@@ -534,6 +559,35 @@ peer = "{pub_a}"
         mon = threading.Thread(target=monitor, daemon=True)
         mon.start()
 
+        # ---- load / steal sampler (for the serial-run record) ----
+        load_f = open(os.path.join(out, "load.csv"), "w", newline="", buffering=1)
+        load_w = csv.writer(load_f)
+        load_w.writerow(["t", "load1", "load5", "load15", "steal_ticks"])
+
+        def read_load():
+            try:
+                l1, l5, l15 = open("/proc/loadavg").read().split()[:3]
+            except Exception:
+                l1 = l5 = l15 = "nan"
+            steal = ""
+            try:
+                with open("/proc/stat") as f:
+                    parts = f.readline().split()
+                if len(parts) > 8:
+                    steal = parts[8]
+            except Exception:
+                pass
+            return l1, l5, l15, steal
+
+        def load_monitor():
+            while not stop_evt.is_set():
+                l1, l5, l15, steal = read_load()
+                load_w.writerow(["%.3f" % now(), l1, l5, l15, steal])
+                stop_evt.wait(5.0)
+
+        lmon = threading.Thread(target=load_monitor, daemon=True)
+        lmon.start()
+
         # ---- start daemons ----
         env = os.environ.copy()
         env["RUST_LOG"] = "info"
@@ -573,7 +627,17 @@ peer = "{pub_a}"
             with shared["lock"]:
                 return shared[kind][side]
 
+        if not args.single_initiator:
+            if not wait_shared(20):
+                raise RuntimeError("no shared OSK for startup stagger release")
+            with open(stagger_control, "w") as f:
+                f.write("%.6f\n" % now())
+            say("startup stagger released after first shared OSK at %.3f" % now())
+
+        _l1, _l5, _l15, _st = read_load()
         meta = {"instance": i, "mode": args.mode, "out": out,
+                "load_start": {"load1": _l1, "load5": _l5, "load15": _l15,
+                               "steal_ticks": _st},
                 "argv": sys.argv, "seed": args.seed, "delay": args.delay,
                 "loss": args.loss, "beta": args.beta,
                 "dropfirst": args.dropfirst,
@@ -582,7 +646,9 @@ peer = "{pub_a}"
                 "underlay": {"A": ip_a, "B": ip_b, "R_a": ip_ra, "R_b": ip_rb},
                 "tunnel": {"A": tun_a, "B": tun_b},
                 "daemon_verbosity": "Verbose", "rust_log": "info",
-                "config": "single-initiator (B has no endpoint) via relay"}
+                "config": ("single-initiator (B has no endpoint) via relay"
+                           if args.single_initiator else
+                           "two-sided (both endpoints; startup stagger via relay)")}
 
         if args.mode == "clean":
             evs = wait_events("b", "exchanges", 1, 20)
@@ -622,6 +688,14 @@ peer = "{pub_a}"
             time.sleep(0.5)
 
         # final snapshot
+        _l1, _l5, _l15, _st = read_load()
+        meta["load_end"] = {"load1": _l1, "load5": _l5, "load15": _l15,
+                            "steal_ticks": _st}
+        try:
+            load_f.flush()
+            load_f.close()
+        except Exception:
+            pass
         with shared["lock"]:
             meta["final_psk_fp"] = [shared["fp_a"], shared["fp_b"]]
             meta["b_exchanges"] = shared["exchanges"]["b"]

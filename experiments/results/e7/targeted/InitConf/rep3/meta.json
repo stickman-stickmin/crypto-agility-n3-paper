@@ -1,0 +1,67 @@
+{
+ "instance": 1,
+ "mode": "targeted",
+ "out": "/tmp/e7-t-InitConf-rep3",
+ "load_start": {
+  "load1": "0.05",
+  "load5": "0.12",
+  "load15": "0.09",
+  "steal_ticks": "0"
+ },
+ "argv": [
+  "/tmp/e7_loss_relay.py",
+  "--mode",
+  "targeted",
+  "--dropfirst",
+  "InitConf",
+  "--out",
+  "/tmp/e7-t-InitConf-rep3",
+  "--instance",
+  "1",
+  "--seed",
+  "20261218"
+ ],
+ "seed": 20261218,
+ "delay": 0.5,
+ "loss": 0.5,
+ "beta": 80.0,
+ "dropfirst": "InitConf",
+ "t_start": 1797602405.758505,
+ "namespaces": [
+  "e71a",
+  "e71b",
+  "e71r"
+ ],
+ "underlay": {
+  "A": "10.101.0.1",
+  "B": "10.101.1.1",
+  "R_a": "10.101.0.2",
+  "R_b": "10.101.1.2"
+ },
+ "tunnel": {
+  "A": "10.101.3.1",
+  "B": "10.101.3.2"
+ },
+ "daemon_verbosity": "Verbose",
+ "rust_log": "info",
+ "config": "two-sided (both endpoints; startup stagger via relay)",
+ "t_done": 1797602410.2441833,
+ "load_end": {
+  "load1": "0.05",
+  "load5": "0.11",
+  "load15": "0.09",
+  "steal_ticks": "0"
+ },
+ "final_psk_fp": [
+  "a40e41511db78b90",
+  "a40e41511db78b90"
+ ],
+ "b_exchanges": [
+  1797602408.699225
+ ],
+ "a_exchanges": [
+  1797602407.8978276
+ ],
+ "a_erases": [],
+ "b_erases": []
+}

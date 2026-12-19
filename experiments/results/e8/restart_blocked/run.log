@@ -1,0 +1,5 @@
+1797595008.680 EVENT baseline fp=aabbbca3d43ac1f7 ping_ok=True
+1797595008.889 EVENT restarted_blocked both daemons restarted; relay blocks RP
+1797595488.892 EVENT block_end fp_a=aabbbca3d43ac1f7 fp_b=aabbbca3d43ac1f7 log_bytes=0/0
+1797595488.892 EVENT released relay forwards RP again
+1797595788.903 end: fp=['7099d6f6d7e60e26', '7099d6f6d7e60e26'] alive=[1, 1] log_bytes=[0, 0]

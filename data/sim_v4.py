@@ -248,18 +248,31 @@ def _a_base(arm, channel, beta, p, phase, run_idx):
 
 
 def _build_cycles(rp, tl, run_end, arm, channel, beta, p, phase, latency,
-                  run_idx, write_cycles):
+                  run_idx, write_cycles, single_initiator=False):
     """Build cycle records and run aggregates from an RP run."""
     comps = rp["completions"]
     ers = rp["erasure_events"]
     actual_end = rp["actual_end"]
     comp_at = {c["t"]: c for c in comps}
-    starts = [{"start": 0.0, "t_retire": RP_REKEY_AFTER_RESPONDER,
-               "t_die": RP_REJECT_AFTER, "init": True}]
-    for c in comps:
-        if c["t"] <= run_end + 1e-9:
-            starts.append({"start": c["t"], "t_retire": c["t_retire"],
-                           "t_die": c["t_die"], "init": False})
+    if single_initiator:
+        # Only A initiates; its initiator session (created at RespHello
+        # receipt = completion - L) retires at +130 and dies at +180.  B's
+        # responder session retires at +120 but cannot initiate.
+        starts = [{"start": 0.0, "t_retire": RP_REKEY_AFTER_INITIATOR,
+                   "t_die": RP_REJECT_AFTER, "init": True}]
+        for c in comps:
+            if c["t"] <= run_end + 1e-9:
+                starts.append({"start": c["t"],
+                               "t_retire": c["t_resp"] + RP_REKEY_AFTER_INITIATOR,
+                               "t_die": c["t_resp"] + RP_REJECT_AFTER,
+                               "init": False})
+    else:
+        starts = [{"start": 0.0, "t_retire": RP_REKEY_AFTER_RESPONDER,
+                   "t_die": RP_REJECT_AFTER, "init": True}]
+        for c in comps:
+            if c["t"] <= run_end + 1e-9:
+                starts.append({"start": c["t"], "t_retire": c["t_retire"],
+                               "t_die": c["t_die"], "init": False})
     starts.sort(key=lambda s: s["start"])
 
     fail_times = tl["fail_times"]
@@ -443,7 +456,8 @@ def _build_cycles(rp, tl, run_end, arm, channel, beta, p, phase, latency,
     return run_row, cycle_rows, cyc_recs
 
 
-def _a_src_run(arm, channel, beta, p, phase, run_idx, latency):
+def _a_src_run(arm, channel, beta, p, phase, run_idx, latency,
+               single_initiator=False):
     base = _a_base(arm, channel, beta, p, phase, run_idx)
     rngs = make_rngs(base)
     cfg = {"scenario": "a", "run_seconds": SCENARIO_A_RUN_SECONDS,
@@ -452,13 +466,15 @@ def _a_src_run(arm, channel, beta, p, phase, run_idx, latency):
            "channel": channel, "loss": p,
            "beta": beta if channel == "burst" else 10.0,
            "phase": phase if channel == "burst" else "stationary",
-           "crash_rate": 0.0, "crash_mode": None}
+           "crash_rate": 0.0, "crash_mode": None,
+           "single_initiator": bool(single_initiator)}
     sim = PairSimulation(cfg, rngs)
     rp = sim.run()
     tl = analyze_timeline(rp, rp["actual_end"])
     # always build cycle rows; scenario_a_cell decides what to write to CSV
     return _build_cycles(rp, tl, SCENARIO_A_RUN_SECONDS, arm, channel, beta,
-                         p, phase, latency, run_idx, True)
+                         p, phase, latency, run_idx, True,
+                         single_initiator=bool(single_initiator))
 
 
 def _a_epoch_run(p, run_idx):

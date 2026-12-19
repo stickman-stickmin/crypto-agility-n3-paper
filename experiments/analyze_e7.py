@@ -3,15 +3,17 @@
 """Parse the committed E7 raw outputs into experiments/results/e7/summary.json.
 
 Inputs (under --root):
-  clean/                 one clean run (two handshakes, delay 0.5 s)
-  targeted/<MsgType>/    one drop-first-MsgType run each
-  long/inst*/            long high-loss burst runs
+  clean/rep*/              clean runs (two handshakes, delay 0.5 s)
+  targeted/<Msg>/rep*/     drop-first-MsgType runs (repeats)
+  long/inst*/              long high-loss burst runs, run serially
 
-Output:
-  summary.json           all numbers used by paper/tables/make_numbers.py
+The legacy single-directory layout (clean/, targeted/<Msg>/, long/inst*) is
+also accepted so older trees remain parseable.
 
-No value is typed by hand: all numbers are derived from packets.csv,
-events.csv, psk.csv, meta.json and relay.log.
+Output: summary.json -- every E7 number used by paper/tables/make_numbers.py
+is derived here from packets.csv, events.csv, psk.csv, meta.json, load.csv
+and relay.log; nothing is typed by hand.  Long-run intervals use the
+instance (run) as the cluster, matching the rest of the paper.
 """
 from __future__ import annotations
 
@@ -21,7 +23,13 @@ import json
 import math
 import os
 import pathlib
-import re
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+DATA = HERE.parent / "data"
+if str(DATA) not in sys.path:
+    sys.path.insert(0, str(DATA))
+import stats as ST  # noqa: E402
 
 
 def read_csv(p):
@@ -74,7 +82,7 @@ def group_handshakes(pkts, gap=30.0):
     return groups
 
 
-def summarize_clean(d):
+def summarize_clean_run(d):
     pk = packets(d)
     if not pk:
         return {"present": False}
@@ -84,7 +92,6 @@ def summarize_clean(d):
         cnt = {}
         for r in g:
             cnt[r["msg_type"]] = cnt.get(r["msg_type"], 0) + 1
-        # first InitConf arrival at relay marks responder completion path
         initconfs = [r["t"] for r in g if r["msg_type"] == "InitConf"]
         hands.append({
             "t_first": g[0]["t"],
@@ -92,9 +99,7 @@ def summarize_clean(d):
             "t_first_initconf": initconfs[0] if initconfs else None,
             "total": len(g),
             "counts": cnt,
-            "durations": {
-                "span_s": g[-1]["t"] - g[0]["t"],
-            },
+            "durations": {"span_s": g[-1]["t"] - g[0]["t"]},
         })
     out = {"present": True, "handshakes": hands}
     if len(hands) >= 2:
@@ -107,10 +112,62 @@ def summarize_clean(d):
                                    hands[1]["t_first_initconf"] is not None
                                    else None)
         out["cycle_start_gap_s"] = hands[1]["t_first"] - hands[0]["t_first"]
+        out["second_handshake_initiator"] = (
+            "B" if gs[1] and gs[1][0]["dir"] == "BtoA" else "A")
     return out
 
 
-def summarize_targeted(d):
+def summarize_clean(d):
+    """Aggregate clean/rep*/ (or a single clean/ directory)."""
+    if not os.path.isdir(d):
+        return {"present": False}
+    reps = sorted(x for x in os.listdir(d)
+                  if os.path.isdir(os.path.join(d, x)) and x.startswith("rep"))
+    dirs = [os.path.join(d, x) for x in reps] if reps else [d]
+    runs = []
+    for rd in dirs:
+        r = summarize_clean_run(rd)
+        r["rep"] = os.path.basename(rd)
+        runs.append(r)
+    ok = [r for r in runs if r.get("present")]
+    out = {"present": bool(ok), "runs": runs, "n_runs": len(ok)}
+    if ok:
+        ivs = [r["cycle_interval_s"] for r in ok
+               if r.get("cycle_interval_s") is not None]
+        if ivs:
+            out["cycle_intervals_s"] = ivs
+            out["cycle_interval_mean_s"] = sum(ivs) / len(ivs)
+            out["cycle_interval_min_s"] = min(ivs)
+            out["cycle_interval_max_s"] = max(ivs)
+            out["cycle_interval_s"] = out["cycle_interval_mean_s"]
+        hands = [r.get("handshakes", []) for r in ok]
+        first_pk = [h[0]["total"] for h in hands if len(h) >= 1]
+        second_pk = [h[1]["total"] for h in hands if len(h) >= 2]
+        first_cnt = [h[0]["counts"] for h in hands if len(h) >= 1]
+        second_cnt = [h[1]["counts"] for h in hands if len(h) >= 2]
+        out["first_packets"] = first_pk
+        out["second_packets"] = second_pk
+        out["first_packets_min"] = min(first_pk) if first_pk else None
+        out["first_packets_max"] = max(first_pk) if first_pk else None
+        out["second_packets_min"] = min(second_pk) if second_pk else None
+        out["second_packets_max"] = max(second_pk) if second_pk else None
+        out["first_counts"] = first_cnt[0] if first_cnt else None
+        out["second_counts"] = second_cnt[0] if second_cnt else None
+        out["second_counts_all"] = second_cnt
+        out["cycle_packets"] = ok[0].get("cycle_packets")
+        out["cycle_counts"] = ok[0].get("cycle_counts")
+        out["all_same_packet_count"] = all(
+            r.get("cycle_packets") == ok[0].get("cycle_packets") for r in ok)
+        out["second_handshake_initiators"] = [
+            r.get("second_handshake_initiator") for r in ok]
+        out["all_second_by_b"] = all(
+            r.get("second_handshake_initiator") == "B" for r in ok)
+        out["n_second_longer"] = sum(
+            1 for f, s2 in zip(first_pk, second_pk) if s2 > f)
+    return out
+
+
+def summarize_targeted_run(d):
     pk = packets(d)
     evs = events(d)
     if not pk:
@@ -125,10 +182,8 @@ def summarize_targeted(d):
     out["drop"] = {"t": td, "dir": dr["dir"], "msg_type": dr["msg_type"],
                    "size": int(dr["size"]), "drops": len(drops)}
     mtype = dr["msg_type"]
-    # next packet in the dropped message's direction and type
     same = [r for r in pk if r["t"] > td + 1e-6 and r["dir"] == dr["dir"]
             and r["msg_type"] == mtype and r["action"] == "forward"]
-    # next AtoB InitHello / InitConf after the drop
     next_hello = [r for r in pk if r["t"] > td + 1e-6 and
                   r["dir"] == "AtoB" and r["msg_type"] == "InitHello"]
     next_conf = [r for r in pk if r["t"] > td + 1e-6 and
@@ -147,7 +202,6 @@ def summarize_targeted(d):
         out["next_resphello_gap_s"] = next_resp[0]["t"] - td
     if next_empty:
         out["next_emptydata_gap_s"] = next_empty[0]["t"] - td
-    # daemon events: one exchange per side on a recovered handshake
     ex_a = exchanges(evs, "a")
     ex_b = exchanges(evs, "b")
     out["exchanges_a"] = len(ex_a)
@@ -155,7 +209,6 @@ def summarize_targeted(d):
     if ex_b:
         out["drop_to_b_completion_event_s"] = ex_b[0] - td
         out["first_b_completion_event"] = ex_b[0]
-    # final PSK agreement from psk.csv
     p = os.path.join(d, "psk.csv")
     if os.path.exists(p):
         rows = read_csv(p)
@@ -172,6 +225,83 @@ def summarize_targeted(d):
     return out
 
 
+def summarize_targeted(d):
+    """Aggregate targeted/<Msg>/rep*/ (or a single targeted/<Msg>/ dir)."""
+    out = {}
+    if not os.path.isdir(d):
+        return out
+    for name in sorted(os.listdir(d)):
+        p = os.path.join(d, name)
+        if not os.path.isdir(p):
+            continue
+        reps = sorted(x for x in os.listdir(p)
+                      if os.path.isdir(os.path.join(p, x)) and x.startswith("rep"))
+        dirs = [os.path.join(p, x) for x in reps] if reps else [p]
+        runs = []
+        for rd in dirs:
+            r = summarize_targeted_run(rd)
+            r["rep"] = os.path.basename(rd)
+            runs.append(r)
+        ok = [r for r in runs if r.get("present")]
+        agg = {"n_runs": len(ok), "runs": runs}
+        if ok:
+            agg["all_recovered"] = all(
+                r.get("exchanges_a") == 1 and r.get("exchanges_b") == 1
+                and r.get("final_psk_equal") is True for r in ok)
+            agg["n_recovered"] = sum(
+                1 for r in ok if r.get("exchanges_a") == 1
+                and r.get("exchanges_b") == 1 and r.get("final_psk_equal") is True)
+            agg["all_single_drop"] = all(
+                r.get("drop", {}).get("drops") == 1 for r in ok)
+            agg["packets_total_range"] = [min(r["packets_total"] for r in ok),
+                                          max(r["packets_total"] for r in ok)]
+            gaps = {}
+            for key in ("next_inithello_gap_s", "next_initconf_gap_s",
+                        "next_resphello_gap_s", "next_emptydata_gap_s",
+                        "next_same_type_gap_s"):
+                vals = [r[key] for r in ok if key in r]
+                if vals:
+                    gaps[key] = {"min": min(vals), "max": max(vals),
+                                 "mean": sum(vals) / len(vals),
+                                 "values": vals}
+            agg["gaps"] = gaps
+            for key, val in gaps.items():
+                agg[key + "_mean"] = val["mean"]
+                agg[key + "_min"] = val["min"]
+                agg[key + "_max"] = val["max"]
+        out[name] = agg
+    return out
+
+
+def read_load_csv(d):
+    p = os.path.join(d, "load.csv")
+    if not os.path.exists(p):
+        return None
+    rows = read_csv(p)
+    if not rows:
+        return None
+    l1 = []
+    steal = []
+    for r in rows:
+        try:
+            l1.append(float(r["load1"]))
+        except Exception:
+            pass
+        try:
+            steal.append(int(r["steal_ticks"]))
+        except Exception:
+            pass
+    out = {"samples": len(rows)}
+    if l1:
+        out["load1_mean"] = sum(l1) / len(l1)
+        out["load1_max"] = max(l1)
+    if steal:
+        out["steal_start"] = steal[0]
+        out["steal_end"] = steal[-1]
+        out["steal_delta_ticks"] = steal[-1] - steal[0]
+    return out
+
+
 def summarize_long(d):
     meta_p = os.path.join(d, "meta.json")
     if not os.path.exists(meta_p):
@@ -180,8 +310,8 @@ def summarize_long(d):
     if "t_loss_start_requested" not in meta:
         return {"present": False}
     evs = events(d)
+    pk = packets(d)
     t0 = float(meta["t_loss_start_requested"])
-    # baseline completion = last B exchange at/before t0 (there is one at baseline)
     b_all = exchanges(evs, "b")
     a_all = exchanges(evs, "a")
     before_b = [t for t in b_all if t <= t0 + 0.05]
@@ -194,23 +324,30 @@ def summarize_long(d):
     bounds = [start0] + comp
     cycles = []
     for k in range(len(bounds) - 1):
-        s, e = bounds[k], bounds[k + 1]
-        cycles.append((s, e))
+        cycles.append((bounds[k], bounds[k + 1]))
     end = meta.get("t_end", max([t0] + comp + er))
     cycles.append((bounds[-1], end))  # open final cycle
     erased = 0
     erased_by = {"a": 0, "b": 0}
-    for s, e in cycles:
+    erased_open_tail = 0
+    for idx, (s, e) in enumerate(cycles):
         hit = [t for t in er if s < t < e]
         if hit:
             erased += 1
+            if idx == len(cycles) - 1:
+                erased_open_tail += 1
             for t in hit:
                 if t in er_a:
                     erased_by["a"] += 1
                 if t in er_b:
                     erased_by["b"] += 1
     durations = [e - s for s, e in cycles]
-    return {
+    post_start_pk = [r for r in pk if r["t"] > start0]
+    by_type = {}
+    for r in post_start_pk:
+        by_type[r["msg_type"]] = by_type.get(r["msg_type"], 0) + 1
+    load = read_load_csv(d)
+    out = {
         "present": True,
         "instance": meta.get("instance"),
         "seed": meta.get("seed"),
@@ -219,7 +356,10 @@ def summarize_long(d):
         "delay": meta.get("delay"),
         "run_seconds": round(end - t0, 1),
         "cycles": len(cycles),
+        "closed_cycles": len(comp),
+        "open_tail_cycles": 1,
         "erased_cycles": erased,
+        "erased_open_tail_cycles": erased_open_tail,
         "erasure_events": len(er),
         "erasure_events_a": len(er_a),
         "erasure_events_b": len(er_b),
@@ -228,34 +368,36 @@ def summarize_long(d):
         "b_exchanges_after_loss": len(comp),
         "cycle_duration_mean_s": round(sum(durations) / len(durations), 1),
         "cycle_duration_median_s": round(sorted(durations)[len(durations) // 2], 1),
+        "attempts_after_start": len(post_start_pk),
+        "attempts_by_type": by_type,
+        "attempts_per_cycle": round(len(post_start_pk) / len(cycles), 3)
+        if cycles else None,
+        "attempts_by_type_per_cycle": {
+            k: round(v / len(cycles), 3) for k, v in sorted(by_type.items())
+        } if cycles else None,
         "t_loss_start": t0,
         "t_end": end,
         "erasure_times_rel_s": [round(t - t0, 1) for t in er],
         "completion_times_rel_s": [round(t - t0, 1) for t in comp],
+        "load": load,
+        "config": meta.get("config"),
     }
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default=str(pathlib.Path(__file__).resolve().parent /
-                                          "results" / "e7"))
+    ap.add_argument("--root", default=str(HERE / "results" / "e7"))
     a = ap.parse_args()
     root = a.root
-    summary = {"_schema": "e7-v1",
+    summary = {"_schema": "e7-v2",
                "_notes": {
-                   "clean": "two consecutive clean handshakes behind the logging relay, one-way delay 0.5 s; counts from packets.csv grouped by idle gap >30 s",
-                   "targeted": "first occurrence of the named message type dropped; daemon events stamped by the monitor poll (<=poll interval)",
-                   "long": "burst channel mean down beta, mean up beta*(1-p)/p, stationary initial phase; cycles are intervals between B completions (responder accepts InitConf), with one final open cycle; erased cycle = cycle containing at least one daemon 'Erasing outdated key' event",
+                   "clean": "clean/rep*/: two consecutive clean handshakes behind the logging relay, one-way delay 0.5 s, two-sided staggered startup; counts from packets.csv grouped by idle gap >30 s",
+                   "targeted": "targeted/<Msg>/rep*/: first occurrence of the named message type dropped; repeats kept as separate runs; daemon events stamped by the monitor poll (<=poll interval)",
+                   "long": "long/inst*/: burst channel mean down beta, mean up beta*(1-p)/p, stationary initial phase; cycles are intervals between B completions (responder accepts InitConf), with one final open cycle; erased cycle = cycle containing at least one daemon 'Erasing outdated key' event; instances run serially; interval = cluster bootstrap over the four instances",
                }}
-    clean = os.path.join(root, "clean")
-    summary["clean"] = summarize_clean(clean) if os.path.isdir(clean) else {"present": False}
-    summary["targeted"] = {}
-    tdir = os.path.join(root, "targeted")
-    if os.path.isdir(tdir):
-        for name in sorted(os.listdir(tdir)):
-            p = os.path.join(tdir, name)
-            if os.path.isdir(p):
-                summary["targeted"][name] = summarize_targeted(p)
+    summary["clean"] = summarize_clean(os.path.join(root, "clean"))
+    summary["targeted"] = summarize_targeted(os.path.join(root, "targeted"))
     long_list = []
     ldir = os.path.join(root, "long")
     if os.path.isdir(ldir):
@@ -270,22 +412,61 @@ def main():
         tc = sum(s["cycles"] for s in long_list)
         te = sum(s["erased_cycles"] for s in long_list)
         terv = sum(s["erasure_events"] for s in long_list)
-        lo, hi = wilson(te, tc)
+        events = [s["erased_cycles"] for s in long_list]
+        sizes = [s["cycles"] for s in long_list]
+        lo, hi = wilson(te, tc)  # naive contrast only
+        boot = ST.cluster_bootstrap_ratio(events, sizes, nboot=2000,
+                                          seed=20261213)
+        per_inst = [{"instance": s["instance"], "cycles": s["cycles"],
+                     "erased_cycles": s["erased_cycles"],
+                     "rate_pct": 100.0 * s["erased_cycles"] / s["cycles"]}
+                    for s in long_list]
+        loads = [s["load"] for s in long_list if s.get("load")]
+        load_summary = {}
+        if loads:
+            load_summary = {
+                "load1_mean_max": max(x.get("load1_mean", 0.0) for x in loads),
+                "load1_max": max(x.get("load1_max", 0.0) for x in loads),
+                "steal_delta_ticks_total": sum(
+                    x.get("steal_delta_ticks", 0) for x in loads),
+            }
         summary["long"].update({
             "n_instances": len(long_list),
             "cycles": tc,
+            "closed_cycles": sum(s["closed_cycles"] for s in long_list),
+            "open_tail_cycles": len(long_list),
+            "erased_open_tail_cycles": sum(
+                s["erased_open_tail_cycles"] for s in long_list),
             "erased_cycles": te,
             "erasure_events": terv,
             "rate": (te / tc) if tc else None,
             "rate_pct": 100.0 * te / tc if tc else None,
-            "rate_wilson95": [100.0 * lo, 100.0 * hi],
+            "rate_cluster_ci95_pct": [100.0 * boot["lo"], 100.0 * boot["hi"]],
+            "rate_cluster_estimate_pct": 100.0 * boot["estimate"],
+            "rate_wilson95_naive_pct": [100.0 * lo, 100.0 * hi],
+            "per_instance": per_inst,
+            "per_instance_rate_min_pct": min(x["rate_pct"] for x in per_inst),
+            "per_instance_rate_max_pct": max(x["rate_pct"] for x in per_inst),
+            "attempts_per_cycle_mean": sum(
+                s["attempts_per_cycle"] for s in long_list) / len(long_list),
+            "attempts_by_type_per_cycle_mean": {
+                msg: sum(s["attempts_by_type_per_cycle"].get(msg, 0)
+                         for s in long_list) / len(long_list)
+                for msg in ("InitHello", "RespHello", "InitConf", "EmptyData")},
+            "attempts_total": sum(s["attempts_after_start"] for s in long_list),
+            "attempts_total_by_type": {
+                msg: sum(s["attempts_by_type"].get(msg, 0) for s in long_list)
+                for msg in ("InitHello", "RespHello", "InitConf", "EmptyData")},
             "total_run_seconds": sum(s["run_seconds"] for s in long_list),
+            "run_seconds_each": [s["run_seconds"] for s in long_list],
+            "load_summary": load_summary,
         })
     out = os.path.join(root, "summary.json")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(summary, f, indent=1, sort_keys=True)
     print("wrote", out)
-    print(json.dumps(summary.get("long", {}), indent=1))
+    print(json.dumps({k: v for k, v in summary.get("long", {}).items()
+                      if k != "instances"}, indent=1))
 
 
 if __name__ == "__main__":

@@ -11,23 +11,21 @@ from outside the process that implements it.
   rotated'' but ``a rotation is requested within $T_1$, completes within $T_2$
   or is reported as failed, and the time of the last completed rotation is
   readable at interface $I$''. \RP{} satisfies the first part (P1a) and the
-  second conditionally (P1b), and fails the observability part in its production
-  integration (P4).
+  second conditionally (P1b), and fails the observability part (P4).
 \item \emph{A bound enforced by something that outlives the enforcer---and
   stated for a number of processes.} The quantity to bound is $\kappa$, not the
   keypair age \WG{} already bounds. Three shapes exist: the artefact holding the
   key also holds its age; a supervisor owns the obligation; or the data plane
   refuses a key past its deadline. The clause needs a field single-process
   analysis hides: \emph{which processes must run}. Here: both daemons
-  continuously alive with ordered successful writes, starting from a successful
-  installation of the shared \OSK. With one running and holding a session, the
-  survivor's erasure ends the composition and produces an outage within two
-  keypair lifetimes; with neither, $\kappa$ is unbounded and unreported; failed
-  or overtaken writes leave a shared old \OSK{} even with both running; and a
-  restart yields the sessionless state, with the old \OSK{} configured and no
-  erasure timer until a post-restart handshake completes. A successful refresh
-  since the last restart is part of the freshness condition: process liveness
-  alone is not.
+  continuously alive with ordered successful writes (each applied within $D$),
+  starting from a successful installation of the shared \OSK. With one running
+  and holding a session, the survivor's erasure ends the composition and
+  produces an outage within two keypair lifetimes; with neither, $\kappa$ is
+  unbounded and unreported; failed or overtaken writes leave a shared old \OSK{}
+  even with both running; and a restart yields the sessionless state. A
+  successful refresh since the last restart is part of the freshness condition:
+  process liveness alone is not.
 \item \emph{Protection state readable from configuration.} Whether a peer has
   post-quantum key material should be readable without inspecting packets. Today
   the PSK's \emph{presence} is readable at the \code{wg} layer; provenance and
@@ -41,17 +39,13 @@ from outside the process that implements it.
   watches only the tunnel. The outage arrives one keypair lifetime after the
   decision, so an operator alerting on the decision has $180$\,s more warning
   than one alerting on the tunnel. The decision record must also be tied to the
-  write outcome: the pinned source prints it before \code{wg} is spawned, so a
-  failed or overtaken write can leave the interface different from the record.
+  write outcome: the pinned source prints it before \code{wg} is spawned.
 \end{enumerate}
 
-A clause ``the key is rotated every $T$'' is not checkable unless it names the
-bounded artefact. The ownership split is general---IPsec with an external key
-daemon, TLS with an external key provider, a MACsec controller---while the
-Rosenpass-specific parts are the external \code{wg set} path, the $120/180$\,s
-constants, the absent write acknowledgement, and the absent session
-persistence; persisted sessions would lose the sessionless route but not the
-both-stopped or write-fault ones.
+The ownership split is general---IPsec with an external key daemon, TLS with an
+external key provider, a MACsec controller---while the Rosenpass-specific parts
+are the external \code{wg set} path, the $120/180$\,s constants, the absent
+write acknowledgement, and the absent session persistence.
 
 \subsection{Limitations}
 
@@ -60,9 +54,11 @@ on one host, with software \WG{} interfaces. They settle the timing claim: a
 PSK write does not invalidate the installed keypair, and the outage arrives at
 the keypair's own deadline (E1). They provide no real network path, NAT, two-host
 routing or loss arrival process; E4's in-flight window was manufactured with
-\code{netem}, so it bounds the cost of a lost handshake, not how often such a
-window occurs. E2, E3, E6 and E7 use the single-initiator configuration and do
-not exercise the two-initiator path.
+\code{netem}. E2, E3 and E6 use the single-initiator configuration and do not
+exercise the two-initiator path; E7 uses the two-sided configuration with a
+startup stagger that avoids simultaneous initiation, and E8 restarts both
+daemons at once so the simultaneous-initiation path is exercised after a
+restart but not in steady state.
 
 \emph{Model-form uncertainty dominates sampling uncertainty.}
 Section~\ref{s:validity} quantifies how a coarser retransmission reading changes
@@ -78,26 +74,33 @@ parameters rather than measured distributions.
 pins \RP{} v0.2.3 (tag \code{v0.2.3}, commit \code{512fe42}); other versions and
 implementations may differ, and kernel facts are read from Linux 6.8. The crash
 rates, downtime distribution, initial phase and never-negotiated fractions in
-Scenario B are inputs, not measurements; its hours are what one day contains in
-this model at those inputs.
+Scenario B are inputs, not measurements.
 
 \emph{Zero observations are not impossibility.} At $0$, $5$ and $10\%$
 independent loss no erasure occurred in \numZeroCycles{} cycles per level; a
 zero count cannot establish a zero probability. We report counts, run-level
-intervals and upper bounds, making no analytic claim of impossibility. The
-structural claim is the qualitative one in Section~\ref{s:retrans}: a lost
-\code{RespHello} is recovered by an \code{InitHello} retransmission, not by a
-\code{RespHello} timer.
+intervals and upper bounds, making no analytic claim of impossibility.
 
 \emph{Formal artefacts and experiment scale.} The ProVerif model is a
 sensitivity check, the Lean development is counting arithmetic, and the combiner
-is not proved IND-CCA (Appendix~\ref{app:formal}); no claim rests on a missing
+is not proved IND-CCA (supplementary Appendix~A); no claim rests on a missing
 proof. E1 was repeated three times, E2 and E3 twice, E4 five times per cell, E5
 four hundred times per variant, and E6 once; for $n\le 3$ we report ranges, not
-means, because repeats establish event order, not a distribution. E7 uses a
-userspace UDP relay, a fixed $0.5$\,s delay and \code{Verbose} instrumentation,
-and observes a finite number of cycles on one host: it checks the retransmission
-sequence and erasure path, not a deployment rate. Keypairs outliving $180$\,s, a
-version expiring keypairs on PSK change, or a supervisor restarting before the
-survivor erases would each move a specific conclusion;
-Table~\ref{tab:experiments} names the falsifier for each experiment.
+means, because repeats establish event order, not a distribution. E7 runs four
+serial instances of \numESevenLongMinutes\,min each on the two-sided
+configuration, with \numESevenTargetedRuns{} repeats per targeted loss
+position; its interval is a cluster bootstrap over four instances and is wide,
+so it checks the mechanism and order, not a deployment rate. E8 observes the
+restart/sessionless state in one run per scenario with the default verbosity
+and no outfile. Keypairs outliving $180$\,s, a version expiring keypairs on PSK
+change, or a supervisor restarting before the survivor erases would each move a
+specific conclusion; Table~\ref{tab:experiments} names the falsifier for each
+experiment.
+
+\subsection*{Artifact Availability}
+
+The \LaTeX{} sources, the source-derived model and statistics code, the
+experiment scripts, and the raw logs, packet/PSK/event telemetry and summary
+files needed to regenerate every number and table are included in the
+submission artifact. The artifact is anonymised for double-blind review and
+will be made publicly available upon publication.

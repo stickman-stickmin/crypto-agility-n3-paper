@@ -1,0 +1,10 @@
+t,dir,msg_type,size,action,channel
+1797602342.497701,AtoB,InitHello,1092,drop,up
+1797602342.915395,AtoB,InitHello,1092,forward,up
+1797602343.421001,BtoA,RespHello,1132,forward,up
+1797602343.573175,AtoB,InitHello,1092,forward,up
+1797602343.925334,AtoB,InitConf,176,forward,up
+1797602344.078132,BtoA,RespHello,1132,forward,up
+1797602344.281957,AtoB,InitConf,176,forward,up
+1797602344.429315,BtoA,EmptyData,64,forward,up
+1797602344.790222,BtoA,EmptyData,64,forward,up

@@ -1,0 +1,5 @@
+t,event,detail
+1797595008.679572,baseline,fp=aabbbca3d43ac1f7 ping_ok=True
+1797595008.888872,restarted_blocked,both daemons restarted; relay blocks RP
+1797595488.891465,block_end,fp_a=aabbbca3d43ac1f7 fp_b=aabbbca3d43ac1f7 log_bytes=0/0
+1797595488.892148,released,relay forwards RP again

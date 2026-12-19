@@ -1,9 +1,0 @@
-t,side,kind,line
-1797340589.343835,a,exchange,[2026-12-15T13:16:29Z INFO  rosenpass::app_server] Exchanged key with peer EzRwYBs6LrAHu/s82DQwVjGZz+QBmL9YuwtSEipZFdg=
-1797340589.762691,a,other,"[2026-12-15T13:16:29Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.102.1.2:9999 }: Unexpected package in session [{}]=9593e65a. Expected RespConf, got RespHello. disabled backtrace"
-1797340590.103435,b,exchange,[2026-12-15T13:16:29Z INFO  rosenpass::app_server] Exchanged key with peer nB+DJbavM9DmP5+A4HpY65HmX69JNihqouZLG/NlPe0=
-1797340590.648330,a,other,"[2026-12-15T13:16:30Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.102.1.2:9999 }: Got RespConf packet for non-existent session [{}]=9593e65a disabled backtrace"
-1797340720.586224,a,exchange,[2026-12-15T13:18:40Z INFO  rosenpass::app_server] Exchanged key with peer EzRwYBs6LrAHu/s82DQwVjGZz+QBmL9YuwtSEipZFdg=
-1797340720.900025,a,other,"[2026-12-15T13:18:40Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.102.1.2:9999 }: Unexpected package in session [{}]=a32695c3. Expected RespConf, got RespHello. disabled backtrace"
-1797340720.900025,b,exchange,[2026-12-15T13:18:40Z INFO  rosenpass::app_server] Exchanged key with peer nB+DJbavM9DmP5+A4HpY65HmX69JNihqouZLG/NlPe0=
-1797340722.003924,a,other,"[2026-12-15T13:18:41Z INFO  rosenpass::app_server] error processing incoming message from SocketBoundAddress { socket: SocketPtr(0), addr: 10.102.1.2:9999 }: Got RespConf packet for non-existent session [{}]=a32695c3 disabled backtrace"

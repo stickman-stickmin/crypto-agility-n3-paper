@@ -1,0 +1,101 @@
+{
+ "_notes": {
+  "a": "both daemons SIGKILLed and restarted together; relay drops all RP datagrams for block-seconds (default 480 s), then forwards again; daemons at default Quiet verbosity, no outfile",
+  "b": "both daemons stopped, only A restarted (fresh process, no session), B stays dead; observe >=480 s"
+ },
+ "_schema": "e8-v1",
+ "a": {
+  "alive_end": [
+   1,
+   1
+  ],
+  "baseline_fp": "aabbbca3d43ac1f7",
+  "block_monitor_rows": 1224,
+  "block_seconds": 480.0025849342346,
+  "blocked_packets": 150,
+  "both_directions_inithello_within_2s": false,
+  "converged_after_release": true,
+  "daemons_alive_throughout_block": true,
+  "distinct_fps_after_release": 4,
+  "error": null,
+  "final_changed": true,
+  "final_equal": true,
+  "final_fp": [
+   "7099d6f6d7e60e26",
+   "7099d6f6d7e60e26"
+  ],
+  "fp_equal_during_block": true,
+  "fp_unchanged_during_block": true,
+  "log_bytes_block": [
+   0,
+   0
+  ],
+  "log_bytes_end": [
+   0,
+   0
+  ],
+  "longest_mismatch_episode_s": 1.344,
+  "mismatch_episodes": 3,
+  "mismatch_seconds_after_release": 2.153,
+  "mismatch_seen_after_release": true,
+  "new_shared_osk_values": 3,
+  "old_psk_age_at_block_end_s": 480.211886882782,
+  "ping_ok_during_block": true,
+  "ping_ok_released": true,
+  "ping_polls_blocked": 221,
+  "ping_polls_released": 141,
+  "post_emptydata_a2b": 4,
+  "post_emptydata_b2a": 2,
+  "post_initconf_a2b": 2,
+  "post_initconf_b2a": 4,
+  "post_inithello_a2b": 2,
+  "post_inithello_b2a": 4,
+  "post_release_packets": 24,
+  "post_resphello_a2b": 4,
+  "post_resphello_b2a": 2,
+  "post_seconds": 300.0104486942291,
+  "present": true,
+  "t_base": 1797595008.6795666,
+  "t_block_end": 1797595488.8914535,
+  "t_end": 1797595788.9025931,
+  "t_kill": 1797595008.6797044,
+  "t_release": 1797595488.8921444,
+  "t_restart": 1797595008.8888686,
+  "time_to_first_change_s": 3.0446386337280273,
+  "time_to_first_shared_new_s": 3.3090226650238037
+ },
+ "b": {
+  "a_alive_throughout": true,
+  "alive_end": [
+   1,
+   0
+  ],
+  "b_dead_throughout": true,
+  "baseline_fp": "1e54ee0f43c8149a",
+  "error": null,
+  "final_fp": [
+   "1e54ee0f43c8149a",
+   "1e54ee0f43c8149a"
+  ],
+  "fp_a_unchanged": true,
+  "fp_b_unchanged": true,
+  "fp_equal_throughout": true,
+  "log_bytes_a_end": 0,
+  "log_bytes_end": [
+   0,
+   0
+  ],
+  "monitor_rows": 1202,
+  "observe_seconds": 480.10619592666626,
+  "old_psk_age_at_end_s": 480.550395488739,
+  "ping_ok_throughout": true,
+  "ping_polls": 225,
+  "post_b2a_packets": 0,
+  "post_inithello_a2b": 74,
+  "post_restart_packets": 74,
+  "present": true,
+  "t_base": 1797595792.4308677,
+  "t_end": 1797596272.9812632,
+  "t_restart": 1797595792.8750672
+ }
+}

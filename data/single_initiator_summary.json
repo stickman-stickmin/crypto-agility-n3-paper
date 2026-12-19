@@ -1,0 +1,62 @@
+{
+ "_notes": "Source arm with cfg['single_initiator']=True (only A initiates; B can respond and still erases at T_reject).  Same RNG base strings as the two-sided source arm, so the burst cell is paired with scenario_a_runs.csv (src|burst|80.0|0.30|stationary). Cycles: same definition as scenario_a_cycles.csv, with the initiator session's 130 s retirement and 180 s death; the retry window is 50 s (retire at completion+129.5 s, die at completion+179.5 s at L=0.5 s).",
+ "_schema": "single-initiator-v1",
+ "burst_80_30_stationary": {
+  "att_conf_per_cycle": 2.2983924983255193,
+  "att_empty_per_cycle": 2.1879604822505025,
+  "att_hello_per_cycle": 5.98719022103148,
+  "att_resp_per_cycle": 1.9111687876758205,
+  "attempts_per_cycle": 12.384711989283321,
+  "cell": "burst beta=80 p=0.30 stationary",
+  "closing_initiator_counts": {
+   "A": 11944
+  },
+  "cluster_bootstrap_ci95_pct": [
+   15.098359057773136,
+   16.31853993913726
+  ],
+  "die_offset_mean_after_first_s": 179.33014633476057,
+  "hs_expirations_total": 422,
+  "n_cycles": 11944,
+  "n_erased_cycles": 1873,
+  "n_erasure_events": 3625,
+  "n_runs": 500,
+  "n_runs_with_erasure": 496,
+  "period_mean_after_first_s": 153.52656822177562,
+  "rate_pct": 15.68151373074347,
+  "retire_offset_mean_after_first_s": 129.33014633476057,
+  "suppressed_initiation_total": 0,
+  "window_max_s": 50.5,
+  "window_mean_s": 11.944293908154723,
+  "window_p95_s": 50.0
+ },
+ "p0_independent": {
+  "att_conf_per_cycle": 2.2383571428571427,
+  "att_empty_per_cycle": 2.202642857142857,
+  "att_hello_per_cycle": 2.2438928571428574,
+  "att_resp_per_cycle": 2.2438928571428574,
+  "attempts_per_cycle": 8.928785714285715,
+  "cell": "independent p=0",
+  "closing_initiator_counts": {
+   "A": 28000
+  },
+  "cluster_bootstrap_ci95_pct": [
+   0.0,
+   0.0
+  ],
+  "die_offset_mean_after_first_s": 179.5,
+  "hs_expirations_total": 0,
+  "n_cycles": 28000,
+  "n_erased_cycles": 0,
+  "n_erasure_events": 0,
+  "n_runs": 1000,
+  "n_runs_with_erasure": 0,
+  "period_mean_after_first_s": 131.0,
+  "rate_pct": 0.0,
+  "retire_offset_mean_after_first_s": 129.5,
+  "suppressed_initiation_total": 0,
+  "window_max_s": 1.5,
+  "window_mean_s": 1.5,
+  "window_p95_s": 1.5
+ }
+}

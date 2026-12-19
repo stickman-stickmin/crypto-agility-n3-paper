@@ -1,0 +1,3 @@
+1797602437.758 started daemons a=39031 b=39032 mode=targeted delay=0.50 loss=0.500 beta=80.0 seed=20261218
+1797602439.489 startup stagger released after first shared OSK at 1797602439.489
+1797602440.990 exchanges: A=1 B=1 ; erases: A=0 B=0
