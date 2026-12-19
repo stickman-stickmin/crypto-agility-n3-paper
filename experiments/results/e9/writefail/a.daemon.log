@@ -1,0 +1,2 @@
+Unable to modify interface: No such device
+[2026-12-19T12:14:22Z ERROR rosenpass::app_server] could not pass psk to wg ExitStatus(unix_wait_status(256))

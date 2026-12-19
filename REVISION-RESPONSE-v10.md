@@ -1,8 +1,8 @@
 # REVISION-RESPONSE-v10
 
 **评审对象**：`review-TDSC-v9.md`（对 v9 / `4530b38` 的外部审查，文件不在仓库内）
-**本轮修订**：2026-12-18，IEEE TDSC 双栏，**固定页数上限 15 页**；本稿 **15 页**（正文 + 参考文献）。补充材料 `supplement/main.pdf`（Tables S1–S4 + 补充附录 A：形式化产物说明）。
-**采用的取舍**：M1 的 A、B 两条都做（给模型加 single-initiator 分支并重跑对照；把 E7 改成双向角色交替并用错峰启动避免同时发起，四实例**串行**各 80 min、记录 load/steal）；M2 补 E8（双端同时重启+RP 全阻断 480 s；单端重启 sessionless 存活端）；M3–M6 按评审意见逐条修正；M5-2 参考监控器原型因 15 页上限未写入正文（在合约第 3 条给出所需接口），其余 M5 项全部落实。
+**本轮修订**：2026-12-18（2026-12-19 增补 M5-2），IEEE TDSC 双栏，**固定页数上限 16 页**（作者于 2026-12-19 同意由 15 页增至 16 页以容纳 M5-2 原型小节）；本稿 **16 页**（正文 + 参考文献）。补充材料 `supplement/main.pdf`（Tables S1–S4 + 补充附录 A：形式化产物说明）。
+**采用的取舍**：M1 的 A、B 两条都做（给模型加 single-initiator 分支并重跑对照；把 E7 改成双向角色交替并用错峰启动避免同时发起，四实例**串行**各 80 min、记录 load/steal）；M2 补 E8（双端同时重启+RP 全阻断 480 s；单端重启 sessionless 存活端）；M3–M6 按评审意见逐条修正；**M5-2 选方案 C：补丁 (a) 与外部监控器 (b) 都做，新增 E9 演示并在正文 Discussion 增加短小节**；其余 M5 项全部落实。
 
 ## 逐条回应
 
@@ -34,7 +34,7 @@
 4. 贡献 1 补全“both daemons stay alive continuously and every write (including erasure writes) succeeds, is applied in issue order and within D”。
 
 ### M4（轻—中，分类与口径）
-- E1 不再归为 composition experiment：摘要、贡献 3、§VI 与 Table III 统一为 **三个端到端 composition 实验（E2、E3、E6）+ 三个 isolating 实验（E1、E4、E5）+ 两个真实二进制实验（E7 丢包、E8 重启）**。
+- E1 不再归为 composition experiment：摘要、贡献 3、§VI 与 Table III 统一为 **三个端到端 composition 实验（E2、E3、E6）+ 三个 isolating 实验（E1、E4、E5）+ 两个真实二进制实验（E7 丢包、E8 重启）+ E9 参考监控器/写结果补丁演示**。
 - 全文统一 **erased cycles**（周期级）与 **erasure events**（事件级）：贡献 2、§V、§VI-E7、结论、Table III/IV、补充材料脚注均改为 “erased cycles / 0 erased cycles”，E7 同时给出 8 个 erased cycles 与 16 个 erasure events 的区分。
 - 摘要不再使用 “measure”，改为 “probe interval order, retransmission, erasure and the unobserved restart window”；贡献 3 保留 “not a deployment measurement”。
 
@@ -42,17 +42,22 @@
 - **文献**：`refs.bib` 新增 NIST SP 800-57 Part 1 Rev. 5（`nist2020sp80057`）与运行时监控/可审计性 3 条（Alpern–Schneider 1987、Schneider 2000、Leucker–Schallhart 2009）；Definition 1 与 Related Work 引用它们（现 29 条，全部被引用）。
 - **Artifact availability**：Discussion 新增 “Artifact Availability” 小节（源码、模型、脚本、原始日志与汇总文件随稿提交，双盲期间匿名，接收后公开）。
 - **复现文档**：`REPRO.md`、`TESTING.md`、`experiments/README.md` 中本机路径全部改为 `<VM_WRAPPER>`、`<REPO>` 占位符，修正 “wrapper the local VM wrapper” 病句，并说明 wrapper 只是本地重跑工具、从已提交产物复算任何数字都不需要它。
-- **参考监控器/补丁原型（M5-2）**：本轮因 15 页硬上限未在正文增加原型一节；合约第 3 条给出了监控器所需的接口（最近一次成功 OSK 安装时间、配置 PSK 是否等于 RP 写入值）。E8 的日志与遥测已作为监控器输入格式的现成数据。
+- **参考监控器/补丁原型（M5-2，按作者决定选 C：两者都做并写入正文）**：
+  - **补丁 (a)**：`patches/rosenpass-v0.2.3-write-log.patch`（约 40 行 diff，改 `rosenpass/src/app_server.rs` 的 `output_key`）：当环境变量 `ROSENPASS_WRITE_LOG` 设置时，负责等待 `wg set` 子进程的线程在子进程退出后追加一行 JSON（时间戳、peer、reason `exchanged|stale`、device、`exit_code`）；变量未设置时行为与发布版 v0.2.3 完全一致。已在 VM 上用 Rust 1.100.1 + 系统 libsodium 从源码编译出 `rosenpass-patched`（`patches/build_patched_rosenpass.sh` 记录步骤；原 `rosenpass` 0.2.3 二进制保持不变）。
+  - **监控器 (b)**：`experiments/refmon.py`（约 350 行，独立进程）每 0.5 s 轮询两侧 `wg show` 的 PSK 指纹与握手 epoch、`ip netns pids` 中的 daemon PID，维护最近共享 OSK 与 PID 代次，带宽限期地发出 `BOTH_STOPPED`（双端无 daemon ≥10 s 且已配置 PSK）、`SESSIONLESS`（某端重启后 ≥10 s 无新共享 PSK）、`PSK_MISMATCH`（两端 PSK 不同 ≥5 s）、`WRITE_FAILED`（补丁记录非零退出码）告警。
+  - **E9 演示**（`experiments/e9_refmon_demo.py` + `analyze_e9.py`，原始数据在 `experiments/results/e9/`，默认 `Quiet`、无 outfile、双向配置，每场景一次）：基线三次运行补丁均在两侧各写 1 条 `exchanged`、exit 0 记录（共 6 条）。**双停**：杀死两端后 **10.3 s** 监控器发出 `BOTH_STOPPED`，210 s 观测内隧道转发 94/94 次 ping 轮询、旧共享 OSK 年龄达 **213.7 s**、daemon 日志 0 B，且补丁二进制在窗口内**没有写出任何记录**（无进程可写）；**单端重启**（B 保持死亡）：重启后 **10.6 s** 发出 `SESSIONLESS`，93/93 次轮询通过、旧 OSK 年龄 213.7 s、日志 0 B、A 发出 37 次 InitHello；**写失败注入**（重启 A 前删掉 nsA 的 `wg0`）：握手完成而 A 的 `wg set` 失败，补丁记录 `exit_code=1, reason=exchanged`，监控器在记录后 **0.33 s** 发出 `WRITE_FAILED`，B 的记录为 exit 0，A 默认日志只有 153 B 的 `wg` 错误行（无 peer、reason、退出码）。正文 §VI-E9 新增该小节，§VII 新增 “A Reference Monitor and a Write-Outcome Patch” 小节，明确监控器对静默态**可靠但不完备**：双端存活且写入成功时旧 OSK 对监控器不可见（P2 域），需要合约第 3 条接口或补丁记录携带共享 OSK 值；Table III 增加 E9 行；摘要、贡献 3、证据边界、结论、Limitations 同步（E9 每场景一次、0.5 s 轮询）。
 
 ### M6（轻，文字/事实错误）
-1. `main.tex` 关键词重复 “key key” 已修；2. “All six” 改 “All eight”；3. 摘要语法已重写；4. E7 段明确说明 clean 周期 121.6 s 与模型 p=0 的 121.5 s（双向）对应，以及 131.1 s 是旧 single-initiator 配置；5. 摘要压到约 220 词；6. E7 段保留 “checks the shape and order of the fail-closed path on real daemons under one loss pattern, not a deployment rate” 的限定。
+1. `main.tex` 关键词重复 “key key” 已修；2. “All six” 改 “All nine”（加入 E9 后）；3. 摘要语法已重写；4. E7 段明确说明 clean 周期 121.6 s 与模型 p=0 的 121.5 s（双向）对应，以及 131.1 s 是旧 single-initiator 配置；5. 摘要压到约 250 词（含新增 E9 一句）；6. E7 段保留 “checks the shape and order of the fail-closed path on real daemons under one loss pattern, not a deployment rate” 的限定。
 
-### 页数与结构（15 页固定上限）
-主文从 16 页（v9）压到 **15 页**（含参考文献）：各节做了压缩（去除重复表述、Table I/III 单元格精简），原 Appendix A（ProVerif/Lean 说明与 combiner proof-gap note）整体移入 `supplement/main.tex` 作为补充附录 A，正文各处引用改为 “supplementary Appendix A”；补充材料现为 Tables S1–S4 + 补充附录 A。数字宏全部由 `make_numbers.py` 从已提交产物生成（现 360+ 宏），`make_tables.py` 重生成表格，`audit_v5.py` OK，`verify_manifest.py` 全部通过。
+### 页数与结构（16 页固定上限）
+主文 v10 原压到 15 页（含参考文献）；加入 M5-2 后作者同意上限增至 **16 页**，现稿 **16 页**（含参考文献）：新增 §VI-E9（约 0.6 页）、§VII-B 原型小节（约 0.45 页）、Table III 的 E9 行与摘要/贡献/结论/Limitations 的相应句子。原 Appendix A（ProVerif/Lean 说明与 combiner proof-gap note）仍在 `supplement/main.tex` 作为补充附录 A（Tables S1–S4 + 补充附录 A）。数字宏全部由 `make_numbers.py` 从已提交产物生成（现 386 宏），`make_tables.py` 重生成表格，`audit_v5.py` OK，`verify_manifest.py` 全部通过。
 
 ### 新增/变更的工件
 - `data/run_single_initiator_control.py`、`data/single_initiator_{runs,cycles}.csv`、`data/single_initiator_summary.json`；
 - `experiments/e7_loss_relay.py`（双向默认、startup stagger、load/steal 采样、block 模式）、`experiments/e7_long_launch.sh`（串行）、`experiments/analyze_e7.py`（rep* 目录、cluster 区间、load 汇总）；
 - `experiments/e8_restart_sessionless.py`、`experiments/analyze_e8.py`、`experiments/results/e8/`；
+- `patches/rosenpass-v0.2.3-write-log.patch`、`patches/build_patched_rosenpass.sh`；
+- `experiments/refmon.py`、`experiments/e9_refmon_demo.py`、`experiments/analyze_e9.py`、`experiments/results/e9/{both_stop,sessionless,writefail}/` 与 `experiments/results/e9/summary.json`；
 - `experiments/results/e7/` 全量替换为双向数据（clean/rep0..2、targeted/<Msg>/rep0..4、long/inst0..3）；
-- 论文：`abstract/introduction/background/semantics/experiments/simulation/discussion/related/conclusion` 更新，`appendix.tex` 移入补充材料，`refs.bib` +4，`numbers.tex`/`tab_*.tex` 重生成，`main.pdf` 15 页。
+- 论文：`abstract/introduction/background/semantics/experiments/simulation/discussion/related/conclusion` 更新，`appendix.tex` 移入补充材料，`refs.bib` +4，`numbers.tex`/`tab_*.tex` 重生成，`main.pdf` 16 页。

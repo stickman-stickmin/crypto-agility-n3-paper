@@ -1,0 +1,4 @@
+1797682031.723 EVENT baseline fp=04c8a133d5f35914 ping_ok=True writes_a=1 writes_b=1
+1797682031.726 EVENT both_killed both daemons SIGKILLed; tunnel left on old PSK
+1797682241.725 EVENT end fp=['04c8a133d5f35914', '04c8a133d5f35914'] log_bytes=[0, 0]
+1797682241.725 end: meta={"final_fp": ["04c8a133d5f35914", "04c8a133d5f35914"], "log_bytes_end": [0, 0], "t_end": 1797682241.7249897}

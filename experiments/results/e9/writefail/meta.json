@@ -1,0 +1,103 @@
+{
+ "scenario": "writefail",
+ "instance": 0,
+ "out": "/root/e9-out/writefail",
+ "argv": [
+  "/tmp/e9_refmon_demo.py",
+  "--scenario",
+  "writefail",
+  "--out",
+  "/root/e9-out/writefail",
+  "--instance",
+  "0"
+ ],
+ "t_start": 1797682457.0929904,
+ "delay": 0.5,
+ "observe_seconds": 210.0,
+ "rosenpass_bin": "/usr/local/bin/rosenpass-patched",
+ "refmon_interval_s": 0.5,
+ "stop_grace_s": 10.0,
+ "restart_grace_s": 10.0,
+ "mismatch_grace_s": 5.0,
+ "daemon_verbosity": "Quiet (default; no outfile)",
+ "config": "two-sided (both endpoints; startup stagger via relay)",
+ "namespaces": [
+  "e90a",
+  "e90b",
+  "e90r"
+ ],
+ "t_base": 1797682461.0280368,
+ "fp_base": "867ee052505fd2ae",
+ "hs_base": [
+  "1797682457",
+  "1797682457"
+ ],
+ "baseline_ping_ok": true,
+ "baseline_writes": {
+  "a": [
+   {
+    "t": 1797682459.669,
+    "peer": "QDiiUy5Xa4V6Qef6JNKzIZVi/Ba90DbXUu0uTB8AClE=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ],
+  "b": [
+   {
+    "t": 1797682460.175,
+    "peer": "6z0rcq0owMRxGhbZsPgtpXtBro99AkagUmgNMCNFrKI=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ]
+ },
+ "t_kill": 1797682461.0291936,
+ "t_restart": 1797682461.1811821,
+ "t_end": 1797682473.1815946,
+ "log_bytes_end": [
+  153,
+  0
+ ],
+ "writes_end": {
+  "a": [
+   {
+    "t": 1797682459.669,
+    "peer": "QDiiUy5Xa4V6Qef6JNKzIZVi/Ba90DbXUu0uTB8AClE=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   },
+   {
+    "t": 1797682462.212,
+    "peer": "QDiiUy5Xa4V6Qef6JNKzIZVi/Ba90DbXUu0uTB8AClE=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 1
+   }
+  ],
+  "b": [
+   {
+    "t": 1797682460.175,
+    "peer": "6z0rcq0owMRxGhbZsPgtpXtBro99AkagUmgNMCNFrKI=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   },
+   {
+    "t": 1797682462.72,
+    "peer": "6z0rcq0owMRxGhbZsPgtpXtBro99AkagUmgNMCNFrKI=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ]
+ },
+ "load_end": {
+  "load1": "0.26",
+  "load5": "0.40",
+  "load15": "0.35",
+  "steal_ticks": "0"
+ }
+}

@@ -1,0 +1,7 @@
+1797682458.897 START side=a gen=1 pids=[22742]
+1797682458.897 START side=b gen=1 pids=[22743]
+1797682461.510 RESTART side=a gen=2 pids=[22823] old_fp=867ee052505fd2ae
+1797682462.559 ALERT WRITE_FAILED side=a exit_code=1 reason=exchanged dev=wg0
+1797682472.529 RAISE SESSIONLESS side=a since=1797682461.503 delay=11.007 restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 867ee052505fd2ae
+1797682473.562 CLEAR SESSIONLESS side=a since=1797682461.503 raised=1797682472.510 dur=12.058 monitor stopped
+1797682473.562 stopped polls=22 restarts=3 writes=4 failures=1

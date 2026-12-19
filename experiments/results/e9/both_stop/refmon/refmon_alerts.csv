@@ -1,0 +1,2 @@
+rule,side,since,raised_t,cleared_t,duration_s,detail
+BOTH_STOPPED,a+b,1797682031.946358,1797682042.072289,1797682241.734632,209.788,"both daemon sets empty, configured PSK fingerprint 04c8a133d5f35914"

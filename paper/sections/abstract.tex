@@ -17,7 +17,10 @@ gives event-order costs, with absolute rates labelled as model results. Three
 composition experiments (E2, E3, E6), three isolating experiments (E1, E4, E5)
 and two real-binary experiments---packet loss in the model's two-sided regime
 (E7) and restart into the sessionless state (E8)---probe interval order,
-retransmission, erasure and the unobserved restart window. The implementation
-fails composition-boundedness once daemons can stop or restart or writes can
-fail, and fails observability: no surface reports the composition age.
+retransmission, erasure and the unobserved restart window; an external
+monitor and a write-outcome patch (E9) show that clause is implementable,
+flagging both silent windows within one grace period. The
+implementation fails composition-boundedness once daemons can stop or restart
+or writes can fail, and fails observability: no surface reports the
+composition age.
 \end{abstract}

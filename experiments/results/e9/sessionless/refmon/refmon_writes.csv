@@ -1,0 +1,3 @@
+t_recv,side,t,peer,reason,dev,exit_code
+1797682244.803199,a,1797682244.547,qyMwG17MqJSE2Q8gOjwNFL6hMH4Zz7dVa4+n3eIVglM=,exchanged,wg0,0
+1797682245.326149,b,1797682245.052,OpOTgKVeUpe9zIEJfp1I1Zn0GhykFHxcKgankMtaUng=,exchanged,wg0,0

@@ -1,0 +1,4 @@
+1797682461.029 EVENT baseline fp=867ee052505fd2ae ping_ok=True writes_a=1 writes_b=1
+1797682461.181 EVENT writefail_setup A killed; wg0 deleted in nsA; A restarted
+1797682473.182 EVENT end writes_a=[{'t': 1797682459.669, 'peer': 'QDiiUy5Xa4V6Qef6JNKzIZVi/Ba90DbXUu0uTB8AClE=', 'reason': 'exchanged', 'dev': 'wg0', 'exit_code': 0}, {'t': 1797682462.212, 'peer': 'QDiiUy5Xa4V6Qef6JNKzIZVi/Ba90DbXUu0uTB8AClE=', 'reason': 'exchanged', 'dev': 'wg0', 'exit_code': 1}] writes_b=[{'t': 1797682460.175, 'peer': '6z0rcq0owMRxGhbZsPgtpXtBro99AkagUmgNMCNFrKI=', 'reason': 'exchanged', 'dev': 'wg0', 'exit_code': 0}, {'t': 1797682462.72, 'peer': '6z0rcq0owMRxGhbZsPgtpXtBro99AkagUmgNMCNFrKI=', 'reason': 'exchanged', 'dev': 'wg0', 'exit_code': 0}]
+1797682473.182 end: meta={"final_fp": null, "log_bytes_end": [153, 0], "t_end": 1797682473.1815946}

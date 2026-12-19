@@ -1,0 +1,4 @@
+t,event,detail
+1797682245.515293,baseline,fp=04ba8f997f3eb08e ping_ok=True writes_a=1 writes_b=1
+1797682245.722763,single_restart,B dead; A restarted alone (sessionless)
+1797682455.724730,end,"fp=['04ba8f997f3eb08e', '04ba8f997f3eb08e'] log_bytes=[0, 0]"

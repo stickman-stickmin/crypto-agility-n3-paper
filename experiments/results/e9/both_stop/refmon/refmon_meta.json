@@ -1,0 +1,53 @@
+{
+ "t_start": 1797682029.337438,
+ "t_end": 1797682241.7346315,
+ "argv": [
+  "/tmp/refmon.py",
+  "--out",
+  "/root/e9-out/both_stop/refmon",
+  "--ns-a",
+  "e90a",
+  "--ns-b",
+  "e90b",
+  "--dev",
+  "wg0",
+  "--interval",
+  "0.5",
+  "--stop-grace",
+  "10.0",
+  "--restart-grace",
+  "10.0",
+  "--mismatch-grace",
+  "5.0",
+  "--write-log-a",
+  "/root/e9-out/both_stop/a_writes.jsonl",
+  "--write-log-b",
+  "/root/e9-out/both_stop/b_writes.jsonl",
+  "--run-seconds",
+  "330.0"
+ ],
+ "interval_s": 0.5,
+ "stop_grace_s": 10.0,
+ "restart_grace_s": 10.0,
+ "mismatch_grace_s": 5.0,
+ "write_log_a": "/root/e9-out/both_stop/a_writes.jsonl",
+ "write_log_b": "/root/e9-out/both_stop/b_writes.jsonl",
+ "counts": {
+  "polls": 329,
+  "restarts": 2,
+  "shared_changes": 0,
+  "writes_seen": 2,
+  "write_failures": 0
+ },
+ "alerts_raised": [
+  [
+   "BOTH_STOPPED",
+   "a+b",
+   1797682031.9463582,
+   1797682042.0722885,
+   1797682241.7346315,
+   209.78827333450317,
+   "both daemon sets empty, configured PSK fingerprint 04c8a133d5f35914"
+  ]
+ ]
+}

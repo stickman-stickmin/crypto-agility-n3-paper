@@ -3,10 +3,11 @@
 This revision keeps the simulation outputs in `data/`, E1–E6 in
 `experiments/results/`, E7 in `experiments/results/e7/` (clean repeats,
 five repeats per targeted first-packet drop, four serial 80-min two-sided burst
-runs with load/steal logging), and E8 in `experiments/results/e8/` (restart and
-sessionless state). The paper (15 pages) and supplement build from them. No
-timing experiment is pending; the old 2026-12-13 logs were superseded and
-removed.
+runs with load/steal logging), E8 in `experiments/results/e8/` (restart and
+sessionless state), and E9 in `experiments/results/e9/` (reference-monitor and
+write-outcome-patch demonstration, using a patched build of v0.2.3 from
+`patches/`). The paper (16 pages) and supplement build from them. No timing
+experiment is pending; the old 2026-12-13 logs were superseded and removed.
 
 ## 0. Prerequisites
 
@@ -25,11 +26,17 @@ bash <VM_WRAPPER> ssh 'cat /proc/loadavg; pgrep -af "exchange-config"'
 Expected: `sudo NOPASSWD`, `wireguard loaded`, `wg-tools 1.0.20210914`,
 `rosenpass 0.2.3`, `iptables`, `netem ok`, empty netns, 0 daemons. If Rosenpass
 is missing, reinstall per the wrapper guide §5 (offline tarball in `~/dist/`).
+E9 also needs `/usr/local/bin/rosenpass-patched`, built from a v0.2.3 checkout
+with `patches/build_patched_rosenpass.sh` (build prerequisites: `build-essential
+cmake pkg-config libssl-dev libsodium-dev` and a Rust toolchain; on the lab VM
+Rust was installed from rsproxy.cn and cargo used the sparse mirror
+`https://rsproxy.cn/index/`, with `BINDGEN_EXTRA_CLANG_ARGS` pointing at gcc's
+include directory). The release binary is used by E1–E8 and stays untouched.
 
 ## 1. Rules for timing runs
 
 1. **Exclusive.** The VM is shared. Do not run two timing experiments at once;
-   check load and that no `e[1-8]_` script or `exchange-config` is running.
+   check load and that no `e[1-9]_` script or `exchange-config` is running.
 2. **No snapshots/savestate while running.** WireGuard and Rosenpass use the
    monotonic clock; restoring a snapshot stretches time and invalidates every
    "seconds after" interval. Either power off for a snapshot or wait.
@@ -55,15 +62,16 @@ is missing, reinstall per the wrapper guide §5 (offline tarball in `~/dist/`).
 | E6 | `e6_both_stop.sh` | kill both daemons after a refresh; 480 s observation: ping, both PSKs, both handshake epochs; pre-kill refresh log | 10–11 min | 1 |
 | E7 | `e7_loss_relay.py`, `e7_long_launch.sh` | real daemons behind a logging UDP relay (fixed 0.5 s delay), two-sided configuration: clean two-handshake cycle (3 runs), first-occurrence drop of each message type (5 runs each), four serial 80-min burst runs (p=30%, beta=80 s, load/steal logged); launcher's 4th argument resumes from instance START and copies each finished instance to `/root/e7-out` (persistent; `/tmp` is cleared on VM boot) | ~2 min clean, ~2 min targeted, 4 × 80 min serial long | clean 3, targeted 20, long 4 |
 | E8 | `e8_restart_sessionless.py` | (a) both daemons restarted together while the relay drops all RP datagrams for 480 s, then released (simultaneous initiation); (b) both stopped, only A restarted, B dead (sessionless survivor) | ~13 min per scenario | 1 per scenario |
+| E9 | `refmon.py`, `e9_refmon_demo.py` (needs `rosenpass-patched`) | external monitor (0.5 s poll of PSK fingerprints, handshake epochs, daemon PIDs) + patched `wg set` outcome log: both daemons stopped (210 s); single restart with B dead (210 s); `wg0` deleted then A restarted (12 s) | ~3.7 min both_stop, ~3.7 min sessionless, ~20 s writefail | 1 per scenario |
 
 Each script writes a human-readable `.log` (with a UTC timestamp, kernel, wg and
 Rosenpass versions, loadavg, config, and event markers) and a per-poll or
 per-trial CSV telemetry file. Only truncated SHA-256 PSK fingerprints are
 recorded; no key material is written. E2, E3 and E6 use a **single-initiator**
-configuration (one peer has no endpoint) to avoid simultaneous initiation; E7
-and E8 use the **two-sided** configuration (both peers have endpoints), with a
+configuration (one peer has no endpoint) to avoid simultaneous initiation;
+E7–E9 use the **two-sided** configuration (both peers have endpoints), with a
 startup stagger in E7 and a deliberate simultaneous restart in E8(a). E4 and E5
-have no Rosenpass daemon; the daemon-log claim is E2/E3/E6/E8 only. E3's
+have no Rosenpass daemon; the daemon-log claim is E2/E3/E6/E8/E9 only. E3's
 egress-drop negative control is kept under `experiments/results/e3/negative/`.
 
 After all runs:
@@ -72,16 +80,20 @@ After all runs:
 python experiments/analyze_results.py
 python experiments/analyze_e7.py
 python experiments/analyze_e8.py
+python experiments/analyze_e9.py
 ```
 
 These parse the logs/CSV into `experiments/results/summary.json`,
-`experiments/results/e7/summary.json` and `experiments/results/e8/summary.json`.
-All three are inputs read by `paper/tables/make_numbers.py`. Verify: `e1.runs`
-has 3 entries, `e2` 2, `e3` 2, `e4.trials` 50, `e5` 400 per variant, `e6` 1;
-E7 has `clean` (3 runs), `targeted` (5 runs per type) and `long` (4 instances);
-E8 has `a` and `b`. E7/E8 scripts must be uploaded with `vm.sh put` before
-running; collect `/tmp/e7-*` and `/tmp/e8-*` into `experiments/results/e7/` and
-`experiments/results/e8/`.
+`experiments/results/e7/summary.json`, `experiments/results/e8/summary.json`
+and `experiments/results/e9/summary.json`. All four are inputs read by
+`paper/tables/make_numbers.py`. Verify: `e1.runs` has 3 entries, `e2` 2, `e3`
+2, `e4.trials` 50, `e5` 400 per variant, `e6` 1; E7 has `clean` (3 runs),
+`targeted` (5 runs per type) and `long` (4 instances); E8 has `a` and `b`; E9
+has `both_stop`, `sessionless`, `writefail` (each `present: true`, baseline
+writes exit 0, BOTH_STOPPED/SESSIONLESS/WRITE_FAILED alerts present). E7/E8/E9
+scripts must be uploaded with `vm.sh put` before running; collect `/tmp/e7-*`,
+`/tmp/e8-*` and `/root/e9-out/*` into `experiments/results/e7/`,
+`experiments/results/e8/` and `experiments/results/e9/`.
 
 ## 3. Simulation and statistics checks
 
@@ -116,8 +128,8 @@ python tools/build_manifest.py
 python tools/verify_manifest.py   # expected: 0 failed
 ```
 
-Expected: PDF 15 pages (fixed limit 15), no unresolved references, no overfull
-boxes. The supplement (`supplement/main.tex`) builds Tables S1–S4 plus
+Expected: PDF 16 pages (fixed limit 16), no unresolved references, no overfull
+boxes (one 1.3 pt overfull vbox warning on the last page is harmless). The supplement (`supplement/main.tex`) builds Tables S1–S4 plus
 supplementary Appendix A (formal artefacts) with one `pdflatex` pass. Check for
 stale strings before committing:
 
@@ -131,7 +143,7 @@ grep -rnE 'structurally unreachable|four experiments|No testbed|v7|25 页|Table 
 
 ## 5. Deliverables checklist
 
-- [x] `paper/main.tex` (IEEEtran journal, 15 pp) + `paper/main.pdf` + `supplement/main.pdf`
+- [x] `paper/main.tex` (IEEEtran journal, 16 pp) + `paper/main.pdf` + `supplement/main.pdf`
 - [x] `paper/refs.bib` (verified entries, `% verified:` notes)
 - [x] `data/rp_model.py`, `data/sim_v4.py`, `data/run_single_initiator_control.py`,
       `data/test_semantics.py`, `data/stats.py`
@@ -139,8 +151,10 @@ grep -rnE 'structurally unreachable|four experiments|No testbed|v7|25 页|Table 
       `sensitivity_v4_{runs,latency}.csv`, `sim_v4_summary.json`,
       `single_initiator_{runs,cycles}.csv`, `single_initiator_summary.json`
 - [x] `experiments/e1..e6`, `e7_loss_relay.py`, `e7_long_launch.sh`,
-      `e8_restart_sessionless.py`, `analyze_results.py`, `analyze_e7.py`,
-      `analyze_e8.py`, logs + telemetry + `summary.json`, `results/e7/`, `results/e8/`
+      `e8_restart_sessionless.py`, `refmon.py`, `e9_refmon_demo.py`,
+      `analyze_results.py`, `analyze_e7.py`, `analyze_e8.py`, `analyze_e9.py`,
+      logs + telemetry + `summary.json`, `results/e7/`, `results/e8/`, `results/e9/`
+- [x] `patches/rosenpass-v0.2.3-write-log.patch`, `patches/build_patched_rosenpass.sh`
 - [x] `paper/generated/numbers.tex`, `paper/tables/tab_*.tex`,
       `paper/figures/{refresh_timeline,downgrade_paths}.pdf`
 - [x] `README.md`, `REPRO.md`, `TESTING.md`, `claim_evidence.csv`, `paper.spec.yaml`,
@@ -163,3 +177,11 @@ grep -rnE 'structurally unreachable|four experiments|No testbed|v7|25 页|Table 
 - Do not suspend/savestate the VM while a long run is in progress; the guest
   clock jumps and the load/steal series gets a gap (a suspended E7 run must be
   repeated).
+- E9 needs the patched binary (`/usr/local/bin/rosenpass-patched`); without it
+  `e9_refmon_demo.py` fails at daemon start, and without `ROSENPASS_WRITE_LOG`
+  the write-outcome records are not written (the release binary ignores the
+  variable). If a run dir is reused, old `a_writes.jsonl`/`b_writes.jsonl` are
+  removed by the script before the baseline.
+- On the lab VM the Rust build needs `BINDGEN_EXTRA_CLANG_ARGS="-I$(gcc
+  -print-file-name=include)"`, otherwise `oqs-sys` fails in bindgen with
+  `'limits.h' file not found`.

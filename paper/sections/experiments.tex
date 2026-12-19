@@ -2,28 +2,31 @@
 \label{s:experiments}
 
 The simulation asks what the constants imply when composed; the experiments ask
-whether the events it orders happen in the order it says. All eight run on one
+whether the events it orders happen in the order it says. All nine run on one
 host (Linux 6.8.0-155, x86-64) with network namespaces joined by veth pairs,
 one software \WG{} interface per namespace, \code{wireguard-tools}
-1.0.20210914 and the \RP{} 0.2.3 release binary. Each script writes a log, a
-per-poll or per-trial CSV telemetry file and an environment header; scripts and
-raw outputs are committed under \code{experiments/}. Intervals are parsed by
-\code{analyze\_results.py} and \code{analyze\_e7.py}/\code{analyze\_e8.py}
-into summary files, and the numbers here and in Table~\ref{tab:experiments} are
-macros emitted from them. Fingerprints are truncated hashes; no key material is
-committed.
+1.0.20210914 and the \RP{} 0.2.3 release binary (E9 additionally uses a
+write-log patch of the same source, Section~\ref{s:exp-e9}). Each script
+writes a log, a per-poll or per-trial CSV telemetry file and an environment
+header; scripts and raw outputs are committed under \code{experiments/}.
+Intervals are parsed by \code{analyze\_results.py},
+\code{analyze\_e7.py}, \code{analyze\_e8.py} and \code{analyze\_e9.py}
+into summary files, and the numbers here and in Table~\ref{tab:experiments}
+are macros emitted from them. Fingerprints are truncated hashes; no key
+material is committed.
 
 Three configuration facts must be stated. E2, E3 and E6 use a
 \emph{single-initiator} configuration (one peer has no endpoint), which avoids
-the simultaneous-initiation race. E7 and E8 use the \emph{two-sided}
+the simultaneous-initiation race. E7--E9 use the \emph{two-sided}
 configuration (both peers have endpoints), matching the role-alternating model:
 E7 gates B's startup \code{InitHello} until the first shared \OSK{} so the first
 handshake is single-initiated and the $120/130$\,s offset then alternates the
 initiator; E8's both-restart scenario deliberately lets both sessionless peers
-initiate at once. E1, E4 and E5 have no \RP{} daemon; E2, E3, E6 and E8 run the
-daemons at default verbosity with no \code{outfile}, so only those can speak to
-the daemon-log claim. E7 runs at \code{Verbose} with \code{RUST\_LOG=info}
-purely as instrumentation.
+initiate at once; E9 restarts one or both daemons on the same topology. E1, E4
+and E5 have no \RP{} daemon; E2, E3, E6, E8 and E9 run the daemons at default
+verbosity with no \code{outfile}, so only those can speak to the daemon-log
+claim. E7 runs at \code{Verbose} with \code{RUST\_LOG=info} purely as
+instrumentation.
 
 \subsection{E1: A PSK Write Does Not Invalidate the Keypair}
 \label{s:exp-e1}
@@ -244,6 +247,50 @@ value (age $>$\numEEightOldAgeEnd\,s), $A$ sends \numEEightInitHelloAttemptsB{}
 sessionless survivor does not erase at $\Trej$. One run per scenario, a
 state-reachability observation, not a rate.
 
+\subsection{E9: A Reference Monitor and a Write-Outcome Patch}
+\label{s:exp-e9}
+
+E9 checks that the contract's observability clause can be implemented
+(Section~\ref{sec:discussion}). \emph{Patch.} A 40-line diff to pinned v0.2.3
+(\code{app\_server.rs}; artifact \code{patches/}) makes the detached write
+thread append one JSON line after \code{wg set} exits---timestamp, peer,
+reason (\code{exchanged}/\code{stale}), device and exit code---to the file
+named by \code{ROSENPASS\_WRITE\_LOG}; with the variable unset the binary
+behaves as released. This moves the record from the decision to the write
+outcome (Section~\ref{s:erasure}). \emph{Monitor.} A separate process
+(\code{experiments/refmon.py}) polls every \numENineInterval\,s the PSK
+fingerprints and handshake epochs of both namespaces and the daemon PIDs,
+tracks the last shared \OSK{} and the PID generation of each side, and raises
+alerts after grace periods: BOTH\_STOPPED (no daemon for
+\numENineStopGrace\,s while a PSK is configured), SESSIONLESS (a side
+restarted and no new shared PSK for \numENineRestartGrace\,s), PSK\_MISMATCH
+(both PSKs present and different for \numENineMismatchGrace\,s) and
+WRITE\_FAILED (a patched record with non-zero exit).
+
+In the baseline of all \numENineBaselineRuns{} runs the patched daemons wrote
+one \code{exchanged} record per side with exit code 0
+(\numENineBaselineRecords{} records). After both daemons were killed, the
+monitor raised BOTH\_STOPPED \numENineBothDelay\,s after the kill, the tunnel
+forwarded (\numENineBothOk/\numENineBothPolls{} polls), the old shared \OSK{}
+reached age \numENineBothAge\,s at the end of the
+\numENineObserveS\,s observation and the daemon logs stayed
+\numENineBothLogs\,B; the patched binary wrote no record in this window,
+because no process was left to write one. After a single restart with $B$
+dead, the monitor raised SESSIONLESS \numENineSessDelay\,s after the restart
+(\numENineSessOk/\numENineSessPolls{} polls, old \OSK{} age
+\numENineSessAge\,s, \numENineSessLogs\,B logs, \numENineSessHello{}
+\code{InitHello} attempts by $A$). With $A$'s \code{wg0} deleted before its
+restart, the handshake completed and $A$'s write failed: the patched record
+has exit code \numENineFailExit{} for reason \code{exchanged}, the monitor
+raised WRITE\_FAILED \numENineFailDelay\,s after the record, $B$'s record
+shows exit 0, and $A$'s default log carries only the \code{wg} error line
+(\numENineFailLogA\,B; no peer, reason or exit code). The monitor detects the
+silent states of Section~\ref{s:frozen} with a bounded delay (grace plus one
+poll) but is incomplete: a shared \OSK{} that is old while both daemons run
+and writes succeed is invisible to it (the P2 domain), it needs both sides'
+fingerprints, and it cannot distinguish a manual PSK from an \RP{}-written
+one. One run per scenario.
+
 \input{tables/tab_experiments}
 
 The experiments fix the shape of single intervals; the simulation counts how
@@ -251,4 +298,6 @@ many such intervals a day holds. E4's window was created with \code{netem}, so
 it bounds the cost of a lost handshake, not its frequency; E5 is a
 micro-benchmark, not a rotation frequency; E6 and E8 show the both-stopped and
 sessionless states are reachable, not how often a deployment enters them; E7
-checks the real binary behind a relay on one host, not a deployment channel.
+checks the real binary behind a relay on one host, not a deployment channel;
+E9 shows that the observability clause is implementable and flags the silent
+states from outside, without measuring $\kappa$ while the system is healthy.

@@ -1,0 +1,6 @@
+1797682243.715 START side=a gen=1 pids=[17761]
+1797682243.715 START side=b gen=1 pids=[17765]
+1797682245.949 RESTART side=a gen=2 pids=[17828] old_fp=04ba8f997f3eb08e
+1797682256.366 RAISE SESSIONLESS side=a since=1797682245.942 delay=10.408 restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 04ba8f997f3eb08e
+1797682456.814 CLEAR SESSIONLESS side=a since=1797682245.942 raised=1797682256.350 dur=210.872 monitor stopped
+1797682456.814 stopped polls=333 restarts=3 writes=2 failures=0

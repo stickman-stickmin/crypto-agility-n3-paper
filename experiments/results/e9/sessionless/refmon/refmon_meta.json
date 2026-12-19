@@ -1,0 +1,53 @@
+{
+ "t_start": 1797682243.186464,
+ "t_end": 1797682456.8139942,
+ "argv": [
+  "/tmp/refmon.py",
+  "--out",
+  "/root/e9-out/sessionless/refmon",
+  "--ns-a",
+  "e90a",
+  "--ns-b",
+  "e90b",
+  "--dev",
+  "wg0",
+  "--interval",
+  "0.5",
+  "--stop-grace",
+  "10.0",
+  "--restart-grace",
+  "10.0",
+  "--mismatch-grace",
+  "5.0",
+  "--write-log-a",
+  "/root/e9-out/sessionless/a_writes.jsonl",
+  "--write-log-b",
+  "/root/e9-out/sessionless/b_writes.jsonl",
+  "--run-seconds",
+  "330.0"
+ ],
+ "interval_s": 0.5,
+ "stop_grace_s": 10.0,
+ "restart_grace_s": 10.0,
+ "mismatch_grace_s": 5.0,
+ "write_log_a": "/root/e9-out/sessionless/a_writes.jsonl",
+ "write_log_b": "/root/e9-out/sessionless/b_writes.jsonl",
+ "counts": {
+  "polls": 333,
+  "restarts": 3,
+  "shared_changes": 0,
+  "writes_seen": 2,
+  "write_failures": 0
+ },
+ "alerts_raised": [
+  [
+   "SESSIONLESS",
+   "a",
+   1797682245.9421568,
+   1797682256.350017,
+   1797682456.8139942,
+   210.87183737754822,
+   "restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 04ba8f997f3eb08e"
+  ]
+ ]
+}

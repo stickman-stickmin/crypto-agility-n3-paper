@@ -2,11 +2,12 @@
 
 **Key-Refresh Agility and Lifecycle Observability in Hybrid WireGuard–Rosenpass VPNs**
 
-> Research paper and reproducible evidence package. **Version v10** (2026-12-18):
-> revision of v9 (`4530b38`) in response to the external review of v9
-> (`review-TDSC-v9.md`, not shipped here), for **IEEE Transactions on Dependable
-> and Secure Computing (TDSC)**, two-column IEEEtran, **fixed 15-page limit**;
-> the paper is **15 pages** (including references). The point-by-point response
+> Research paper and reproducible evidence package. **Version v10** (2026-12-18;
+> M5-2 addendum 2026-12-19): revision of v9 (`4530b38`) in response to the
+> external review of v9 (`review-TDSC-v9.md`, not shipped here), for **IEEE
+> Transactions on Dependable and Secure Computing (TDSC)**, two-column IEEEtran,
+> **fixed 16-page limit** (raised from 15 on 2026-12-19 for the M5-2 prototype);
+> the paper is **16 pages** (including references). The point-by-point response
 > is [`REVISION-RESPONSE-v10.md`](REVISION-RESPONSE-v10.md); earlier responses
 > are kept in [`REVISION-RESPONSE-v9.md`](REVISION-RESPONSE-v9.md) and
 > [`REVISION-RESPONSE-v8.md`](REVISION-RESPONSE-v8.md).
@@ -14,8 +15,10 @@
 The repository contains the LaTeX source and built PDF
 (`paper/main.tex`, `paper/main.pdf`), supplementary material
 (`supplement/main.tex`, `supplement/main.pdf`; Tables S1–S4 + supplementary
-Appendix A), the source-derived simulation and statistics (`data/`), eight
-single-host experiments and raw logs/telemetry (`experiments/`), the ProVerif
+Appendix A), the source-derived simulation and statistics (`data/`), nine
+single-host experiments and raw logs/telemetry (`experiments/`), a write-log
+patch of Rosenpass v0.2.3 and an external reference monitor (`patches/`,
+`experiments/refmon.py`), the ProVerif
 query-sensitivity model and Lean counting development (`proverif/`, `lean/`), a
 claim–evidence map (`claim_evidence.csv`), the specification
 (`paper.spec.yaml`) and the evidence manifest (`manifest.json`).
@@ -51,7 +54,10 @@ WireGuard with Rosenpass v0.2.3 at a pinned commit (`512fe42`).
   (two-sided) or 15.68% (single-initiator arm). E7 checks the real binary's
   retransmission order and erasure path under logged loss in the model's
   two-sided regime; E8 observes the restart/sessionless state and simultaneous
-  initiation directly.
+  initiation directly; E9 demonstrates a reference monitor that flags the
+  both-stopped and sessionless windows (10.3 s and 10.6 s after they begin) and
+  a write-outcome patch of v0.2.3 that records a failed `wg set` with exit
+  code 1.
 - Can an operator see it? **No** on any of the three surfaces. The only record
   is conditional (`output-key` with an `outfile`, printed before the write;
   `info!` only at `Verbose` with `RUST_LOG ≥ info`), carries no timestamp or
@@ -67,10 +73,10 @@ WireGuard with Rosenpass v0.2.3 at a pinned commit (`512fe42`).
 | M1 E7 vs model regime | Both fixes: `rp_model.py` gains a `single_initiator` arm (1,873/11,944 = 15.68%, cluster CI 15.10–16.32%, 131.0 s cycle, 50 s window) alongside the two-sided 14.30% (1,820/12,728, 121.5 s cycle, 60 s window); E7 converted to the **two-sided** configuration with startup stagger and rerun **serially** (4 × 80 min, load/steal logged). Clean (3 runs), targeted (5 per type), long (4 serial) replaced; instance-level cluster bootstrap replaces the cycle-level Wilson interval as the primary interval; open-tail cycles and attempts/cycle reported. |
 | M2 sessionless evidence | New **E8** (`e8_restart_sessionless.py`): (a) both daemons restarted together while the relay drops all RP datagrams for 480 s → tunnel forwards, PSK stays old, logs 0 B, old OSK age > 480 s; release → new shared OSK in 3.31 s, then B,A,B at 121.6 s; (b) single restart with B dead → sessionless survivor does not erase at Trej (480 s, 0 B log). `semantics.tex` wording corrected; model text states sessionless is folded into κ>180 h; crossed exchange noted as not modelled / timing-dependent. |
 | M3 P2/P3/Table I/contribution 1 | D defined at P2, "applied within D of issue" added (incl. erasure writes); Table I formula `B2 = Trej + D = 180 s + D`; P2 failure condition narrowed to both writes failing/reordered; P3 domain excludes manual reconfiguration and second clause fixed; contribution 1 conditions completed. |
-| M4 classification & terms | Three end-to-end composition experiments (E2, E3, E6), three isolating experiments (E1, E4, E5), two real-binary experiments (E7, E8); "erased cycles" vs "erasure events" unified across abstract, text, tables, conclusion and supplement footnotes; abstract avoids "measure". |
-| M5 positioning & docs | NIST SP 800-57 and 3 runtime-monitoring references added (29 entries, all cited); Artifact Availability subsection added; local VM paths in REPRO/TESTING/experiments README replaced by `<VM_WRAPPER>`/`<REPO>` placeholders. (A reference-monitor prototype is not added in this revision because of the 15-page limit; the contract's clause 3 names the interface it needs.) |
-| M6 text/facts | Duplicate keyword fixed; "All six" → "All eight"; abstract grammar rewritten (~220 words); E7 clean cycle 121.6 s aligned with the two-sided model's 121.5 s; wording kept as "mechanism/consistency check on one loss pattern, not a deployment rate". |
-| page limit | 15 pages fixed: prose condensed, Tables I/III tightened, Appendix A moved to the supplement (supplementary Appendix A); paper is **15 pages** including references. |
+| M4 classification & terms | Three end-to-end composition experiments (E2, E3, E6), three isolating experiments (E1, E4, E5), two real-binary experiments (E7, E8), and the E9 reference-monitor/write-patch demonstration; "erased cycles" vs "erasure events" unified across abstract, text, tables, conclusion and supplement footnotes; abstract avoids "measure". |
+| M5 positioning & docs | NIST SP 800-57 and 3 runtime-monitoring references added (29 entries, all cited); Artifact Availability subsection added; local VM paths in REPRO/TESTING/experiments README replaced by `<VM_WRAPPER>`/`<REPO>` placeholders. **M5-2 implemented (option C, both prototypes, 2026-12-19)**: (a) `patches/rosenpass-v0.2.3-write-log.patch` appends a JSON write-outcome record (timestamp, peer, reason, device, exit code) after `wg set` exits; (b) `experiments/refmon.py` polls `wg show` and daemon PIDs every 0.5 s and raises BOTH_STOPPED / SESSIONLESS / PSK_MISMATCH / WRITE_FAILED alerts; new E9 + Discussion §VII-B; the monitor is sound for the silent states but incomplete for κ while healthy. |
+| M6 text/facts | Duplicate keyword fixed; "All six" → "All nine"; abstract grammar rewritten (~250 words incl. E9 sentence); E7 clean cycle 121.6 s aligned with the two-sided model's 121.5 s; wording kept as "mechanism/consistency check on one loss pattern, not a deployment rate". |
+| page limit | **16 pages fixed** (raised from 15 on 2026-12-19 to fit M5-2): v10 had compressed the paper to 15 pages (prose condensed, Tables I/III tightened, Appendix A moved to the supplement); the M5-2 additions bring it to **16 pages** including references. |
 
 ## 3. Evidence boundary
 
@@ -91,8 +97,9 @@ WireGuard with Rosenpass v0.2.3 at a pinned commit (`512fe42`).
 Raw logs and per-poll/per-trial telemetry are in `experiments/results/`;
 `experiments/results/summary.json` (E1–E6),
 `experiments/results/e7/summary.json` (E7) and
-`experiments/results/e8/summary.json` (E8) are parsed by `analyze_results.py`,
-`analyze_e7.py` and `analyze_e8.py`.
+`experiments/results/e8/summary.json` (E8) and
+`experiments/results/e9/summary.json` (E9) are parsed by `analyze_results.py`,
+`analyze_e7.py`, `analyze_e8.py` and `analyze_e9.py`.
 
 | id | what was done | headline result |
 | --- | --- | --- |
@@ -104,6 +111,7 @@ Raw logs and per-poll/per-trial telemetry are in `experiments/results/`;
 | E6 | kill both daemons, observe 480 s; 1 run | tunnel forwards (201/201 polls); PSKs equal/unchanged; 4 WG rekeys; OSK age 483.5 s at end; 0 bytes log |
 | E7 | real binary behind logging UDP relay, two-sided, serial: clean ×3, targeted ×5 per type, long 4 × 80 min (p=30%, β=80 s) | clean 121.60–121.62 s cycle, second handshake by B; targeted 20/20 recovered, one exchange/side, PSKs equal; long: 145 cycles (141 closed + 4 open tail, 0 open-tail erased), 18 erased cycles (36 erasure events) = 12.41% (cluster 95% CI 9.46–15.49%; per-instance 9.09–16.67%, i.e. 3/33, 6/36, 4/41, 5/35), 15.06 transmissions/cycle (model 12.38), load max 1.13, steal 0 ticks; matched two-sided model 14.30% (1,820/12,728); single-initiator model arm 15.68% (1,873/11,944) |
 | E8 | restart/sessionless: both restart + 480 s block; single restart with B dead | (a) blocked 480 s: 221/221 polls ok, PSK old, logs 0 B, old OSK age 480.2 s; release: new shared OSK in 3.31 s, then B,A,B; 3 episodes of split-write transient (max 1.34 s); (b) 480 s: 225/225 polls, PSK old (age 480.6 s), 74 InitHello, 0 B log |
+| E9 | reference monitor (0.5 s poll) + patched write-outcome log: both stopped; single restart; failed `wg set` | baseline 6/6 `exchanged` records exit 0; both stopped: BOTH_STOPPED +10.3 s, 94/94 polls, old OSK age 213.7 s, 0 B logs, no record during window; sessionless: SESSIONLESS +10.6 s, 93/93 polls, age 213.7 s, 0 B logs, 37 InitHello; failed write: exit 1, WRITE_FAILED +0.33 s, default log 153 B generic error |
 
 ## 5. Simulation at a glance
 
@@ -145,13 +153,14 @@ python paper/tables/make_numbers.py
 python paper/tables/make_tables.py
 python paper/figures/make_figures.py
 
-# 3) E7/E8 summaries from the committed raw outputs (no VM needed)
+# 3) E7/E8/E9 summaries from the committed raw outputs (no VM needed)
 python experiments/analyze_e7.py
 python experiments/analyze_e8.py
+python experiments/analyze_e9.py
 python paper/tables/make_numbers.py
 python paper/tables/make_tables.py
 
-# 4) paper + supplement (pdflatex -> bibtex -> pdflatex x2); 15 pages
+# 4) paper + supplement (pdflatex -> bibtex -> pdflatex x2); 16 pages
 cd paper
 pdflatex -interaction=nonstopmode main.tex
 bibtex main
@@ -169,15 +178,17 @@ python tools/verify_manifest.py
 Experiments E1–E6 run on the lab VM; E7 runs the real daemons behind a
 userspace UDP relay (`experiments/e7_loss_relay.py`,
 `experiments/e7_long_launch.sh`, four serial 80-min instances); E8 restarts the
-daemons into the sessionless state (`experiments/e8_restart_sessionless.py`).
-See `TESTING.md` for VM rules and `REPRO.md` for the full operational map.
+daemons into the sessionless state (`experiments/e8_restart_sessionless.py`); E9
+runs the external monitor `experiments/refmon.py` and the patched binary
+(`patches/build_patched_rosenpass.sh`, `experiments/e9_refmon_demo.py`). See
+`TESTING.md` for VM rules and `REPRO.md` for the full operational map.
 
 ## 7. Repository map
 
 ```text
 paper/
   main.tex                  IEEEtran journal source (v10); sections/ inputs
-  main.pdf                  built paper (15 pages)
+  main.pdf                  built paper (16 pages)
   refs.bib                  29 verified entries (IEEEtran)
   sections/                 abstract, introduction, background, semantics,
                             experiments, simulation, discussion, related,
@@ -202,11 +213,16 @@ experiments/
   e1..e6 scripts, precheck.sh, analyze_results.py, jitter_diagnostic.sh
   e7_loss_relay.py, e7_long_launch.sh, analyze_e7.py
   e8_restart_sessionless.py, analyze_e8.py
+  refmon.py, e9_refmon_demo.py, analyze_e9.py
   results/{e1..e6}/         logs + telemetry
   results/e7/               clean/rep0..2, targeted/{InitHello,RespHello,InitConf,EmptyData}/rep0..4,
                             long/inst0..3, summary.json
   results/e8/               restart_blocked/, single_restart/, summary.json
+  results/e9/               both_stop/, sessionless/, writefail/, summary.json
   results/summary.json      parsed E1–E6 evidence
+patches/
+  rosenpass-v0.2.3-write-log.patch   post-write JSON record in output_key (M5-2)
+  build_patched_rosenpass.sh         build/install instructions
 proverif/                   gen_model.py, rosenpass_refresh.pv, mutants/, out/
 lean/                       Combiner.lean (129 lines), build.txt, README
 tools/                      build_manifest.py, verify_manifest.py
@@ -220,7 +236,9 @@ manifest.json               LF-normalised SHA-256 of every tracked file
 ## 8. Version pinning and limits
 
 - Rosenpass v0.2.3, tag `v0.2.3`, commit `512fe426be9281366d92a910d391fe8ddd72bd10`
-  (2026-08-03); paths in the paper are relative to `rosenpass/src/`.
+  (2026-08-03); paths in the paper are relative to `rosenpass/src/`. E9 runs a
+  patched build of this commit (`rosenpass-patched`, patch in `patches/`); the
+  release binary is unchanged and used by E1–E8.
 - Linux 6.8 WireGuard source; the VM runs 6.8.0-155 with `wireguard-tools`
   1.0.20210914.
 - The paper is an anonymous submission draft: replace the author block for

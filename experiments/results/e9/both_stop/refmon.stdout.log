@@ -1,0 +1,5 @@
+1797682029.864 START side=a gen=1 pids=[12740]
+1797682029.864 START side=b gen=1 pids=[12741]
+1797682042.098 RAISE BOTH_STOPPED side=a+b since=1797682031.946 delay=10.126 both daemon sets empty, configured PSK fingerprint 04c8a133d5f35914
+1797682241.735 CLEAR BOTH_STOPPED side=a+b since=1797682031.946 raised=1797682042.072 dur=209.788 monitor stopped
+1797682241.735 stopped polls=329 restarts=2 writes=2 failures=0

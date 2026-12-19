@@ -1,0 +1,55 @@
+--- a/rosenpass/src/app_server.rs
++++ b/rosenpass/src/app_server.rs
+@@ -638,6 +638,19 @@
+                 .spawn()?;
+             b64_writer(child.stdin.take().unwrap()).write_all(key.secret())?;
+ 
++            // Write-outcome record (M5-2 prototype patch): when
++            // ROSENPASS_WRITE_LOG is set, append one JSON line after `wg set`
++            // exits, so the record reflects the interface write outcome
++            // (timestamp, peer, reason, exit code) rather than the decision.
++            // With the variable unset the daemon behaves as released v0.2.3.
++            let write_log = std::env::var("ROSENPASS_WRITE_LOG").ok();
++            let rec_peer = fmt_b64(&*peerid).to_string();
++            let rec_reason = match why {
++                KeyOutputReason::Exchanged => "exchanged",
++                KeyOutputReason::Stale => "stale",
++            };
++            let rec_dev = owg.dev.clone();
++
+             thread::spawn(move || {
+                 let status = child.wait();
+ 
+@@ -647,6 +660,32 @@
+                     } else {
+                         error!("could not pass psk to wg {:?}", status)
+                     }
++                    if let Some(path) = write_log {
++                        let now = std::time::SystemTime::now()
++                            .duration_since(std::time::UNIX_EPOCH)
++                            .map(|d| d.as_secs_f64())
++                            .unwrap_or(0.0);
++                        let line = format!(
++                            "{{\"t\":{:.3},\"peer\":\"{}\",\"reason\":\"{}\",\"dev\":\"{}\",\"exit_code\":{}}}\n",
++                            now,
++                            rec_peer,
++                            rec_reason,
++                            rec_dev,
++                            status.code().unwrap_or(-1)
++                        );
++                        match std::fs::OpenOptions::new()
++                            .create(true)
++                            .append(true)
++                            .open(&path)
++                        {
++                            Ok(mut f) => {
++                                if let Err(e) = f.write_all(line.as_bytes()) {
++                                    error!("write-log append failed: {}", e)
++                                }
++                            }
++                            Err(e) => error!("write-log open failed: {}: {}", path, e),
++                        }
++                    }
+                 } else {
+                     error!("wait failed: {:?}", status)
+                 }

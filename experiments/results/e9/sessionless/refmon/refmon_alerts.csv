@@ -1,0 +1,2 @@
+rule,side,since,raised_t,cleared_t,duration_s,detail
+SESSIONLESS,a,1797682245.942157,1797682256.350017,1797682456.813994,210.872,"restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 04ba8f997f3eb08e"

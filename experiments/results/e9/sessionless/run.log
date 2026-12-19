@@ -1,0 +1,4 @@
+1797682245.515 EVENT baseline fp=04ba8f997f3eb08e ping_ok=True writes_a=1 writes_b=1
+1797682245.723 EVENT single_restart B dead; A restarted alone (sessionless)
+1797682455.725 EVENT end fp=['04ba8f997f3eb08e', '04ba8f997f3eb08e'] log_bytes=[0, 0]
+1797682455.725 end: meta={"final_fp": ["04ba8f997f3eb08e", "04ba8f997f3eb08e"], "log_bytes_end": [0, 0], "t_end": 1797682455.7245548}

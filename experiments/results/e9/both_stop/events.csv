@@ -1,0 +1,4 @@
+t,event,detail
+1797682031.722933,baseline,fp=04c8a133d5f35914 ping_ok=True writes_a=1 writes_b=1
+1797682031.725698,both_killed,both daemons SIGKILLed; tunnel left on old PSK
+1797682241.725207,end,"fp=['04c8a133d5f35914', '04c8a133d5f35914'] log_bytes=[0, 0]"

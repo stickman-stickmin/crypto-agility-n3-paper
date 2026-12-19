@@ -1,0 +1,96 @@
+{
+ "scenario": "both_stop",
+ "instance": 0,
+ "out": "/root/e9-out/both_stop",
+ "argv": [
+  "/tmp/e9_refmon_demo.py",
+  "--scenario",
+  "both_stop",
+  "--out",
+  "/root/e9-out/both_stop",
+  "--instance",
+  "0"
+ ],
+ "t_start": 1797682028.372795,
+ "delay": 0.5,
+ "observe_seconds": 210.0,
+ "rosenpass_bin": "/usr/local/bin/rosenpass-patched",
+ "refmon_interval_s": 0.5,
+ "stop_grace_s": 10.0,
+ "restart_grace_s": 10.0,
+ "mismatch_grace_s": 5.0,
+ "daemon_verbosity": "Quiet (default; no outfile)",
+ "config": "two-sided (both endpoints; startup stagger via relay)",
+ "namespaces": [
+  "e90a",
+  "e90b",
+  "e90r"
+ ],
+ "t_base": 1797682031.722706,
+ "fp_base": "04c8a133d5f35914",
+ "hs_base": [
+  "1797682028",
+  "1797682028"
+ ],
+ "baseline_ping_ok": true,
+ "baseline_writes": {
+  "a": [
+   {
+    "t": 1797682030.629,
+    "peer": "Uz15A0N3Vcc1NGgWkM7GK1a6ocfr3Bj4KH0AH6xU0yo=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ],
+  "b": [
+   {
+    "t": 1797682031.2,
+    "peer": "vt/HPAdMFHaylBZARl0jZQwcjLKyNDcVIIV7dVLltww=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ]
+ },
+ "t_kill": 1797682031.7230077,
+ "final_fp": [
+  "04c8a133d5f35914",
+  "04c8a133d5f35914"
+ ],
+ "final_hs": [
+  "1797682150",
+  "1797682150"
+ ],
+ "t_end": 1797682241.7249897,
+ "log_bytes_end": [
+  0,
+  0
+ ],
+ "writes_end": {
+  "a": [
+   {
+    "t": 1797682030.629,
+    "peer": "Uz15A0N3Vcc1NGgWkM7GK1a6ocfr3Bj4KH0AH6xU0yo=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ],
+  "b": [
+   {
+    "t": 1797682031.2,
+    "peer": "vt/HPAdMFHaylBZARl0jZQwcjLKyNDcVIIV7dVLltww=",
+    "reason": "exchanged",
+    "dev": "wg0",
+    "exit_code": 0
+   }
+  ]
+ },
+ "load_end": {
+  "load1": "0.52",
+  "load5": "0.54",
+  "load15": "0.36",
+  "steal_ticks": "0"
+ }
+}

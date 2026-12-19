@@ -51,14 +51,16 @@ from outside the process that performs it.
       matched two-sided regime. Zero observations at $0$--$10\%$ loss are counts
       with run-level upper bounds, not unreachability; the model records
       \numThirtyErased{} erased cycles at $30\%$.
-\item \emph{Single-host experiments (E1--E8).} Three composition experiments
+\item \emph{Single-host experiments (E1--E9).} Three composition experiments
       (E2, E3, E6) measure one daemon killed, the \RP{} port blocked on ingress,
       and a both-stopped window; three isolating experiments cover a mismatched
       PSK write (E1), a PSK write racing an in-flight \WG{} handshake (E4), and
       back-to-back \code{wg set} writes (E5); E7 runs the real daemons behind a
       logging UDP relay in the two-sided regime (clean cycle, five repeats per
       loss position, four serial high-loss runs); E8 restarts the daemons to
-      observe the sessionless state and simultaneous initiation
+      observe the sessionless state and simultaneous initiation; E9 demonstrates
+      a reference monitor that flags the both-stopped and sessionless windows
+      and a write-outcome patch that records whether \code{wg set} succeeded
       (Section~\ref{s:experiments}). They establish event order and a handful
       of intervals, not a deployment measurement.
 \item \emph{A three-surface observability assessment and an agility contract.}
@@ -77,10 +79,11 @@ from outside the process that performs it.
 \textbf{We do not measure a deployed VPN.} Our evidence is source analysis of
 \RP{} v0.2.3 (commit \code{512fe42}); a ProVerif model used only as a
 query-sensitivity check; a discrete-event model of an explicitly stated
-abstraction; a Lean counting-arithmetic development; and eight single-host
+abstraction; a Lean counting-arithmetic development; and nine single-host
 experiments in network namespaces (E1--E6 intervals, E7 the real binary under
-logged loss, E8 restart/sessionless). Only E1--E8 observe running software, in
-topologies chosen to make the mechanism visible, not to represent a network.
+logged loss, E8 restart/sessionless, E9 reference monitor and write patch).
+Only E1--E9 observe running software, in topologies chosen to make the
+mechanism visible, not to represent a network.
 The formal artefacts are not related to the source or to one another by a
 refinement theorem (supplementary Appendix~A). Nothing here bears on algorithm
 identification, negotiation integrity, fleet migration, or primitive choice;

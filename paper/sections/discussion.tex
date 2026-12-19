@@ -31,7 +31,8 @@ from outside the process that implements it.
   the PSK's \emph{presence} is readable at the \code{wg} layer; provenance and
   age are not. Reporting the last successful \OSK{} installation time, and
   whether the configured PSK equals the value written by \RP{}, would close P4
-  and the external part of P5.
+  and the external part of P5; E9 implements the external half with a monitor
+  and a write-outcome patch (Section~\ref{s:prototype}).
 \item \emph{Fail-closed as an availability decision with a delay.} Erasing on
   expiry is correct and should not be weakened, but it should be documented and
   monitored as an outage trigger separately from data-plane health: a
@@ -46,6 +47,37 @@ The ownership split is general---IPsec with an external key daemon, TLS with an
 external key provider, a MACsec controller---while the Rosenpass-specific parts
 are the external \code{wg set} path, the $120/180$\,s constants, the absent
 write acknowledgement, and the absent session persistence.
+
+\subsection{A Reference Monitor and a Write-Outcome Patch}
+\label{s:prototype}
+
+Two prototypes show that the observability clause is implementable (E9; the
+diff is in \code{patches/}, the monitor in \code{experiments/refmon.py}).
+The patch closes the record-versus-outcome gap of Section~\ref{s:erasure}: the
+pinned daemon prints its \code{output-key} line before \code{wg} is spawned,
+so a failed write looks like a successful one; the patched thread appends
+timestamp, peer, reason and exit code after the child returns (with \code{wg0}
+removed, the record shows exit code 1). The patch is still silent in the
+both-stopped and sessionless states: when no daemon runs or no session exists,
+no daemon code executes and no record can be produced. The monitor covers
+those states from outside: it polls PSK fingerprints, handshake epochs and
+daemon PIDs on both peers, keeps the last shared \OSK{} and the PID
+generation, and raises BOTH\_STOPPED, SESSIONLESS, PSK\_MISMATCH and
+WRITE\_FAILED alerts; in E9 it flagged the both-stopped and sessionless
+windows \numENineBothDelay--\numENineSessDelay\,s after they began, while the
+default daemon logs stayed empty.
+
+What the prototypes do \emph{not} provide is as informative. The monitor is
+sound for the states it names but incomplete for the full property: a shared
+\OSK{} that is old while both daemons run and writes succeed (the P2 domain)
+is invisible, because no observable surface reports the \OSK{} installation
+time; it also needs both peers' fingerprints (or an agreement protocol), and
+it cannot tell an \RP{}-written PSK from a manually configured one. Closing
+those gaps needs the clause-3 interface---a reported last-successful
+installation time and a provenance bit---or a shared \OSK{} value in the
+patched record; neither is a monitoring trick. The prototypes therefore show
+that detection of the silent states is implementable with existing kernel
+interfaces, and that measuring $\kappa$ while the system is healthy is not.
 
 \subsection{Limitations}
 
@@ -92,7 +124,9 @@ configuration, with \numESevenTargetedRuns{} repeats per targeted loss
 position; its interval is a cluster bootstrap over four instances and is wide,
 so it checks the mechanism and order, not a deployment rate. E8 observes the
 restart/sessionless state in one run per scenario with the default verbosity
-and no outfile. Keypairs outliving $180$\,s, a version expiring keypairs on PSK
+and no outfile; E9 likewise observes three windows once each with the patched
+v0.2.3 binary and a $0.5$\,s poll. Keypairs outliving $180$\,s, a version
+expiring keypairs on PSK
 change, or a supervisor restarting before the survivor erases would each move a
 specific conclusion; Table~\ref{tab:experiments} names the falsifier for each
 experiment.

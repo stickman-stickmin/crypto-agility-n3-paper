@@ -1683,6 +1683,59 @@ def build_macros():
     except Exception as exc:
         warn("E8 summary unavailable: %s" % exc)
 
+    # ---------------- E9 (experiments/results/e9/summary.json)
+    e9p = REPO / "experiments" / "results" / "e9" / "summary.json"
+    e9_defaults = [
+        "numENineInterval", "numENineStopGrace", "numENineRestartGrace",
+        "numENineMismatchGrace", "numENineObserveS",
+        "numENineBothDelay", "numENineBothAge", "numENineBothPolls",
+        "numENineBothOk", "numENineBothLogs",
+        "numENineSessDelay", "numENineSessAge", "numENineSessPolls",
+        "numENineSessOk", "numENineSessLogs", "numENineSessHello",
+        "numENineFailExit", "numENineFailDelay", "numENineFailLogA",
+        "numENineBaselineRuns", "numENineBaselineRecords",
+    ]
+    for _k in e9_defaults:
+        vals.setdefault(_k, "??")
+    try:
+        e9 = json.loads(e9p.read_text(encoding="utf-8"))
+        m9 = e9.get("meta", {})
+        b9 = e9.get("both_stop", {})
+        s9 = e9.get("sessionless", {})
+        w9 = e9.get("writefail", {})
+        if m9.get("interval_s") is not None:
+            vals["numENineInterval"] = fl(m9["interval_s"], 1)
+            vals["numENineStopGrace"] = fl(m9.get("stop_grace_s", 0.0), 1)
+            vals["numENineRestartGrace"] = fl(m9.get("restart_grace_s", 0.0), 1)
+            vals["numENineMismatchGrace"] = fl(m9.get("mismatch_grace_s", 0.0), 1)
+        if b9.get("present"):
+            vals["numENineObserveS"] = fl(b9.get("observe_seconds", 0.0), 1)
+            vals["numENineBothDelay"] = fl(b9.get("alert_delay_s", 0.0), 1)
+            vals["numENineBothAge"] = fl(b9.get("old_psk_age_end_s", 0.0), 1)
+            vals["numENineBothPolls"] = fint(b9.get("ping_polls", 0))
+            vals["numENineBothOk"] = fint(b9.get("ping_ok_both", 0))
+            lb = b9.get("daemon_log_bytes") or [0, 0]
+            vals["numENineBothLogs"] = fint(max(lb) if lb else 0)
+        if s9.get("present"):
+            vals["numENineSessDelay"] = fl(s9.get("alert_delay_s", 0.0), 1)
+            vals["numENineSessAge"] = fl(s9.get("old_psk_age_end_s", 0.0), 1)
+            vals["numENineSessPolls"] = fint(s9.get("ping_polls", 0))
+            vals["numENineSessOk"] = fint(s9.get("ping_ok_both", 0))
+            lb = s9.get("daemon_log_bytes") or [0, 0]
+            vals["numENineSessLogs"] = fint(max(lb) if lb else 0)
+            vals["numENineSessHello"] = fint(s9.get("post_inithello_a2b", 0))
+        if w9.get("present"):
+            vals["numENineFailExit"] = fint(w9.get("fail_exit_code", 0))
+            vals["numENineFailDelay"] = fl(w9.get("alert_delay_from_write_s", 0.0), 2)
+            lb = w9.get("daemon_log_bytes") or [0, 0]
+            vals["numENineFailLogA"] = fint(lb[0] if lb else 0)
+        ok_runs = sum(1 for d in (b9, s9, w9)
+                      if d.get("present") and d.get("baseline_writes_ok"))
+        vals["numENineBaselineRuns"] = fint(ok_runs)
+        vals["numENineBaselineRecords"] = fint(2 * ok_runs)
+    except Exception as exc:
+        warn("E9 summary unavailable: %s" % exc)
+
     # ---------------- extra caption/diagnostic macros (letters only)
     vals.setdefault("numWinFloor", "1.5")
     return vals

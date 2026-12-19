@@ -1,0 +1,3 @@
+rule,side,since,raised_t,cleared_t,duration_s,detail
+WRITE_FAILED,a,1797682462.212000,1797682462.541920,1797682462.541920,0.000,exit_code=1 reason=exchanged dev=wg0
+SESSIONLESS,a,1797682461.503467,1797682472.510476,1797682473.561511,12.058,"restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 867ee052505fd2ae"

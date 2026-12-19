@@ -1,0 +1,62 @@
+{
+ "t_start": 1797682458.3702936,
+ "t_end": 1797682473.5615106,
+ "argv": [
+  "/tmp/refmon.py",
+  "--out",
+  "/root/e9-out/writefail/refmon",
+  "--ns-a",
+  "e90a",
+  "--ns-b",
+  "e90b",
+  "--dev",
+  "wg0",
+  "--interval",
+  "0.5",
+  "--stop-grace",
+  "10.0",
+  "--restart-grace",
+  "10.0",
+  "--mismatch-grace",
+  "5.0",
+  "--write-log-a",
+  "/root/e9-out/writefail/a_writes.jsonl",
+  "--write-log-b",
+  "/root/e9-out/writefail/b_writes.jsonl",
+  "--run-seconds",
+  "132.0"
+ ],
+ "interval_s": 0.5,
+ "stop_grace_s": 10.0,
+ "restart_grace_s": 10.0,
+ "mismatch_grace_s": 5.0,
+ "write_log_a": "/root/e9-out/writefail/a_writes.jsonl",
+ "write_log_b": "/root/e9-out/writefail/b_writes.jsonl",
+ "counts": {
+  "polls": 22,
+  "restarts": 3,
+  "shared_changes": 0,
+  "writes_seen": 4,
+  "write_failures": 1
+ },
+ "alerts_raised": [
+  [
+   "WRITE_FAILED",
+   "a",
+   1797682462.212,
+   1797682462.5419197,
+   1797682462.5419197,
+   0.0,
+   "exit_code=1 reason=exchanged dev=wg0"
+  ],
+  [
+   "SESSIONLESS",
+   "a",
+   1797682461.5034668,
+   1797682472.5104759,
+   1797682473.5615106,
+   12.058043718338013,
+   "restarted pid gen 2, no new shared PSK since restart, old shared fingerprint 867ee052505fd2ae"
+  ]
+ ]
+}

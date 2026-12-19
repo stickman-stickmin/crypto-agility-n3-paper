@@ -23,7 +23,11 @@ writes may fail, and P4 and P5 do not hold.
 
 The model adds two conditional statements, and E7 checks retransmission order
 and the erasure path on the real binary under logged loss in the matched
-two-sided regime while E8 observes the sessionless restart state directly. The
+two-sided regime while E8 observes the sessionless restart state directly. E9
+shows the observability clause is implementable: an external monitor flags the
+both-stopped and sessionless windows within one grace period, and a
+write-outcome patch records failed writes that the default log only mentions
+as a generic error. The
 erasure rate is governed by loss that persists across a whole window, not by
 average loss alone: at $30\%$ average loss, independent loss produced
 \numThirtyErased{} erased cycles in \numThirtyCycles{} cycles, while $10$\,s
