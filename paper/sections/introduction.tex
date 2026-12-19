@@ -27,51 +27,48 @@ from outside the process that performs it.
 \begin{enumerate}
 \item \emph{A joint lifecycle model of two clocks and three ages.} We model the
       \RP{} session and the \WG{} keypair as one transition system with source
-      lines per transition (Section~\ref{s:refresh}). The usable keypair age is
-      bounded by \WG{}'s $180$\,s rejection deadline; while both daemons stay
-      alive continuously and every write (including erasure writes) succeeds,
-      is applied in issue order and within $D$, the composition age $\kappa$ is
-      bounded by $180$\,s$+D$; when \emph{both} stop the last shared \OSK{}
-      remains configured and both per-peer \OSK{} ages and $\kappa$ grow without
-      bound. A single stopped daemon whose peer holds a session becomes a
-      bounded outage via the survivor's erasure; a restarted daemon is
-      \emph{sessionless}---no session, no erasure timer---so $\kappa$ can exceed
-      the bound while both run. A refresh whose two writes fail or are reordered
-      is a second route.
+      lines per transition (Section~\ref{s:refresh}). \WG{} bounds the keypair
+      age at $180$\,s. While both daemons stay alive, every write succeeds, is
+      applied in issue order and within $D$, the composition age $\kappa$ is
+      bounded by $180$\,s$+D$ (proof sketch, Section~\ref{s:scoring}). When
+      \emph{both} stop, the last shared \OSK{} remains configured and the
+      per-peer \OSK{} ages and $\kappa$ grow without bound. A single stopped
+      daemon whose peer holds a session yields a bounded outage via the
+      survivor's erasure; a restart is \emph{sessionless}---no session, no
+      erasure timer---so $\kappa$ can exceed the bound while both run. Failed
+      or reordered writes are a second route.
 \item \emph{A two-stage retransmission machine and a corrected quantitative
-      picture.} Only \code{InitHello} and \code{InitConf} are stored for
-      retransmission; \code{RespHello} and \code{EmptyData} are not. A lost
+      picture.} Only \code{InitHello} and \code{InitConf} are stored; a lost
       \code{RespHello} is recovered by the next \code{InitHello} without
-      resetting its backoff; storing \code{InitConf} resets it
-      (Section~\ref{s:retrans}). We test every loss position with scripted
-      trajectory tests, build a source-derived discrete-event model, and rerun
-      the loss, burst and crash scans with run-level statistics
-      (Section~\ref{s:simulation}). Absolute rates are model results; E7 checks
-      retransmission order and the erasure path on the real binary in the
-      matched two-sided regime. Zero observations at $0$--$10\%$ loss are counts
-      with run-level upper bounds, not unreachability; the model records
-      \numThirtyErased{} erased cycles at $30\%$.
+      resetting its backoff, while storing \code{InitConf} resets it
+      (Section~\ref{s:retrans}). Scripted trajectory tests, a source-derived
+      discrete-event model and loss, burst and crash scans give the model
+      picture. E7 checks retransmission order, the erasure path and concurrent
+      initiation on the real binary; because the model suppresses simultaneous
+      initiation, E7 is not a matched rate check. Zero observations at
+      $0$--$10\%$ loss are counts with run-level upper bounds, not
+      unreachability; the model records \numThirtyErased{} erased cycles at
+      $30\%$.
 \item \emph{Single-host experiments (E1--E9).} Three composition experiments
-      (E2, E3, E6) measure one daemon killed, the \RP{} port blocked on ingress,
+      (E2, E3, E6) cover one daemon killed, the \RP{} port blocked on ingress
       and a both-stopped window; three isolating experiments cover a mismatched
-      PSK write (E1), a PSK write racing an in-flight \WG{} handshake (E4), and
-      back-to-back \code{wg set} writes (E5); E7 runs the real daemons behind a
-      logging UDP relay in the two-sided regime (clean cycle, five repeats per
-      loss position, four serial high-loss runs); E8 restarts the daemons to
-      observe the sessionless state and simultaneous initiation; E9 demonstrates
-      a reference monitor that flags the both-stopped and sessionless windows
-      and a write-outcome patch that records whether \code{wg set} succeeded
-      (Section~\ref{s:experiments}). They establish event order and a handful
-      of intervals, not a deployment measurement.
+      PSK write (E1), a PSK write racing a handshake (E4) and back-to-back
+      \code{wg set} writes (E5); E7 runs the real daemons behind a logging UDP
+      relay (clean cycle, five repeats per loss position, four serial
+      high-loss runs); E8 restarts the daemons into the sessionless state and
+      simultaneous initiation; E9 demonstrates a precursor monitor and a
+      write-outcome patch, including a false SESSIONLESS alert in a
+      failed-write run (Section~\ref{s:experiments}). They establish event
+      order and a handful of intervals, not a deployment measurement.
 \item \emph{A three-surface observability assessment and an agility contract.}
       We score five refresh-agility properties across built-in reporting (E),
       state queries (Q) and continuous monitoring (M). The implementation fails
-      composition-boundedness once daemons can stop or restart or writes can
-      fail, and fails observability: the one event record needs an \code{outfile},
-      precedes the write, and reports a transition rather than $\kappa$; no
-      interface reports $\kappa$, and \code{wg show} cannot establish PSK
+      composition-boundedness once daemons stop or restart or writes fail, and
+      fails observability: no built-in interface reports $\kappa$ or proves
+      PSK provenance and installation time; \code{wg show} cannot establish
       provenance or age. Section~\ref{sec:discussion} turns this into four
-      contract clauses.
+      contract clauses and separates what an external monitor can reconstruct
+      from history.
 \end{enumerate}
 
 \subsection{Evidence Boundary}

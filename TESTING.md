@@ -100,7 +100,7 @@ scripts must be uploaded with `vm.sh put` before running; collect `/tmp/e7-*`,
 ```bash
 cd data
 python test_semantics.py          # 60 checks, ALL PASS (scripted L=0 trajectories)
-python run_single_initiator_control.py   # matched single-initiator model arm (~3 min)
+python run_single_initiator_control.py   # single-initiator model arm (~3 min)
 python sim_v4.py --smoke          # ~8 s sanity run into sim_v4_smoke/
 python sim_v4.py                  # full run; writes committed CSVs/JSON
 python stats.py --self-test       # 9/9

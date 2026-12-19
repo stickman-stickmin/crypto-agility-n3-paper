@@ -269,40 +269,47 @@ initiation when the session is absent or past \code{retire\_at} and no
 handshake is live (L1084--1092, L383). \emph{P1(b)} is a network property,
 measured under loss in Section~\ref{s:simulation}.
 
-\emph{P2} is the correction: keypair age is bounded by \WG{} independently,
-while the composition age is bounded by $180$\,s plus write delay $D$ only
-during an interval that starts with a successful ordered installation of the
-shared \OSK{} and in which both daemons stay alive continuously and every write
-(including erasure writes) succeeds, is applied in issue order, and is applied
-within $D$ of issue. It \emph{fails} when both daemons stop; after a restart
-before a post-restart handshake completes (sessionless); and when both writes
-of a refresh fail or are overtaken (Section~\ref{s:writefault}). A running
-daemon is therefore not by itself evidence of freshness.
+\emph{P2} is the correction: \WG{} bounds keypair age independently, while
+$\kappa$ is bounded by $180$\,s$+D$ only under the domain above; it fails when
+both daemons stop, after a restart before a handshake completes, and when both
+writes of a refresh fail or are overtaken (Section~\ref{s:writefault}). A
+running daemon is not by itself evidence of freshness.
 
-\emph{P3} holds on its domain as a no-fallback property of successful writes.
-It is a fault-model property, not resistance to an active downgrade adversary:
-blocking negotiation from the start yields the never-negotiated state scored
-under P5, and failed, delayed or overlapping writes leave the domain
-(Section~\ref{s:erasure}; the model's write-fault arm and E4/E5). P3 also makes
-no combiner-security claim (supplementary Appendix~A).
+\emph{Proof sketch for P2.} Let $v$ be a shared \OSK{} installed at $A$ and
+$B$ at times $t_A\le t_B$; during split writes $\kappa$ is undefined. At $A$
+the write installing $v$ was issued at session creation $c$ and applied within
+$D$, so $c\le t_A\le c+D$. While $A$ lives, \code{PeerPtr::poll} deletes that
+session at $c+\Trej$ and issues an erasure write (\code{protocol.rs}
+L1074--1078; \code{app\_server.rs} L539--540), applied by
+$c+\Trej+D\le t_A+\Trej+D$. Then $A$ no longer holds $v$, unless a newer shared
+\OSK{} replaced it (then $\kappa$ is measured from the newer installation). No
+shared \OSK{} therefore remains common past its earliest installer's deadline
+plus $D$, so $\kappa\le\Trej+D=\Btwo$. Restarts and write faults violate a
+domain assumption; E2, E3 and E6 observe boundary cases.
 
-\emph{P4} fails on all three surfaces: the conditional \code{output-key}
-record and the \code{info!} records carry no timestamp or write outcome, report
-no $\kappa$, and do not exist in the both-stopped or sessionless states where
-$\varphi_{\mathrm{old}}$ becomes true; no query reports $\kappa$. E2, E3 and E6
-observed the absence at default verbosity: the daemons wrote no bytes across a
-kill, an erasure, an outage and a both-stopped window.
+\emph{P3} holds on its domain as a no-fallback property of successful writes,
+not active-downgrade resistance: blocking negotiation from the start yields
+the never-negotiated state (P5), and failed, delayed or overlapping writes
+leave the domain (Section~\ref{s:erasure}; E4/E5). It makes no combiner claim
+(supplementary Appendix~A).
+
+\emph{P4} fails on all three surfaces: \code{output-key} carries no timestamp
+or write outcome; \code{info!} lines carry only an env\_logger wall-clock-second
+prefix, need \code{Verbose} with \code{RUST\_LOG}$\ge$info, and carry no write
+outcome; neither reports $\kappa$ nor exists in the silent states where
+$\varphi_{\mathrm{old}}$ holds. No built-in query reports $\kappa$; at default
+verbosity E2, E3 and E6 wrote no bytes across a kill, an erasure, an outage and
+a both-stopped window.
 
 \emph{P5} fails with the qualification of Table~\ref{tab:score}: an external
 \code{wg show preshared-keys} query prints \code{(none)} for an unset/all-zero
 PSK and so detects a peer never provisioned with a nonzero PSK (partial
 coverage); a nonzero manual PSK is indistinguishable from an \RP{}-written one,
 \code{latest-handshakes} bounds only keypair age, and there is no active
-coverage report or monitor. One further observation: the version-1
-domain-separation label names BLAKE2s while the function that consumes it is
-HMAC over keyed BLAKE2b (Table~S1, row~14); the string is mixed as the root of
-the labelled PRF tree, so editing it is a protocol change and the repair is to
-fix the documentation.
+coverage report or monitor. The version-1 domain-separation label names
+BLAKE2s while its consumer is HMAC over keyed BLAKE2b (Table~S1, row~14); the
+string roots the labelled PRF tree, so editing it is a protocol change and the
+repair is documentation.
 
 \subsection{Source Evidence and What Could Not Be Observed}
 \label{s:source}

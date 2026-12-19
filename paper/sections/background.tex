@@ -82,7 +82,8 @@ daemons running until the first post-restart handshake completes, indefinitely
 if post-restart handshakes fail (Section~\ref{s:frozen}). Thus neither ``at
 least one daemon running'' nor a restart keeps a healthy composition bounded.
 Section~\ref{s:frozen} derives each case; E2, E3 and E6 measure them, and E7
-checks the real binary's loss behaviour.
+checks the real binary's loss behaviour and exposes its concurrent-initiation
+path (Section~\ref{s:exp-e7}).
 
 \subsection{Threat Model}
 
@@ -109,40 +110,33 @@ process and a property of a tunnel are easy to confuse and the confusion
 changes verdicts.
 
 \begin{itemize}
-\item \textbf{P1 (rotation progress).} (a)~Every current session whose owning
-  daemon is running and which is not replaced reaches its retirement deadline,
-  and an initiation is requested then unless a handshake is live (a live
-  handshake delays a new request until it ends, at most $180$\,s from its
-  creation). (b)~If the peer is reachable and the initiation is not lost to a
+\item \textbf{P1 (rotation progress).} (a)~Every current session whose daemon
+  runs and which is not replaced reaches its retirement deadline and requests
+  an initiation unless a handshake is live (then delayed until it ends, at most
+  $180$\,s). (b)~If the peer is reachable and the initiation is not lost to a
   concurrent-handshake collision, a fresh session is installed before the old
-  session's rejection deadline. (a) is a property of the timer; (b) of the
-  network and collision regime.
+  rejection deadline. (a) is a timer property; (b) a network/collision regime.
 \item \textbf{P2 (composition bound).} Fix $\Btwo=\Trej+D=180$\,s$+D$,
-  where $D\ge 0$ bounds the delay between issuing a write and its
-  application. For every execution interval that starts with a successful,
-  ordered installation of the currently shared \OSK{} and during which both
-  daemons remain alive continuously and every write (including erasure
-  writes) succeeds, is applied in issue order, and is applied within $D$ of
-  issue, $\kappa(t)\le\Btwo$ at every instant $t$ of the interval. P2 is a
-  \emph{safety} invariant. The bound is not claimed across a daemon restart or
-  a write fault: after a restart the pre-existing configured \OSK{} stays in
-  place while the new process has no session (the \emph{sessionless} state), so
-  $\kappa$ can exceed $\Btwo$ with both daemons running until the first
-  post-restart handshake completes; a refresh in which both writes fail (or
-  reordering leaves a matching old \OSK) is a second failure route
+  where $D\ge 0$ bounds the delay from write issue to application. In every
+  interval starting with a successful, ordered installation of the currently
+  shared \OSK{}, with both daemons continuously alive and every write
+  (including erasures) succeeding, applied in issue order and within $D$,
+  $\kappa(t)\le\Btwo$. P2 is a \emph{safety} invariant, not claimed across a
+  restart or write fault: after a restart the old \OSK{} stays while the new
+  process has no session (the \emph{sessionless} state), so $\kappa$ can exceed
+  $\Btwo$ until the first post-restart handshake; both writes failing (or
+  reordering leaving a matching old \OSK) is a second route
   (Section~\ref{s:writefault}).
-\item \textbf{P3 (no fallback on a successful write).} \emph{Domain}: peer
-  pairs that have completed a \RP{} handshake and whose \OSK{} write
-  succeeded, excluding manual reconfiguration of the PSK by the operator.
-  From such a state, no transition in the fault model causes the data plane
-  to derive a new keypair from a non-post-quantum PSK; until the next session
-  erasure or manual write, every \WG{} handshake that can succeed uses an
-  \RP{}-installed \OSK. This is a fail-closed property under the fault
-  model, not resistance to an active downgrade adversary: blocking negotiation
-  from the start yields the never-negotiated state scored under P5, and failed,
-  delayed or overlapping writes leave the domain and are treated as faults
-  (Section~\ref{s:erasure}). It is also distinct from the combiner question:
-  supplementary Appendix~A claims no security if a KEM component is broken.
+\item \textbf{P3 (no fallback on a successful write).} \emph{Domain}: pairs
+  that completed a \RP{} handshake and whose \OSK{} write succeeded, excluding
+  manual PSK reconfiguration. From such a state, no fault-model transition
+  causes a new keypair from a non-post-quantum PSK; until the next erasure or
+  manual write, every successful \WG{} handshake uses an \RP{}-installed
+  \OSK. This is fail-closed in the fault model, not active-downgrade
+  resistance: blocking from the start yields the never-negotiated state (P5),
+  and failed, delayed or overlapping writes leave the domain
+  (Section~\ref{s:erasure}). It is distinct from the combiner question:
+  supplementary Appendix~A claims no security if a KEM component breaks.
 \item \textbf{P4 (observability).} Let $\varphi_{\mathrm{old}}$ be
   $\kappa(t)>\Btwo$. P4 asks that $\varphi_{\mathrm{old}}$ be observable on at
   least one of three surfaces of Definition~\ref{def:obs}: \emph{E} a complete,
@@ -181,19 +175,21 @@ and cause, no later than a stated delay $\delta$ after $\varphi$ becomes true,
 and raises no alarm when $\varphi$ has never held.
 \end{definition}
 
-Clause (E) is a coverage and prefix-reconstructibility requirement rather than
-a ban on logs: an event-sourced log whose records carry timestamps, peer and
-cause identifiers and write outcomes can itself implement a (Q) query for a
-predicate such as $\kappa>\Btwo$. The three clauses follow the trace-property
-and runtime-verification vocabulary of
+Clause (E) is coverage and prefix-reconstructibility, not a ban on logs: an
+event log with timestamps, peer/cause and write outcomes can implement a (Q)
+query for $\kappa>\Btwo$. The clauses follow the trace-property and
+runtime-verification vocabulary of
 \cite{alpern1987recognizing,schneider2000enforceable,leucker2009runtime}. The
-implementation's stream fails the requirement on each count: its only record is
-printed before the write is attempted, carries no timestamp or write result, and
-is not emitted in the both-stopped or sessionless states where $\varphi$ becomes
-true with no process acting. No query and no monitor reports $\kappa$ either.
-The definition is deliberately weaker than a full monitoring
-specification---it asks only that the degradation be visible somewhere a monitor
-can read, not that it be visible on the data path.
+native surfaces fail on each count: \code{output-key} prints before the write,
+has no timestamp or write result, and is absent in both-stopped/sessionless
+states where $\varphi$ holds with no process acting; \code{info!} has only an
+env\_logger wall-clock prefix at \code{Verbose} with
+\code{RUST\_LOG}$\ge$info, no write outcome, and is also absent there. No
+built-in query or monitor reports $\kappa$. The definition asks only that the
+degradation be visible somewhere a monitor can read, not on the data path.
+Clauses (E), (Q) and (M) apply to $\varphi_{\mathrm{old}}$ itself: an alert on a
+precursor (both stopped) is useful but is not (M) unless it fires no earlier
+than the predicate holds, within $\delta$.
 
 \begin{table*}[!tp]
 \caption{Refresh-agility verdict for \RP{} v0.2.3. ``Conditional'' names the
@@ -227,9 +223,9 @@ P3 & Is there no fallback to classic operation after a successful write? &
 P4 & Is $\kappa>\Btwo$ observable? & \textbf{no}. E: conditional transition
   only; Q: no; M: no & \code{output-key} only with an \code{outfile}
   (pre-write, no timestamp or result) or \code{info!} only at
-  \code{Verbose}; neither reports $\kappa$ nor exists in the
-  both-stopped/sessionless states; no query or monitor
-  (Section~\ref{s:mode}) \\
+  \code{Verbose} (wall-clock prefix, no write result); neither reports
+  $\kappa$ nor exists in the both-stopped/sessionless states; no built-in
+  query or monitor (Section~\ref{s:mode}) \\
 P5 & Is every intended peer actually protected? & \textbf{no}. E: no; Q:
   partial (\code{(none)} for an unset or all-zero PSK); M: no &
   never-negotiated peers run classic \WG{}; \code{wg show preshared-keys}

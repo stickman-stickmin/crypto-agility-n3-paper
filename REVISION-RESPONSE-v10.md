@@ -1,3 +1,9 @@
+> **Superseded in part (v11, 2026-12-19).** This file records the v10 response
+> to the earlier review and is kept as history. The independent review of v10
+> corrected E7's regime framing and cluster interval, E9's monitor soundness
+> and old-age figure, and the zero-cell 23.4× comparison; see README §1.1 and
+> the v11 paper for current claims.
+
 # REVISION-RESPONSE-v10
 
 **评审对象**：`review-TDSC-v9.md`（对 v9 / `4530b38` 的外部审查，文件不在仓库内）

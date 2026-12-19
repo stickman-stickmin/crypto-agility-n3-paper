@@ -39,7 +39,7 @@ Outputs (committed):
 | --- | --- |
 | `data/scenario_a_runs.csv` | one row per run: arm/channel/β/p/phase/latency, cycles, erased cycles, any-erasure, window sums, attempts by message type, PSK writes, mismatch, down, κ, WG failures, decision points |
 | `data/scenario_a_cycles.csv` | per-cycle rows for the cells used by Fig. 1(b) and the window checks: src independent p=0,5,10,20,30,40,50 (1,000 runs each) and src burst β=10,80 at p=30 (500 runs each). Full per-cycle output for every cell is available with `python sim_v4.py --all-cycles` (about 800k rows) and is not committed |
-| `data/single_initiator_runs.csv` | the matched single-initiator control (cfg `single_initiator=True`): 500 runs of the Source arm at burst p=30%, β=80 s, stationary phase, plus 1,000 runs at p=0; one row per run |
+| `data/single_initiator_runs.csv` | the single-initiator control (cfg `single_initiator=True`): 500 runs of the Source arm at burst p=30%, β=80 s, stationary phase, plus 1,000 runs at p=0; one row per run |
 | `data/single_initiator_cycles.csv` | per-cycle rows for the single-initiator burst cell (erased flag, window, retire/die offsets) |
 | `data/single_initiator_summary.json` | aggregates and run-level cluster bootstrap for the single-initiator control |
 | `data/scenario_b_runs.csv` | 14 configurations × 400 runs of 24 h |
@@ -178,7 +178,7 @@ done
 # collect /root/e9-out/{both_stop,sessionless,writefail} into experiments/results/e9/
 python experiments/analyze_e9.py
 
-# matched single-initiator model control (no VM needed)
+# single-initiator model control (no VM needed)
 cd data && python run_single_initiator_control.py && cd ..
 ```
 

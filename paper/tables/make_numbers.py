@@ -1010,19 +1010,25 @@ def build_macros():
     if zero_cells:
         zc = zero_cells[0][1]
         zR, zN = zc["R"], zc["N"]
-        z_up = 100.0 * S.zero_event_upper(zR)
-        z_naive = 100.0 * S.wilson_interval(0, zN)[1]
+        z_up_frac = S.zero_event_upper(zR)
+        z_up = 100.0 * z_up_frac
+        z_naive_frac = S.wilson_interval(0, zN)[1]
+        z_naive = 100.0 * z_naive_frac
+        cyc_per_run = zN / zR
+        # Same-unit conversions under an independence approximation.
+        cyc_equiv_pct = 100.0 * (1.0 - (1.0 - z_up_frac) ** (1.0 / cyc_per_run))
+        wilson_run_pct = 100.0 * (1.0 - (1.0 - z_naive_frac) ** cyc_per_run)
         vals["numZeroRuns"] = fint(zR)
         vals["numZeroCycles"] = fint(zN)
         vals["numZeroRunUpperPct"] = fl(z_up, 2)
         vals["numZeroNaiveCycleUpperPct"] = fl(z_naive, 3)
-        vals["numZeroNaiveFactor"] = fl(z_up / z_naive, 1)
-        vals["numNaiveCycleUpperPct"] = vals["numZeroNaiveCycleUpperPct"]
-        vals["numNaiveFactor"] = vals["numZeroNaiveFactor"]
+        vals["numZeroCycleEquivPct"] = fl(cyc_equiv_pct, 3)
+        vals["numZeroWilsonRunEquivPct"] = fl(wilson_run_pct, 2)
+        vals["numZeroWilsonRatio"] = fl(wilson_run_pct / z_up, 2)
     else:
         for key in ("numZeroRuns", "numZeroCycles", "numZeroRunUpperPct",
-                    "numZeroNaiveCycleUpperPct", "numZeroNaiveFactor",
-                    "numNaiveCycleUpperPct", "numNaiveFactor"):
+                    "numZeroNaiveCycleUpperPct", "numZeroCycleEquivPct",
+                    "numZeroWilsonRunEquivPct", "numZeroWilsonRatio"):
             vals[key] = "n/a"
     if s30["k"] == 0:
         vals["numThirtyRunUpperPct"] = vals["numZeroRunUpperPct"]
@@ -1109,6 +1115,28 @@ def build_macros():
             vals["numBurstEightyAttResp"] = fl(cs["att_resp"], 2)
             vals["numBurstEightyAttConf"] = fl(cs["att_conf"], 2)
             vals["numBurstEightyAttEmpty"] = fl(cs["att_empty"], 2)
+            # model-side suppression of the second initiator in this cell
+            sup = []
+            for rr in read_rows(A_RUNS):
+                if (_norm_arm(getv(rr, "arm")) == "src"
+                        and _norm_channel(getv(rr, "channel")) == "burst"
+                        and abs(_norm_beta(getv(rr, "beta")) - 80.0) < 1e-6
+                        and abs(_norm_p(getv(rr, "p")) - 0.30) < 1e-6
+                        and _norm_phase(getv(rr, "phase")) == "stationary"):
+                    v = fnum(getv(rr, "suppressed_initiation", "suppressed"))
+                    if v is not None:
+                        sup.append(int(round(v)))
+            if sup:
+                vals["numBurstEightySuppressedMean"] = fl(
+                    sum(sup) / len(sup), 2)
+                vals["numBurstEightySuppressedRuns"] = fint(
+                    sum(1 for x in sup if x > 0))
+                vals["numBurstEightySuppressedN"] = fint(len(sup))
+            else:
+                for k in ("numBurstEightySuppressedMean",
+                          "numBurstEightySuppressedRuns",
+                          "numBurstEightySuppressedN"):
+                    vals[k] = "??"
     vals["numBurstTenUpS"] = fl(10.0 * (1.0 - 0.30) / 0.30, 1)
     vals["numBurstTenCycleS"] = fl(10.0 / 0.30, 1)
     b10 = burst30_10.summary() if burst30_10.R else None
@@ -1509,6 +1537,15 @@ def build_macros():
         "numESevenStealTicks", "numESevenLongMinutes",
         "numESevenLongAttHello", "numESevenLongAttResp",
         "numESevenLongAttConf", "numESevenLongAttEmpty",
+        "numESevenMergeGap", "numESevenPseudoRemoved", "numESevenPseudoMax",
+        "numESevenRawCycles", "numESevenRawRatePct",
+        "numESevenBothDirCycles", "numESevenAonlyCycles",
+        "numESevenBonlyCycles", "numESevenNoHelloCycles",
+        "numESevenSingleDirCycles", "numESevenErasedBothDir",
+        "numESevenErasedSingleDir", "numESevenDaemonErrors",
+        "numESevenErrExpectedRespConf", "numESevenErrRespConfNoSession",
+        "numESevenErrRespHelloNoSession", "numESevenClusterDistinct",
+        "numESevenPerInstList",
     ]
     for _k in e7_defaults:
         vals.setdefault(_k, "??")
@@ -1575,16 +1612,55 @@ def build_macros():
                 lg.get("per_instance_rate_min_pct", 0.0), 2)
             vals["numESevenPerInstRateMaxPct"] = fl(
                 lg.get("per_instance_rate_max_pct", 0.0), 2)
-            if lg.get("attempts_per_cycle_mean") is not None:
+            if lg.get("attempts_per_cycle_pooled") is not None:
                 vals["numESevenLongAttemptsPerCycle"] = fl(
-                    lg["attempts_per_cycle_mean"], 2)
-            abt = lg.get("attempts_by_type_per_cycle_mean") or {}
+                    lg["attempts_per_cycle_pooled"], 2)
+            abt = lg.get("attempts_by_type_per_cycle_pooled") or {}
             for mkey, macro in (("InitHello", "numESevenLongAttHello"),
                                 ("RespHello", "numESevenLongAttResp"),
                                 ("InitConf", "numESevenLongAttConf"),
                                 ("EmptyData", "numESevenLongAttEmpty")):
                 if mkey in abt:
                     vals[macro] = fl(abt[mkey], 2)
+            if lg.get("merge_gap_s") is not None:
+                vals["numESevenMergeGap"] = fl(lg["merge_gap_s"], 0)
+            vals["numESevenPseudoRemoved"] = fint(
+                lg.get("merged_duplicate_completions", 0))
+            vals["numESevenPseudoMax"] = fl(
+                lg.get("pseudo_cycle_max_s", 0.0), 2)
+            if lg.get("raw_cycles"):
+                vals["numESevenRawCycles"] = fint(lg["raw_cycles"])
+                vals["numESevenRawRatePct"] = fl(
+                    lg.get("raw_rate_pct", 0.0), 2)
+            dirs = lg.get("cycles_by_inithello_dirs") or {}
+            if dirs:
+                vals["numESevenBothDirCycles"] = fint(dirs.get("both", 0))
+                vals["numESevenAonlyCycles"] = fint(dirs.get("a_only", 0))
+                vals["numESevenBonlyCycles"] = fint(dirs.get("b_only", 0))
+                vals["numESevenNoHelloCycles"] = fint(dirs.get("none", 0))
+                vals["numESevenSingleDirCycles"] = fint(
+                    dirs.get("a_only", 0) + dirs.get("b_only", 0))
+            edirs = lg.get("erased_cycles_by_inithello_dirs") or {}
+            if edirs:
+                vals["numESevenErasedBothDir"] = fint(edirs.get("both", 0))
+                vals["numESevenErasedSingleDir"] = fint(
+                    edirs.get("a_only", 0) + edirs.get("b_only", 0))
+            errs = lg.get("daemon_errors") or {}
+            if errs:
+                vals["numESevenDaemonErrors"] = fint(errs.get("total", 0))
+                vals["numESevenErrExpectedRespConf"] = fint(
+                    errs.get("expected_respconf_got_resphello", 0))
+                vals["numESevenErrRespConfNoSession"] = fint(
+                    errs.get("respconf_nonexistent", 0))
+                vals["numESevenErrRespHelloNoSession"] = fint(
+                    errs.get("resphello_nonexistent", 0))
+            if lg.get("rate_cluster_distinct_values"):
+                vals["numESevenClusterDistinct"] = fint(
+                    lg["rate_cluster_distinct_values"])
+            pi = lg.get("per_instance") or []
+            if pi:
+                vals["numESevenPerInstList"] = ", ".join(
+                    "%d/%d" % (x["erased_cycles"], x["cycles"]) for x in pi)
             ls = lg.get("load_summary") or {}
             if ls:
                 vals["numESevenLoadMax"] = fl(ls.get("load1_max", 0.0), 2)
@@ -1688,12 +1764,17 @@ def build_macros():
     e9_defaults = [
         "numENineInterval", "numENineStopGrace", "numENineRestartGrace",
         "numENineMismatchGrace", "numENineObserveS",
-        "numENineBothDelay", "numENineBothAge", "numENineBothPolls",
-        "numENineBothOk", "numENineBothLogs",
-        "numENineSessDelay", "numENineSessAge", "numENineSessPolls",
-        "numENineSessOk", "numENineSessLogs", "numENineSessHello",
+        "numENineBothDelay", "numENineBothAge", "numENineBothAgeRefmon",
+        "numENineBothHsAge", "numENineBothPolls", "numENineBothOk",
+        "numENineBothLogs",
+        "numENineSessDelay", "numENineSessAge", "numENineSessAgeRefmon",
+        "numENineSessHsAge", "numENineSessPolls", "numENineSessOk",
+        "numENineSessLogs", "numENineSessHello",
         "numENineFailExit", "numENineFailDelay", "numENineFailLogA",
         "numENineBaselineRuns", "numENineBaselineRecords",
+        "numENineFailObsS", "numENineFalseSessCount",
+        "numENineFalseSessDelay", "numENineFalseSessAge",
+        "numENinePrecursorLead",
     ]
     for _k in e9_defaults:
         vals.setdefault(_k, "??")
@@ -1711,14 +1792,28 @@ def build_macros():
         if b9.get("present"):
             vals["numENineObserveS"] = fl(b9.get("observe_seconds", 0.0), 1)
             vals["numENineBothDelay"] = fl(b9.get("alert_delay_s", 0.0), 1)
-            vals["numENineBothAge"] = fl(b9.get("old_psk_age_end_s", 0.0), 1)
+            vals["numENineBothAge"] = fl(
+                b9.get("old_shared_age_writes_end_s",
+                       b9.get("old_psk_age_end_s", 0.0)), 1)
+            vals["numENineBothAgeRefmon"] = fl(
+                b9.get("old_shared_age_refmon_end_s", 0.0), 1)
+            vals["numENineBothHsAge"] = fl(
+                b9.get("old_hs_age_end_s", 0.0), 1)
+            vals["numENinePrecursorLead"] = fl(
+                b9.get("precursor_lead_s", 0.0), 0)
             vals["numENineBothPolls"] = fint(b9.get("ping_polls", 0))
             vals["numENineBothOk"] = fint(b9.get("ping_ok_both", 0))
             lb = b9.get("daemon_log_bytes") or [0, 0]
             vals["numENineBothLogs"] = fint(max(lb) if lb else 0)
         if s9.get("present"):
             vals["numENineSessDelay"] = fl(s9.get("alert_delay_s", 0.0), 1)
-            vals["numENineSessAge"] = fl(s9.get("old_psk_age_end_s", 0.0), 1)
+            vals["numENineSessAge"] = fl(
+                s9.get("old_shared_age_writes_end_s",
+                       s9.get("old_psk_age_end_s", 0.0)), 1)
+            vals["numENineSessAgeRefmon"] = fl(
+                s9.get("old_shared_age_refmon_end_s", 0.0), 1)
+            vals["numENineSessHsAge"] = fl(
+                s9.get("old_hs_age_end_s", 0.0), 1)
             vals["numENineSessPolls"] = fint(s9.get("ping_polls", 0))
             vals["numENineSessOk"] = fint(s9.get("ping_ok_both", 0))
             lb = s9.get("daemon_log_bytes") or [0, 0]
@@ -1729,6 +1824,14 @@ def build_macros():
             vals["numENineFailDelay"] = fl(w9.get("alert_delay_from_write_s", 0.0), 2)
             lb = w9.get("daemon_log_bytes") or [0, 0]
             vals["numENineFailLogA"] = fint(lb[0] if lb else 0)
+            vals["numENineFailObsS"] = fl(
+                w9.get("run_seconds", 0.0), 1)
+            vals["numENineFalseSessCount"] = fint(
+                w9.get("n_sessionless_alerts", 0))
+            vals["numENineFalseSessDelay"] = fl(
+                w9.get("sessionless_alert_delay_s", 0.0), 1)
+            vals["numENineFalseSessAge"] = fl(
+                w9.get("old_shared_age_at_sessionless_alert_s", 0.0), 1)
         ok_runs = sum(1 for d in (b9, s9, w9)
                       if d.get("present") and d.get("baseline_writes_ok"))
         vals["numENineBaselineRuns"] = fint(ok_runs)

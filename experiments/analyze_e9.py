@@ -53,9 +53,45 @@ def parse_scenario(d, name):
         except Exception:
             continue
     if epoch is not None and meta.get("t_end"):
-        out["old_psk_age_end_s"] = round(meta["t_end"] - epoch, 3)
+        # Legacy proxy: time since the last WG handshake epoch.  It is not the
+        # OSK installation age; kept for traceability only.
+        out["old_hs_age_end_s"] = round(meta["t_end"] - epoch, 3)
+        out["old_psk_age_end_s"] = out["old_hs_age_end_s"]
     else:
+        out["old_hs_age_end_s"] = None
         out["old_psk_age_end_s"] = None
+    # Age from the write-outcome records of the current shared OSK batch:
+    # kappa = t - min(t_A, t_B) (the earlier of the two successful writes).
+    bw0 = meta.get("baseline_writes", {})
+    wt = []
+    for side in ("a", "b"):
+        for w in bw0.get(side, []) or []:
+            try:
+                if int(w.get("exit_code", 0)) == 0 and w.get("reason") == "exchanged":
+                    wt.append(float(w["t"]))
+            except Exception:
+                pass
+    out["old_shared_write_times"] = sorted(wt)
+    if wt and meta.get("t_end"):
+        out["old_shared_age_writes_end_s"] = round(meta["t_end"] - min(wt), 3)
+    else:
+        out["old_shared_age_writes_end_s"] = None
+    # Age of the current shared fingerprint as first seen by refmon
+    # (since_change is reset on every shared-fingerprint change).
+    samples = read_csv(os.path.join(d, "refmon", "refmon_samples.csv"))
+    first_shared = None
+    for row in samples:
+        if row.get("shared"):
+            try:
+                first_shared = float(row["t"])
+            except Exception:
+                first_shared = None
+            break
+    out["shared_first_seen_t"] = first_shared
+    if first_shared is not None and meta.get("t_end"):
+        out["old_shared_age_refmon_end_s"] = round(meta["t_end"] - first_shared, 3)
+    else:
+        out["old_shared_age_refmon_end_s"] = None
     out["daemon_log_bytes"] = meta.get("log_bytes_end")
     out["alive_end"] = meta.get("alive_end")
     out["load_end"] = meta.get("load_end")
@@ -84,6 +120,11 @@ def parse_scenario(d, name):
             out["alert_since"] = al[0]["since"]
             out["alert_delay_s"] = round(al[0]["raised_t"] - meta["t_kill"], 3)
             out["alert_detail"] = al[0]["detail"]
+            # Lead time from the alert to the first instant kappa could exceed 180 s
+            if wt:
+                age_at_alert = al[0]["raised_t"] - min(wt)
+                out["old_shared_age_at_alert_s"] = round(age_at_alert, 3)
+                out["precursor_lead_s"] = round(180.0 - age_at_alert, 1)
     elif name == "sessionless":
         al = [a for a in out["alerts"]
               if a["rule"] == "SESSIONLESS" and a["side"] == "a"]
@@ -98,6 +139,23 @@ def parse_scenario(d, name):
             out["alert_raised_t"] = al[0]["raised_t"]
             out["alert_delay_s"] = round(al[0]["raised_t"] - al[0]["since"], 3)
             out["alert_detail"] = al[0]["detail"]
+        sl = [a for a in out["alerts"]
+              if a["rule"] == "SESSIONLESS" and a["side"] == "a"]
+        out["n_sessionless_alerts"] = len(sl)
+        if sl:
+            a0 = sl[0]
+            out["sessionless_alert"] = {
+                "side": a0["side"], "since": a0["since"],
+                "raised_t": a0["raised_t"], "cleared_t": a0["cleared_t"],
+                "duration_s": a0["duration_s"]}
+            if meta.get("t_restart"):
+                out["sessionless_alert_delay_s"] = round(
+                    a0["raised_t"] - meta["t_restart"], 3)
+            if wt:
+                out["old_shared_age_at_sessionless_alert_s"] = round(
+                    a0["raised_t"] - min(wt), 3)
+                out["sessionless_false_alarm"] = bool(
+                    out["old_shared_age_at_sessionless_alert_s"] < 180.0)
         # write logs
         wa = meta.get("writes_end", {}).get("a", [])
         wb = meta.get("writes_end", {}).get("b", [])

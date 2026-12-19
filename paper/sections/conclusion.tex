@@ -2,47 +2,46 @@
 \label{s:conclusion}
 
 Key-refresh agility for a hybrid VPN turned out to be less about the hybrid than
-about where the timers live---and how many there are. \RP{}'s refresh machinery
-is fail-closed on successful writes and treats the PSK as the object it is
-responsible for, which is not the object the tunnel encrypts with. Erasure
-reaches the data plane one keypair lifetime later, so the tunnel keeps
-forwarding silently in between. The usable keypair age is bounded by \WG{}; the
-composition age is bounded while both daemons stay alive continuously with
-ordered successful writes, but when both stop the last shared \OSK{} stays
-configured and both the \OSK{} ages and $\kappa$ grow without bound. A restart
-enters a sessionless state in which the fresh daemon has no session and no
-erasure timer until a post-restart handshake completes, so $\kappa$ can exceed
-the bound with both daemons running. A single crash of a daemon whose peer
-holds a session is not silent: it is an outage two keypair lifetimes later that
-nothing attributes to the control plane. The retransmission machine is
-two-stage: only \code{InitHello} and \code{InitConf} are stored; a lost
-\code{RespHello} is recovered by the next \code{InitHello} without resetting
-its backoff. P3 holds on its fault-model domain and P1 holds for the request it
-makes; P2 fails once processes may stop, restart into sessionlessness, or
-writes may fail, and P4 and P5 do not hold.
+about where the timers live---and how many. \RP{}'s refresh machinery is
+fail-closed on successful writes and treats the PSK as its object, not the
+object the tunnel encrypts with. Erasure reaches the data plane one keypair
+lifetime later, so the tunnel forwards silently in between. \WG{} bounds the
+keypair age; the composition age is bounded while both daemons stay alive with
+ordered successful writes, but when both stop the last shared \OSK{} stays and
+the \OSK{} ages and $\kappa$ grow without bound. A restart enters a sessionless
+state---no session, no erasure timer until a post-restart handshake
+completes---so $\kappa$ can exceed the bound while both run. One crash whose
+peer holds a session is not silent: it is an outage two keypair lifetimes later
+that nothing attributes to the control plane. Retransmission is two-stage: only
+\code{InitHello} and \code{InitConf} are stored; a lost \code{RespHello} is
+recovered by the next \code{InitHello} without resetting its backoff. P3 holds
+on its domain, P1 for the requests it makes; P2 fails when processes stop,
+restart, or writes fail; P4 and P5 fail.
 
-The model adds two conditional statements, and E7 checks retransmission order
-and the erasure path on the real binary under logged loss in the matched
-two-sided regime while E8 observes the sessionless restart state directly. E9
-shows the observability clause is implementable: an external monitor flags the
-both-stopped and sessionless windows within one grace period, and a
-write-outcome patch records failed writes that the default log only mentions
-as a generic error. The
-erasure rate is governed by loss that persists across a whole window, not by
-average loss alone: at $30\%$ average loss, independent loss produced
-\numThirtyErased{} erased cycles in \numThirtyCycles{} cycles, while $10$\,s
+The model adds two conditional statements. E7 checks retransmission order and
+the erasure path on the real binary under logged loss, but is not a matched
+test of the two-sided model: under loss the real daemons also initiate
+concurrently, a path the model suppresses, and every erased E7 cycle lies in
+that concurrent class. E8 observes the sessionless restart state directly. E9
+shows a write-outcome patch records failed writes that the default log mentions
+only as a generic error, and an external monitor flags both precursor states
+after one grace period plus detection latency (\numENineBothDelay--\numENineSessDelay\,s); it is not a sound
+(M) monitor for $\kappa>180$\,s and raised one false SESSIONLESS alert in a
+failed-write run. In the model, erasure rate is governed by loss persisting
+across a whole window, not average loss: at $30\%$ average loss independent loss
+produced \numThirtyErased{} erased cycles in \numThirtyCycles{}, while $10$\,s
 bursts produced \numBurstTenErased{} in \numBurstTenCycles. In a $24$\,h budget
-the two crash regimes partition the failure space: one peer at a time costs
-outage hours and little silence, both peers at once costs silence and almost no
-outage hours (the residual is the split-write window).
+the two crash regimes partition failure space: one peer at a time costs outage
+hours and little silence; both at once costs silence and almost no outage (the
+residual is the split-write window).
 
 Two negative results are ours as much as the design's. The construction is not
-proved to be a KEM combiner surviving the break of any single component: the
-step needs an extraction assumption a PRF reading does not provide, so we state
-the gap and claim no bound. And a coarser retransmission reading changes the
-answer materially. Other findings required no new theorem---only reading the
-code, checking an abstraction against scripted traces, simulating what two sets
-of constants imply when composed, and saying what supports each sentence.
+proved a KEM combiner surviving the break of any single component: the step
+needs an extraction assumption a PRF reading does not provide, so we state the
+gap and claim no bound. A coarser retransmission reading changes the answer
+materially. Other findings required no new theorem---only reading code, checking
+an abstraction against scripted traces, simulating two sets of constants, and
+saying what supports each sentence.
 
 \section*{Acknowledgment}
 

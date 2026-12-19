@@ -1,7 +1,7 @@
 {
  "_notes": {
   "clean": "clean/rep*/: two consecutive clean handshakes behind the logging relay, one-way delay 0.5 s, two-sided staggered startup; counts from packets.csv grouped by idle gap >30 s",
-  "long": "long/inst*/: burst channel mean down beta, mean up beta*(1-p)/p, stationary initial phase; cycles are intervals between B completions (responder accepts InitConf), with one final open cycle; erased cycle = cycle containing at least one daemon 'Erasing outdated key' event; instances run serially; interval = cluster bootstrap over the four instances",
+  "long": "long/inst*/: burst channel mean down beta, mean up beta*(1-p)/p, stationary initial phase; cycles are intervals between B completions (responder accepts InitConf) after merging B completions less than 10 s apart (concurrent duplicate completions), with one final open cycle; raw_* fields retain the undebounced boundaries; erased cycle = cycle containing at least one daemon 'Erasing outdated key' event; instances run serially; interval = cluster bootstrap over the four instances (2,000 resamples; discrete, indicative only)",
   "targeted": "targeted/<Msg>/rep*/: first occurrence of the named message type dropped; repeats kept as separate runs; daemon events stamped by the monitor poll (<=poll interval)"
  },
  "_schema": "e7-v2",
@@ -14,14 +14,14 @@
    "InitHello": 2,
    "RespHello": 2
   },
-  "cycle_interval_max_s": 121.62362909317017,
-  "cycle_interval_mean_s": 121.61419399579366,
-  "cycle_interval_min_s": 121.59605979919434,
-  "cycle_interval_s": 121.61419399579366,
+  "cycle_interval_max_s": 121.12481093406677,
+  "cycle_interval_mean_s": 121.07280627886455,
+  "cycle_interval_min_s": 121.03403306007385,
+  "cycle_interval_s": 121.07280627886455,
   "cycle_intervals_s": [
-   121.62289309501648,
-   121.59605979919434,
-   121.62362909317017
+   121.059574842453,
+   121.03403306007385,
+   121.12481093406677
   ],
   "cycle_packets": 8,
   "first_counts": {
@@ -37,11 +37,20 @@
   ],
   "first_packets_max": 8,
   "first_packets_min": 8,
+  "initconf_interval_max_s": 121.62362909317017,
+  "initconf_interval_mean_s": 121.61419399579366,
+  "initconf_interval_min_s": 121.59605979919434,
+  "initconf_intervals_s": [
+   121.62289309501648,
+   121.59605979919434,
+   121.62362909317017
+  ],
   "n_runs": 3,
   "n_second_longer": 2,
   "present": true,
   "runs": [
    {
+    "completion_interval_b_s": 121.059574842453,
     "cycle_counts": {
      "EmptyData": 2,
      "InitConf": 2,
@@ -49,7 +58,7 @@
      "RespHello": 2
     },
     "cycle_initial_packets": 8,
-    "cycle_interval_s": 121.62289309501648,
+    "cycle_interval_s": 121.059574842453,
     "cycle_packets": 8,
     "cycle_start_gap_s": 121.61751389503479,
     "handshakes": [
@@ -84,11 +93,13 @@
       "total": 8
      }
     ],
+    "initconf_interval_s": 121.62289309501648,
     "present": true,
     "rep": "rep0",
     "second_handshake_initiator": "B"
    },
    {
+    "completion_interval_b_s": 121.03403306007385,
     "cycle_counts": {
      "EmptyData": 3,
      "InitConf": 3,
@@ -96,7 +107,7 @@
      "RespHello": 2
     },
     "cycle_initial_packets": 8,
-    "cycle_interval_s": 121.59605979919434,
+    "cycle_interval_s": 121.03403306007385,
     "cycle_packets": 10,
     "cycle_start_gap_s": 121.58130717277527,
     "handshakes": [
@@ -131,11 +142,13 @@
       "total": 10
      }
     ],
+    "initconf_interval_s": 121.59605979919434,
     "present": true,
     "rep": "rep1",
     "second_handshake_initiator": "B"
    },
    {
+    "completion_interval_b_s": 121.12481093406677,
     "cycle_counts": {
      "EmptyData": 2,
      "InitConf": 2,
@@ -143,7 +156,7 @@
      "RespHello": 3
     },
     "cycle_initial_packets": 8,
-    "cycle_interval_s": 121.62362909317017,
+    "cycle_interval_s": 121.12481093406677,
     "cycle_packets": 10,
     "cycle_start_gap_s": 121.62144589424133,
     "handshakes": [
@@ -178,6 +191,7 @@
       "total": 10
      }
     ],
+    "initconf_interval_s": 121.62362909317017,
     "present": true,
     "rep": "rep2",
     "second_handshake_initiator": "B"
@@ -224,12 +238,19 @@
  },
  "long": {
   "attempts_by_type_per_cycle_mean": {
-   "EmptyData": 2.06375,
-   "InitConf": 2.036,
-   "InitHello": 9.109,
-   "RespHello": 1.85
+   "EmptyData": 2.2102500000000003,
+   "InitConf": 2.18025,
+   "InitHello": 9.7355,
+   "RespHello": 1.9882499999999999
   },
-  "attempts_per_cycle_mean": 15.05925,
+  "attempts_by_type_per_cycle_pooled": {
+   "EmptyData": 2.214814814814815,
+   "InitConf": 2.185185185185185,
+   "InitHello": 9.65925925925926,
+   "RespHello": 1.9925925925925927
+  },
+  "attempts_per_cycle_mean": 16.1145,
+  "attempts_per_cycle_pooled": 16.05185185185185,
   "attempts_total": 2167,
   "attempts_total_by_type": {
    "EmptyData": 299,
@@ -237,9 +258,30 @@
    "InitHello": 1304,
    "RespHello": 269
   },
-  "closed_cycles": 141,
-  "cycles": 145,
+  "closed_cycles": 131,
+  "cycles": 135,
+  "cycles_by_inithello_dirs": {
+   "a_only": 43,
+   "b_only": 47,
+   "both": 41,
+   "none": 4,
+   "other": 0
+  },
+  "daemon_errors": {
+   "expected_respconf_got_resphello": 116,
+   "other": 0,
+   "respconf_nonexistent": 176,
+   "resphello_nonexistent": 15,
+   "total": 307
+  },
   "erased_cycles": 18,
+  "erased_cycles_by_inithello_dirs": {
+   "a_only": 0,
+   "b_only": 0,
+   "both": 18,
+   "none": 0,
+   "other": 0
+  },
   "erased_open_tail_cycles": 0,
   "erasure_events": 36,
   "instances": [
@@ -301,8 +343,29 @@
     "cycle_duration_mean_s": 145.5,
     "cycle_duration_median_s": 122.1,
     "cycles": 33,
+    "cycles_by_inithello_dirs": {
+     "a_only": 11,
+     "b_only": 12,
+     "both": 9,
+     "none": 1,
+     "other": 0
+    },
+    "daemon_errors": {
+     "expected_respconf_got_resphello": 24,
+     "other": 0,
+     "respconf_nonexistent": 38,
+     "resphello_nonexistent": 1,
+     "total": 63
+    },
     "delay": 0.5,
     "erased_cycles": 3,
+    "erased_cycles_by_inithello_dirs": {
+     "a_only": 0,
+     "b_only": 0,
+     "both": 3,
+     "none": 0,
+     "other": 0
+    },
     "erased_open_tail_cycles": 0,
     "erasure_events": 6,
     "erasure_events_a": 3,
@@ -315,6 +378,10 @@
      3953.9,
      3955.0
     ],
+    "inithello_by_dir": {
+     "AtoB": 166,
+     "BtoA": 167
+    },
     "instance": 0,
     "load": {
      "load1_max": 0.46,
@@ -325,10 +392,19 @@
      "steal_start": 0
     },
     "loss": 0.3,
+    "merge_gap_s": 10.0,
+    "merged_completions": 32,
+    "merged_duplicate_completions": 0,
     "open_tail_cycles": 1,
     "present": true,
+    "raw_closed_cycles": 32,
+    "raw_completions": 32,
+    "raw_cycles": 33,
+    "raw_erased_cycles": 3,
+    "raw_rate_pct": 9.090909090909092,
     "run_seconds": 4800.0,
     "seed": 20261215,
+    "short_completion_gaps_s": [],
     "t_end": 1797607309.7311757,
     "t_loss_start": 1797602509.7310414
    },
@@ -342,15 +418,15 @@
      "RespHello": 66
     },
     "attempts_by_type_per_cycle": {
-     "EmptyData": 1.861,
-     "InitConf": 1.833,
-     "InitHello": 10.833,
-     "RespHello": 1.833
+     "EmptyData": 2.094,
+     "InitConf": 2.062,
+     "InitHello": 12.188,
+     "RespHello": 2.062
     },
-    "attempts_per_cycle": 16.361,
-    "b_exchanges_after_loss": 35,
+    "attempts_per_cycle": 18.406,
+    "b_exchanges_after_loss": 31,
     "beta": 80.0,
-    "closed_cycles": 35,
+    "closed_cycles": 31,
     "completion_times_rel_s": [
      121.3,
      249.6,
@@ -358,7 +434,6 @@
      493.1,
      614.0,
      765.3,
-     765.5,
      964.4,
      1159.8,
      1281.0,
@@ -368,10 +443,7 @@
      2329.7,
      2451.7,
      2642.7,
-     2642.7,
      2764.0,
-     2765.0,
-     2886.3,
      2886.3,
      3007.8,
      3130.0,
@@ -388,13 +460,34 @@
      4642.0,
      4764.3
     ],
-    "completions": 35,
+    "completions": 31,
     "config": "two-sided (both endpoints; startup stagger via relay)",
-    "cycle_duration_mean_s": 133.3,
-    "cycle_duration_median_s": 122.1,
-    "cycles": 36,
+    "cycle_duration_mean_s": 150.0,
+    "cycle_duration_median_s": 122.2,
+    "cycles": 32,
+    "cycles_by_inithello_dirs": {
+     "a_only": 11,
+     "b_only": 9,
+     "both": 11,
+     "none": 1,
+     "other": 0
+    },
+    "daemon_errors": {
+     "expected_respconf_got_resphello": 25,
+     "other": 0,
+     "respconf_nonexistent": 39,
+     "resphello_nonexistent": 7,
+     "total": 71
+    },
     "delay": 0.5,
     "erased_cycles": 6,
+    "erased_cycles_by_inithello_dirs": {
+     "a_only": 0,
+     "b_only": 0,
+     "both": 6,
+     "none": 0,
+     "other": 0
+    },
     "erased_open_tail_cycles": 0,
     "erasure_events": 12,
     "erasure_events_a": 6,
@@ -413,6 +506,10 @@
      4316.6,
      4317.1
     ],
+    "inithello_by_dir": {
+     "AtoB": 194,
+     "BtoA": 196
+    },
     "instance": 1,
     "load": {
      "load1_max": 0.6,
@@ -423,10 +520,24 @@
      "steal_start": 0
     },
     "loss": 0.3,
+    "merge_gap_s": 10.0,
+    "merged_completions": 31,
+    "merged_duplicate_completions": 4,
     "open_tail_cycles": 1,
     "present": true,
+    "raw_closed_cycles": 35,
+    "raw_completions": 35,
+    "raw_cycles": 36,
+    "raw_erased_cycles": 6,
+    "raw_rate_pct": 16.666666666666668,
     "run_seconds": 4800.2,
     "seed": 20261216,
+    "short_completion_gaps_s": [
+     0.274,
+     0.0,
+     0.982,
+     0.0
+    ],
     "t_end": 1797653055.1555145,
     "t_loss_start": 1797648254.9549325
    },
@@ -440,15 +551,15 @@
      "RespHello": 79
     },
     "attempts_by_type_per_cycle": {
-     "EmptyData": 2.073,
-     "InitConf": 2.049,
-     "InitHello": 6.341,
-     "RespHello": 1.927
+     "EmptyData": 2.361,
+     "InitConf": 2.333,
+     "InitHello": 7.222,
+     "RespHello": 2.194
     },
-    "attempts_per_cycle": 12.39,
-    "b_exchanges_after_loss": 40,
+    "attempts_per_cycle": 14.111,
+    "b_exchanges_after_loss": 35,
     "beta": 80.0,
-    "closed_cycles": 40,
+    "closed_cycles": 35,
     "completion_times_rel_s": [
      121.1,
      242.8,
@@ -456,11 +567,8 @@
      486.3,
      607.2,
      858.4,
-     858.7,
      980.4,
-     981.0,
      1102.1,
-     1103.0,
      1224.3,
      1361.5,
      1547.6,
@@ -484,20 +592,39 @@
      3812.2,
      3934.4,
      4090.3,
-     4091.2,
      4212.2,
-     4212.5,
      4488.4,
      4639.6,
      4760.4
     ],
-    "completions": 40,
+    "completions": 35,
     "config": "two-sided (both endpoints; startup stagger via relay)",
-    "cycle_duration_mean_s": 117.1,
-    "cycle_duration_median_s": 121.6,
-    "cycles": 41,
+    "cycle_duration_mean_s": 133.3,
+    "cycle_duration_median_s": 122.0,
+    "cycles": 36,
+    "cycles_by_inithello_dirs": {
+     "a_only": 10,
+     "b_only": 13,
+     "both": 12,
+     "none": 1,
+     "other": 0
+    },
+    "daemon_errors": {
+     "expected_respconf_got_resphello": 35,
+     "other": 0,
+     "respconf_nonexistent": 54,
+     "resphello_nonexistent": 5,
+     "total": 94
+    },
     "delay": 0.5,
     "erased_cycles": 4,
+    "erased_cycles_by_inithello_dirs": {
+     "a_only": 0,
+     "b_only": 0,
+     "both": 4,
+     "none": 0,
+     "other": 0
+    },
     "erased_open_tail_cycles": 0,
     "erasure_events": 8,
     "erasure_events_a": 4,
@@ -512,6 +639,10 @@
      4392.4,
      4392.7
     ],
+    "inithello_by_dir": {
+     "AtoB": 130,
+     "BtoA": 130
+    },
     "instance": 2,
     "load": {
      "load1_max": 1.13,
@@ -522,10 +653,25 @@
      "steal_start": 0
     },
     "loss": 0.3,
+    "merge_gap_s": 10.0,
+    "merged_completions": 35,
+    "merged_duplicate_completions": 5,
     "open_tail_cycles": 1,
     "present": true,
+    "raw_closed_cycles": 40,
+    "raw_completions": 40,
+    "raw_cycles": 41,
+    "raw_erased_cycles": 4,
+    "raw_rate_pct": 9.75609756097561,
     "run_seconds": 4800.0,
     "seed": 20261217,
+    "short_completion_gaps_s": [
+     0.273,
+     0.644,
+     0.913,
+     0.817,
+     0.266
+    ],
     "t_end": 1797675587.7188168,
     "t_loss_start": 1797670787.7181041
    },
@@ -539,15 +685,15 @@
      "RespHello": 68
     },
     "attempts_by_type_per_cycle": {
-     "EmptyData": 2.2,
-     "InitConf": 2.171,
-     "InitHello": 9.171,
-     "RespHello": 1.943
+     "EmptyData": 2.265,
+     "InitConf": 2.235,
+     "InitHello": 9.441,
+     "RespHello": 2.0
     },
-    "attempts_per_cycle": 15.486,
-    "b_exchanges_after_loss": 34,
+    "attempts_per_cycle": 15.941,
+    "b_exchanges_after_loss": 33,
     "beta": 80.0,
-    "closed_cycles": 34,
+    "closed_cycles": 33,
     "completion_times_rel_s": [
      120.8,
      243.0,
@@ -560,7 +706,6 @@
      1207.4,
      1329.5,
      1523.2,
-     1523.5,
      1826.3,
      1948.7,
      2069.5,
@@ -584,13 +729,34 @@
      4616.9,
      4739.1
     ],
-    "completions": 34,
+    "completions": 33,
     "config": "two-sided (both endpoints; startup stagger via relay)",
-    "cycle_duration_mean_s": 137.2,
-    "cycle_duration_median_s": 122.0,
-    "cycles": 35,
+    "cycle_duration_mean_s": 141.2,
+    "cycle_duration_median_s": 122.1,
+    "cycles": 34,
+    "cycles_by_inithello_dirs": {
+     "a_only": 11,
+     "b_only": 13,
+     "both": 9,
+     "none": 1,
+     "other": 0
+    },
+    "daemon_errors": {
+     "expected_respconf_got_resphello": 32,
+     "other": 0,
+     "respconf_nonexistent": 45,
+     "resphello_nonexistent": 2,
+     "total": 79
+    },
     "delay": 0.5,
     "erased_cycles": 5,
+    "erased_cycles_by_inithello_dirs": {
+     "a_only": 0,
+     "b_only": 0,
+     "both": 5,
+     "none": 0,
+     "other": 0
+    },
     "erased_open_tail_cycles": 0,
     "erasure_events": 10,
     "erasure_events_a": 5,
@@ -607,6 +773,10 @@
      2685.9,
      2687.1
     ],
+    "inithello_by_dir": {
+     "AtoB": 157,
+     "BtoA": 164
+    },
     "instance": 3,
     "load": {
      "load1_max": 0.47,
@@ -617,10 +787,21 @@
      "steal_start": 0
     },
     "loss": 0.3,
+    "merge_gap_s": 10.0,
+    "merged_completions": 33,
+    "merged_duplicate_completions": 1,
     "open_tail_cycles": 1,
     "present": true,
+    "raw_closed_cycles": 34,
+    "raw_completions": 34,
+    "raw_cycles": 35,
+    "raw_erased_cycles": 5,
+    "raw_rate_pct": 14.285714285714286,
     "run_seconds": 4800.2,
     "seed": 20261218,
+    "short_completion_gaps_s": [
+     0.266
+    ],
     "t_end": 1797680391.9332178,
     "t_loss_start": 1797675591.7458367
    }
@@ -630,6 +811,8 @@
    "load1_mean_max": 0.141129883843717,
    "steal_delta_ticks_total": 0
   },
+  "merge_gap_s": 10.0,
+  "merged_duplicate_completions": 10,
   "n_instances": 4,
   "open_tail_cycles": 4,
   "per_instance": [
@@ -640,42 +823,61 @@
     "rate_pct": 9.090909090909092
    },
    {
-    "cycles": 36,
+    "cycles": 32,
     "erased_cycles": 6,
     "instance": 1,
-    "rate_pct": 16.666666666666668
+    "rate_pct": 18.75
    },
    {
-    "cycles": 41,
+    "cycles": 36,
     "erased_cycles": 4,
     "instance": 2,
-    "rate_pct": 9.75609756097561
+    "rate_pct": 11.11111111111111
    },
    {
-    "cycles": 35,
+    "cycles": 34,
     "erased_cycles": 5,
     "instance": 3,
-    "rate_pct": 14.285714285714286
+    "rate_pct": 14.705882352941176
    }
   ],
-  "per_instance_rate_max_pct": 16.666666666666668,
+  "per_instance_rate_max_pct": 18.75,
   "per_instance_rate_min_pct": 9.090909090909092,
-  "rate": 0.12413793103448276,
+  "pseudo_cycle_max_s": 0.982,
+  "rate": 0.13333333333333333,
   "rate_cluster_ci95_pct": [
-   9.45945945945946,
-   15.492957746478872
+   10.144927536231885,
+   16.666666666666664
   ],
-  "rate_cluster_estimate_pct": 12.413793103448276,
-  "rate_pct": 12.413793103448276,
+  "rate_cluster_distinct_values": 25,
+  "rate_cluster_estimate_pct": 13.333333333333334,
+  "rate_cluster_nboot": 2000,
+  "rate_pct": 13.333333333333334,
   "rate_wilson95_naive_pct": [
-   7.998449008015607,
-   18.76926687999528
+   8.603170973575416,
+   20.09247884104308
   ],
+  "raw_closed_cycles": 141,
+  "raw_cycles": 145,
+  "raw_erased_cycles": 18,
+  "raw_rate_pct": 12.413793103448276,
   "run_seconds_each": [
    4800.0,
    4800.2,
    4800.0,
    4800.2
+  ],
+  "short_completion_gaps_s": [
+   0.0,
+   0.0,
+   0.266,
+   0.266,
+   0.273,
+   0.274,
+   0.644,
+   0.817,
+   0.913,
+   0.982
   ],
   "total_run_seconds": 19200.4
  },

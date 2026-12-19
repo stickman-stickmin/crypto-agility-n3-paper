@@ -94,10 +94,13 @@ def tab_sens(A):
                 "\\numZeroRuns\\ runs (\\numZeroCycles\\ cycles each). The "
                 "exact one-sided 95\\% upper bound on the per-run probability "
                 "of any erasure is $1-0.05^{1/R}=$ \\numZeroRunUpperPct\\% "
-                "($R=1{,}000$). A naive two-sided cycle-level Wilson limit "
-                "(\\numNaiveCycleUpperPct\\%) treats the cycles as independent "
-                "and understates that bound by \\numZeroNaiveFactor$\\times$; "
-                "comparison only.\n"
+                "($R=1{,}000$). A two-sided cycle-level Wilson limit "
+                "(\\numZeroNaiveCycleUpperPct\\%) is not a run-level "
+                "statement: folded to a run under independence it is "
+                "\\numZeroWilsonRunEquivPct\\% (about "
+                "\\numZeroWilsonRatio$\\times$ the exact run-level bound, "
+                "slightly conservative); the exact bound corresponds to about "
+                "\\numZeroCycleEquivPct\\% per cycle.\n"
                 "\\end{minipage}\n")
         else:
             foot = (
@@ -225,10 +228,12 @@ def tab_delta(A):
             f"{fint(R)} runs; exact one-sided 95\\% upper bound on the "
             "per-run probability of any erasure $1-0.05^{1/R}=$ "
             "\\numZeroRunUpperPct\\% "
-            f"($R={fint(R)}$). The naive two-sided cycle-level Wilson limit "
-            "(\\numZeroNaiveCycleUpperPct\\%) treats cycles as independent "
-            "and understates that bound by \\numZeroNaiveFactor$\\times$; it "
-            "is not used as a headline anywhere.\n"
+            f"($R={fint(R)}$). The two-sided cycle-level Wilson limit "
+            "(\\numZeroNaiveCycleUpperPct\\%) is not a run-level statement; "
+            "folded to a run under independence it is "
+            "\\numZeroWilsonRunEquivPct\\% (about "
+            "\\numZeroWilsonRatio$\\times$ the exact bound, slightly "
+            "conservative).\n"
             "\\end{minipage}\n")
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
@@ -239,8 +244,10 @@ and epoch (one attempt = three messages, joint success $(1-p)^3$, monotone
 index). Rate: erased/cycles with run-level cluster bootstrap $95\%$ interval;
 mean $W$ over cycles (ratio of per-run window sums for perstage/epoch).
 $^{\dagger}$0 erased cycles in $R$ runs: exact one-sided 95\% run-level upper
-bound \numZeroRunUpperPct\% ($R=1{,}000$); the naive cycle-level Wilson limit
-(\numZeroNaiveCycleUpperPct\%) is not a run-level statement. Pointwise
+bound \numZeroRunUpperPct\% ($R=1{,}000$); the cycle-level Wilson limit
+(\numZeroNaiveCycleUpperPct\%) is not a run-level statement (folded to a run
+under independence it is \numZeroWilsonRunEquivPct\%, about
+\numZeroWilsonRatio$\times$ the exact bound). Pointwise
 within-model intervals. Data: \code{data/scenario\_a\_*.csv}.}
 \label{tab:delta}
 \centering
@@ -584,9 +591,9 @@ E3: control port blocked on ingress & Same shape with both daemons alive; recove
 E4: write racing an in-flight handshake & Only an in-flight write costs one rekey timeout. \emph{Falsifier}: extra retry pre/post, none in flight, or a stuck tunnel. & \numEFourComplete/\numEFourTrials{} complete, \numEFourTimeout{} timeouts; in-flight \numEFourWinMed\,s vs baseline \numEFourBaseMed\,s ($+$\numEFourWinGap\,s); extra retry \numEFourExtraWin/\numEFourWinN{} (pre \numEFourExtraPre/\numEFourPreN, post \numEFourExtraPost/\numEFourPostN); \numEFourPingFail/\numEFourTrials{} ping fails incl.\ \numEFourBasePingFail{} baseline \\
 E5: back-to-back \code{wg set} & Request order does not determine the installed value. \emph{Falsifier}: newer write always wins in plain trials. & Older won \numEFivePlainK/\numEFivePlainN{} plain (\numEFivePlainPct\%, 95\% CI \numEFivePlainLo--\numEFivePlainHi), \numEFiveDelayedK/\numEFiveDelayedN{} at 50\,ms, \numEFiveDelayedTwoHundredK/\numEFiveDelayedTwoHundredN{} at 200\,ms \\
 E6: both daemons stopped & Tunnel forwards, PSKs unchanged, \OSK{} age $>180$\,s, logs empty. \emph{Falsifier}: down, PSK change, or nonzero logs. & Forwarded \numESixObserveS\,s; PSKs equal and unchanged; \OSK{} older than \numESixOskAgeS\,s; \numESixRekeyCount{} rekeys; \numESixLogBytes{} B logs (one run) \\
-E7: real binary under logged loss & Two-stage retransmission and erasure on the real binary in the two-sided regime (Table~\ref{tab:loss}). \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, second \OSK{} write after duplicate \code{InitConf}, or cycle length outside that regime. & Clean (\numESevenCleanRuns): \numESevenCleanPkts{} transmissions first handshake, second \numESevenCleanSecondMin--\numESevenCleanSecondMax, completions \numESevenCleanInterval\,s apart; targeted (\numESevenTargetedRuns/type, \numESevenTargetedRecovered/\numESevenTargetedTotal{} recovered): InitHello +\numESevenHelloRetryMin--\numESevenHelloRetryMax\,s, RespHello +\numESevenRespRetryMin--\numESevenRespRetryMax\,s, InitConf +\numESevenConfRetryMin--\numESevenConfRetryMax\,s, EmptyData ack +\numESevenEmptyAckMin--\numESevenEmptyAckMax\,s / retry +\numESevenEmptyRetryMin--\numESevenEmptyRetryMax\,s; long (\numESevenInstances{} serial): \numESevenLongErased/\numESevenLongCycles{} erased (\numESevenLongRatePct\%, cluster 95\% CI \numESevenLongRateLo--\numESevenLongRateHi), \numESevenLongEraseEvents{} events \\
+E7: real binary under logged loss & Two-stage retransmission and erasure on the real binary (Table~\ref{tab:loss}); concurrent initiation under loss is outside the model. \emph{Falsifier}: wrong retransmitted type, spontaneous \code{RespHello}, second \OSK{} write after duplicate \code{InitConf}, or a loss path outside the source machine. & Clean (\numESevenCleanRuns): \numESevenCleanPkts{} transmissions first handshake, second \numESevenCleanSecondMin--\numESevenCleanSecondMax, B completions \numESevenCleanInterval\,s apart; targeted (\numESevenTargetedRuns/type, \numESevenTargetedRecovered/\numESevenTargetedTotal{} recovered): InitHello +\numESevenHelloRetryMin--\numESevenHelloRetryMax\,s, RespHello +\numESevenRespRetryMin--\numESevenRespRetryMax\,s, InitConf +\numESevenConfRetryMin--\numESevenConfRetryMax\,s, EmptyData ack +\numESevenEmptyAckMin--\numESevenEmptyAckMax\,s / retry +\numESevenEmptyRetryMin--\numESevenEmptyRetryMax\,s; long (\numESevenInstances{} serial): raw \numESevenRawCycles{} boundaries merge to \numESevenLongCycles{} cycles; \numESevenLongErased{} erased (\numESevenLongRatePct\%, four-instance cluster interval \numESevenLongRateLo--\numESevenLongRateHi\%), \numESevenLongEraseEvents{} events; \numESevenErasedBothDir/\numESevenBothDirCycles{} erased in dual-initiation cycles, \numESevenErasedSingleDir/\numESevenSingleDirCycles{} in single-direction; \numESevenDaemonErrors{} protocol-error log lines \\
 E8: restart and sessionless state & Restarted daemons keep old \OSK{} with no erasure timer, tunnel forwards, logs empty; release converges. \emph{Falsifier}: erasure before a post-restart handshake, tunnel down, nonzero logs. & Both restarted, blocked \numEEightBlockSeconds\,s: \numEEightBlockPingPolls{} polls, old \OSK{} age $>$\numEEightBlockEndAgeS\,s, 0\,B logs; release: shared new \OSK{} after \numEEightTimeToShared\,s; single restart: \numEEightObserveSeconds\,s, age $>$\numEEightOldAgeEnd\,s, \numEEightInitHelloAttemptsB{} InitHello, 0\,B \\
-E9: reference monitor and write patch & Monitor raises both-stopped and sessionless alerts within one grace period; patched daemon records write outcome, including a failed \code{wg set}. \emph{Falsifier}: an unalerted window, a silent failed write, or a false alarm in baseline. & Both stopped: BOTH\_STOPPED +\numENineBothDelay\,s (\numENineBothOk/\numENineBothPolls{} polls, old \OSK{} age \numENineBothAge\,s, 0\,B logs); single restart: SESSIONLESS +\numENineSessDelay\,s (\numENineSessOk/\numENineSessPolls{} polls, age \numENineSessAge\,s, 0\,B); failed \code{wg set}: exit \numENineFailExit, WRITE\_FAILED +\numENineFailDelay\,s; baseline records exit 0 \\"""
+E9: reference monitor and write patch & Monitor flags the precursor silent states after one grace period plus detection latency; patch records write outcome, including failure. \emph{Falsifier}: an unalerted window, a silent failed write, or a false alarm. & Both stopped: BOTH\_STOPPED +\numENineBothDelay\,s (\numENineBothOk/\numENineBothPolls{} polls, old \OSK{} age \numENineBothAge\,s, 0\,B logs); single restart: SESSIONLESS +\numENineSessDelay\,s (\numENineSessOk/\numENineSessPolls{} polls, age \numENineSessAge\,s, 0\,B); failed \code{wg set}: exit \numENineFailExit, WRITE\_FAILED +\numENineFailDelay\,s; baseline records exit 0; \emph{false alarm}: SESSIONLESS +\numENineFalseSessDelay\,s in writefail while $\kappa\approx\numENineFalseSessAge\,$s \\"""
     head = r"""% GENERATED FILE -- do not edit.  Emitted by paper/tables/make_tables.py.
 \begin{table*}[!tp]
 \caption{E1--E9 on one host (namespaces, veth, \WG{} 6.8, \RP{} v0.2.3; E9 uses

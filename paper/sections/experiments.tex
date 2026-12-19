@@ -16,17 +16,20 @@ are macros emitted from them. Fingerprints are truncated hashes; no key
 material is committed.
 
 Three configuration facts must be stated. E2, E3 and E6 use a
-\emph{single-initiator} configuration (one peer has no endpoint), which avoids
-the simultaneous-initiation race. E7--E9 use the \emph{two-sided}
-configuration (both peers have endpoints), matching the role-alternating model:
-E7 gates B's startup \code{InitHello} until the first shared \OSK{} so the first
-handshake is single-initiated and the $120/130$\,s offset then alternates the
-initiator; E8's both-restart scenario deliberately lets both sessionless peers
-initiate at once; E9 restarts one or both daemons on the same topology. E1, E4
-and E5 have no \RP{} daemon; E2, E3, E6, E8 and E9 run the daemons at default
-verbosity with no \code{outfile}, so only those can speak to the daemon-log
-claim. E7 runs at \code{Verbose} with \code{RUST\_LOG=info} purely as
-instrumentation.
+\emph{single-initiator} configuration: B has no initial endpoint. That absence
+alone would not lock B out, since \code{exchanged\_with} records the source
+endpoint for both roles (\code{app\_server.rs} L575--577); B stays silent
+because its startup request sets \code{initiation\_requested}
+(\code{protocol.rs} L1085--1090), which only \code{InitiatorHandshake::insert}
+(L383) clears, so every poll recomputes an eight-hour wait and B never sends
+\code{InitHello} (logs confirm). E7--E9 use the \emph{two-sided} configuration.
+E7 gates B's startup \code{InitHello} until the first shared \OSK{} so only the
+first handshake is single-initiated; thereafter both peers can initiate, and
+under loss they do so concurrently (Section~\ref{s:exp-e7}). E8's both-restart
+scenario lets both sessionless peers initiate at once; E9 restarts one or both
+daemons. E1, E4 and E5 have no \RP{} daemon; E2, E3, E6, E8 and E9 run at
+default verbosity with no \code{outfile}, so only those speak to the daemon-log
+claim; E7 runs at \code{Verbose} with \code{RUST\_LOG=info} as instrumentation.
 
 \subsection{E1: A PSK Write Does Not Invalidate the Keypair}
 \label{s:exp-e1}
@@ -140,74 +143,77 @@ composition is stale, and neither fact is recorded anywhere.
 \subsection{E7: Real Daemons under Logged Packet Loss}
 \label{s:exp-e7}
 
-E7 checks the two-stage machine on the real \RP{} 0.2.3 binary in the
-two-sided regime of the model. A userspace relay in a third namespace carries
-the \RP{} UDP/9999 path (\WG{} stays on a direct veth); it classifies each
-datagram by its plaintext message-type byte (0x81--0x84), forwards with
-$0.5$\,s one-way delay, and logs every decision. Both peers have an endpoint;
-until the first shared \OSK{} is observed the relay drops $B\!\to\!A$
-\code{InitHello} without logging it as a channel decision (startup stagger),
-so the first handshake is initiated by $A$ alone and the $120/130$\,s offset
-then alternates the initiator as in the model. Daemons run at \code{Verbose}
-with \code{RUST\_LOG=info} as instrumentation. Three arms: clean (no loss,
-two handshakes, \numESevenCleanRuns{} runs), targeted (first occurrence of one
-message type dropped, \numESevenTargetedRuns{} runs per type), and long (four
-serial \numESevenLongMinutes\,min instances under the
-Section~\ref{s:simulation} burst channel at $p=30\%$, $\beta=80$\,s,
-stationary phase, run exclusively on the VM with load and steal time logged).
+E7 checks the two-stage machine on the real \RP{} 0.2.3 binary, not the model's
+rate: both peers are configured two-sided, but the real daemons run independent
+state machines and can initiate concurrently under loss, a path the model
+suppresses. A userspace relay in a third namespace carries the \RP{} UDP/9999
+path (\WG{} stays on a direct veth), classifies each datagram by its plaintext
+type byte, forwards with $0.5$\,s one-way delay and logs every decision. Both
+peers have an endpoint; until the first shared \OSK{} the relay drops
+$B\!\to\!A$ \code{InitHello} silently (startup stagger), making only the first
+handshake single-initiated. Daemons run at \code{Verbose} with
+\code{RUST\_LOG=info}. Arms: clean (two handshakes, \numESevenCleanRuns{}
+runs), targeted (first occurrence of one type dropped, \numESevenTargetedRuns{}
+runs per type), and long (four serial \numESevenLongMinutes\,min instances at
+$p=30\%$, $\beta=80$\,s, stationary phase, on the exclusive VM with load and
+steal time logged).
 
+\emph{Clean and targeted.} The first handshake carried \numESevenCleanPkts{}
+transmissions (\numESevenCleanEach{} per type) in every clean run, the second
+\numESevenCleanSecondMin--\numESevenCleanSecondMax{}; B completions were
+\numESevenCleanInterval\,s apart
+(\numESevenCleanIntervalMin--\numESevenCleanIntervalMax\,s) and B initiated the
+second handshake in every run, as the $120/130$\,s offset predicts. Dropping the
+first occurrence of each type (\numESevenTargetedRuns{} runs per type) recovered
+in \numESevenTargetedRecovered/\numESevenTargetedTotal{} runs with one
+\code{Exchanged} record per side and equal final PSK fingerprints. Retry gaps
+match Table~\ref{tab:loss}: \code{InitHello}
+\numESevenHelloRetryMin--\numESevenHelloRetryMax\,s; \code{RespHello}
+\numESevenRespRetryMin--\numESevenRespRetryMax\,s after the drop, again a
+response to an \code{InitHello} retransmission ($0.50$--$0.51$\,s after one),
+not a responder timer; \code{InitConf}
+\numESevenConfRetryMin--\numESevenConfRetryMax\,s; \code{EmptyData} drew a
+duplicate ack \numESevenEmptyAckMin--\numESevenEmptyAckMax\,s later and the next
+\code{InitConf} \numESevenEmptyRetryMin--\numESevenEmptyRetryMax\,s after the
+drop.
 
-\emph{Clean and targeted.} With no loss the first handshake carried
-\numESevenCleanPkts{} transmissions (\numESevenCleanEach{} of each type) in all
-\numESevenCleanRuns{} runs (the $0.25$--$0.5$\,s retransmission timers fire
-before the $1.0$\,s relay round trip); the second carried
-\numESevenCleanSecondMin--\numESevenCleanSecondMax{} (\numESevenCleanSecondLong{}
-runs had one extra retransmission pair).
-The two completions were \numESevenCleanInterval\,s apart
-(\numESevenCleanIntervalMin--\numESevenCleanIntervalMax\,s over the runs) and
-the second handshake was initiated by \numESevenCleanSecondByB{} in every run,
-as the two-sided model predicts (cycle $121.5$\,s, retry window $60$\,s).
-Dropping the first occurrence of each type (\numESevenTargetedRuns{} runs per
-type) recovered in \numESevenTargetedRecovered/\numESevenTargetedTotal{} runs
-with one \code{Exchanged} record per side (no second \OSK{} write) and equal
-final PSK fingerprints: after a lost \code{InitHello} the next \code{InitHello}
-came \numESevenHelloRetryMin--\numESevenHelloRetryMax\,s later; after a lost
-\code{RespHello} the next \code{RespHello} followed
-\numESevenRespRetryMin--\numESevenRespRetryMax\,s after the drop and was again
-a response to an \code{InitHello} retransmission ($0.50$--$0.51$\,s after
-one), not a timer of the responder's own; a lost \code{InitConf} was
-retransmitted after \numESevenConfRetryMin--\numESevenConfRetryMax\,s; a lost
-\code{EmptyData} drew a duplicate \code{EmptyData}
-\numESevenEmptyAckMin--\numESevenEmptyAckMax\,s later and the next
-\code{InitConf} retransmission \numESevenEmptyRetryMin--\numESevenEmptyRetryMax\,s
-after the drop. These match the source order in Table~\ref{tab:loss}.
+\emph{Long loss.} Treating every B \code{Exchanged} line as a boundary gives
+\numESevenRawCycles{} cycles across the four runs; \numESevenPseudoRemoved{} are duplicate B
+completions logged within \numESevenPseudoMax\,s in one concurrent completion,
+carrying no erasure. Merging B completions within \numESevenMergeGap\,s leaves
+\numESevenLongCycles{} cycles (\numESevenLongClosedCycles{} closed,
+\numESevenOpenTailCycles{} open tails, \numESevenOpenTailErased{} erased):
+\numESevenLongErased{} erased cycles (\numESevenLongEraseEvents{} events),
+\numESevenLongRatePct\%, per-instance \numESevenPerInstList{}
+(\numESevenPerInstRateMinPct--\numESevenPerInstRateMaxPct\%). A four-instance
+cluster bootstrap (2{,}000 resamples; \numESevenClusterDistinct{} distinct
+resampled ratios) gives \numESevenLongRateLo--\numESevenLongRateHi\%; it is
+discrete and indicative only, not a 95\% coverage claim or a deployment rate.
 
-\emph{Long loss.} Across \numESevenInstances{} serial \numESevenLongMinutes\,min
-runs the daemons completed \numESevenLongCycles{} cycles
-(\numESevenLongClosedCycles{} closed plus \numESevenOpenTailCycles{} open tail
-cycles, \numESevenOpenTailErased{} of them erased);
-\numESevenLongErased{} cycles contained at least one erasure
-(\numESevenLongEraseEvents{} erasure events), \numESevenLongRatePct\% with a
-cluster bootstrap $95\%$ interval over the four instances of
-\numESevenLongRateLo--\numESevenLongRateHi\% (per-instance rates
-\numESevenPerInstRateMinPct--\numESevenPerInstRateMaxPct\%). The matched
-two-sided model at the same $p$ and $\beta$ predicts \numBurstEightyRatePct\%
-(\numBurstEightyErased{} of \numBurstEightyCycles{} cycles); the
-single-initiator model arm predicts \numSingleInitBurstRatePct\%
-(\numSingleInitBurstErased/\numSingleInitBurstCycles, $50$\,s window), so the
-initiation regime is not interchangeable. The four instances ran serially on
-the exclusive VM; the largest 1-min load average was \numESevenLoadMax{} and
-the total steal-time change was \numESevenStealTicks{} ticks. Per cycle the
-relay saw \numESevenLongAttemptsPerCycle{} transmissions
-(\numESevenLongAttHello{} \code{InitHello}, \numESevenLongAttResp{}
-\code{RespHello}, \numESevenLongAttConf{} \code{InitConf},
-\numESevenLongAttEmpty{} \code{EmptyData}) against \numBurstEightyAttMean{} in
-the two-sided model (\numBurstEightyAttHello, \numBurstEightyAttResp,
-\numBurstEightyAttConf, \numBurstEightyAttEmpty): the three non-initiation
-messages match, while \code{InitHello} is higher because both peers may
-initiate under loss, a path the one-handshake model suppresses. The arm checks
-the shape and order of the fail-closed path on real daemons under one loss
-pattern, not a deployment rate.
+The binary did not stay in the model's one-handshake regime: of the cleaned
+cycles, \numESevenBothDirCycles{} had \code{InitHello} attempts in both
+directions, \numESevenAonlyCycles{} only $A\!\to\!B$, \numESevenBonlyCycles{}
+only $B\!\to\!A$, and \numESevenNoHelloCycles{} none. All
+\numESevenErasedBothDir{} erased cycles lie in the bidirectional class; none
+lie in the \numESevenSingleDirCycles{} single-direction cycles. Daemon logs hold \numESevenDaemonErrors{}
+protocol-error lines (\numESevenErrExpectedRespConf{} ``Expected RespConf, got
+RespHello'', \numESevenErrRespConfNoSession{} non-existent-session
+\code{RespConf}, \numESevenErrRespHelloNoSession{} non-existent-session
+\code{RespHello}) from duplicate retransmissions and crossed handshakes. Per
+cleaned cycle the relay saw \numESevenLongAttemptsPerCycle{} transmissions
+(\numESevenLongAttHello/\numESevenLongAttResp/\numESevenLongAttConf/\numESevenLongAttEmpty{}
+for \code{InitHello}/\code{RespHello}/\code{InitConf}/\code{EmptyData}) against
+\numBurstEightyAttMean{} in the model
+(\numBurstEightyAttHello/\numBurstEightyAttResp/\numBurstEightyAttConf/\numBurstEightyAttEmpty).
+The non-initiation counts agree within about $5\%$; \code{InitHello} is higher
+because both peers initiate, while the model suppresses
+\numBurstEightySuppressedMean{} candidate initiations per run in all
+\numBurstEightySuppressedRuns{} runs of that cell. For context the model gives
+\numBurstEightyRatePct\% (two-sided) and \numSingleInitBurstRatePct\%
+(single-initiator); E7's rate is close in aggregate but not a matched
+comparison, since every erased cycle is in a concurrency class absent from the
+model. E7 validates shape and order, not a rate; maximum 1-min load was
+\numESevenLoadMax, total steal change \numESevenStealTicks{} ticks.
 
 \subsection{E8: Restart and the Sessionless State}
 \label{s:exp-e8}
@@ -250,46 +256,46 @@ state-reachability observation, not a rate.
 \subsection{E9: A Reference Monitor and a Write-Outcome Patch}
 \label{s:exp-e9}
 
-E9 checks that the contract's observability clause can be implemented
-(Section~\ref{sec:discussion}). \emph{Patch.} A 40-line diff to pinned v0.2.3
-(\code{app\_server.rs}; artifact \code{patches/}) makes the detached write
-thread append one JSON line after \code{wg set} exits---timestamp, peer,
-reason (\code{exchanged}/\code{stale}), device and exit code---to the file
-named by \code{ROSENPASS\_WRITE\_LOG}; with the variable unset the binary
-behaves as released. This moves the record from the decision to the write
-outcome (Section~\ref{s:erasure}). \emph{Monitor.} A separate process
-(\code{experiments/refmon.py}) polls every \numENineInterval\,s the PSK
-fingerprints and handshake epochs of both namespaces and the daemon PIDs,
-tracks the last shared \OSK{} and the PID generation of each side, and raises
-alerts after grace periods: BOTH\_STOPPED (no daemon for
-\numENineStopGrace\,s while a PSK is configured), SESSIONLESS (a side
-restarted and no new shared PSK for \numENineRestartGrace\,s), PSK\_MISMATCH
-(both PSKs present and different for \numENineMismatchGrace\,s) and
-WRITE\_FAILED (a patched record with non-zero exit).
+E9 tests what parts of the observability clause can be built externally: a
+write-outcome patch and a precursor monitor, not a Definition~\ref{def:obs}(M)
+monitor for $\varphi_{\mathrm{old}}$. The 40-line patch (\code{app\_server.rs};
+\code{patches/}) appends a JSON line after \code{wg set} exits---timestamp,
+peer, reason, device, exit code---to \code{ROSENPASS\_WRITE\_LOG}; unset, the
+binary behaves as released. \code{refmon.py} polls every \numENineInterval\,s
+the PSK fingerprints, handshake epochs and daemon PIDs, keeps the last shared
+\OSK{} and PID generation, and raises BOTH\_STOPPED (no daemon for
+\numENineStopGrace\,s), SESSIONLESS (restart without a new shared PSK for
+\numENineRestartGrace\,s), PSK\_MISMATCH (different present PSKs for
+\numENineMismatchGrace\,s) and WRITE\_FAILED (patched non-zero exit).
 
-In the baseline of all \numENineBaselineRuns{} runs the patched daemons wrote
-one \code{exchanged} record per side with exit code 0
-(\numENineBaselineRecords{} records). After both daemons were killed, the
-monitor raised BOTH\_STOPPED \numENineBothDelay\,s after the kill, the tunnel
-forwarded (\numENineBothOk/\numENineBothPolls{} polls), the old shared \OSK{}
-reached age \numENineBothAge\,s at the end of the
-\numENineObserveS\,s observation and the daemon logs stayed
-\numENineBothLogs\,B; the patched binary wrote no record in this window,
-because no process was left to write one. After a single restart with $B$
-dead, the monitor raised SESSIONLESS \numENineSessDelay\,s after the restart
-(\numENineSessOk/\numENineSessPolls{} polls, old \OSK{} age
-\numENineSessAge\,s, \numENineSessLogs\,B logs, \numENineSessHello{}
-\code{InitHello} attempts by $A$). With $A$'s \code{wg0} deleted before its
-restart, the handshake completed and $A$'s write failed: the patched record
-has exit code \numENineFailExit{} for reason \code{exchanged}, the monitor
-raised WRITE\_FAILED \numENineFailDelay\,s after the record, $B$'s record
-shows exit 0, and $A$'s default log carries only the \code{wg} error line
-(\numENineFailLogA\,B; no peer, reason or exit code). The monitor detects the
-silent states of Section~\ref{s:frozen} with a bounded delay (grace plus one
-poll) but is incomplete: a shared \OSK{} that is old while both daemons run
-and writes succeed is invisible to it (the P2 domain), it needs both sides'
-fingerprints, and it cannot distinguish a manual PSK from an \RP{}-written
-one. One run per scenario.
+Baseline: \numENineBaselineRuns{} runs, \numENineBaselineRecords{} \code{exchanged}
+records, all exit 0. Both daemons killed: BOTH\_STOPPED +\numENineBothDelay\,s;
+\numENineBothOk/\numENineBothPolls{} polls; old \OSK{} age \numENineBothAge\,s
+at the end of the \numENineObserveS\,s window from the write records (the
+monitor's first-seen fingerprint gives \numENineBothAgeRefmon\,s; the
+handshake-epoch proxy overstates it at \numENineBothHsAge\,s);
+\numENineBothLogs\,B logs and no write record. Single restart, $B$ dead:
+SESSIONLESS +\numENineSessDelay\,s, \numENineSessOk/\numENineSessPolls{} polls,
+age \numENineSessAge\,s, \numENineSessLogs\,B logs, \numENineSessHello{}
+\code{InitHello} attempts by $A$. With $A$'s \code{wg0} deleted before restart,
+$A$'s write failed: exit \numENineFailExit, reason \code{exchanged},
+WRITE\_FAILED +\numENineFailDelay\,s, $B$'s record exit 0; $A$'s default log is
+\numENineFailLogA\,B in two lines (the \code{wg} error and an env\_logger ERROR
+with the wait status), with no peer or reason field.
+
+Two limits follow. BOTH\_STOPPED fires about \numENinePrecursorLead\,s before $\kappa>180$\,s
+holds and would also fire on a short stop that recovers; it is a precursor
+alert, not an (M) monitor for $\varphi_{\mathrm{old}}$. In the failed-write run
+the observation lasted only \numENineFailObsS\,s and $\kappa$ was
+\numENineFalseSessAge\,s when SESSIONLESS also fired
+\numENineFalseSessDelay\,s after the restart---a false alarm under
+Definition~\ref{def:obs}(M)'s ``never held'' clause, because $A$ had no
+\code{wg0} (no PSK fingerprint) and no new shared value could appear. The
+monitor keeps the first-seen time of the current shared fingerprint
+(\code{since\_change}); a continuously running instance could estimate $\kappa$
+within poll plus write delay and add an age rule, but E9 did not exercise one
+and soundness needs provenance and continuous history
+(Section~\ref{s:prototype}). One run per scenario.
 
 \input{tables/tab_experiments}
 
@@ -298,6 +304,8 @@ many such intervals a day holds. E4's window was created with \code{netem}, so
 it bounds the cost of a lost handshake, not its frequency; E5 is a
 micro-benchmark, not a rotation frequency; E6 and E8 show the both-stopped and
 sessionless states are reachable, not how often a deployment enters them; E7
-checks the real binary behind a relay on one host, not a deployment channel;
-E9 shows that the observability clause is implementable and flags the silent
-states from outside, without measuring $\kappa$ while the system is healthy.
+checks the real binary behind a relay on one host, and its concurrent initiation
+is not in the model, so it validates order rather than a rate; E9 shows a
+write-outcome patch and precursor alerting are implementable from outside, not
+that $\varphi_{\mathrm{old}}$ is (M)-observable or that $\kappa$ is measurable
+from built-in surfaces.

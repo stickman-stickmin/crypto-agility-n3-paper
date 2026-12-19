@@ -20,7 +20,15 @@
    "04c8a133d5f35914"
   ],
   "psk_unchanged": true,
+  "old_hs_age_end_s": 213.725,
   "old_psk_age_end_s": 213.725,
+  "old_shared_write_times": [
+   1797682030.629,
+   1797682031.2
+  ],
+  "old_shared_age_writes_end_s": 211.096,
+  "shared_first_seen_t": 1797682031.422877,
+  "old_shared_age_refmon_end_s": 210.302,
   "daemon_log_bytes": [
    0,
    0
@@ -52,6 +60,8 @@
   "alert_since": 1797682031.946358,
   "alert_delay_s": 10.349,
   "alert_detail": "both daemon sets empty, configured PSK fingerprint 04c8a133d5f35914",
+  "old_shared_age_at_alert_s": 11.443,
+  "precursor_lead_s": 168.6,
   "baseline_writes": {
    "a": [
     {
@@ -96,7 +106,15 @@
    "04ba8f997f3eb08e"
   ],
   "psk_unchanged": true,
+  "old_hs_age_end_s": 213.725,
   "old_psk_age_end_s": 213.725,
+  "old_shared_write_times": [
+   1797682244.547,
+   1797682245.052
+  ],
+  "old_shared_age_writes_end_s": 211.178,
+  "shared_first_seen_t": 1797682245.326149,
+  "old_shared_age_refmon_end_s": 210.398,
   "daemon_log_bytes": [
    0,
    0
@@ -173,7 +191,15 @@
   "fp_base": "867ee052505fd2ae",
   "final_fp": null,
   "psk_unchanged": true,
+  "old_hs_age_end_s": 16.182,
   "old_psk_age_end_s": 16.182,
+  "old_shared_write_times": [
+   1797682459.669,
+   1797682460.175
+  ],
+  "old_shared_age_writes_end_s": 13.513,
+  "shared_first_seen_t": 1797682460.446363,
+  "old_shared_age_refmon_end_s": 12.735,
   "daemon_log_bytes": [
    153,
    0
@@ -213,6 +239,17 @@
   "alert_raised_t": 1797682462.54192,
   "alert_delay_s": 0.33,
   "alert_detail": "exit_code=1 reason=exchanged dev=wg0",
+  "n_sessionless_alerts": 1,
+  "sessionless_alert": {
+   "side": "a",
+   "since": 1797682461.503467,
+   "raised_t": 1797682472.510476,
+   "cleared_t": 1797682473.561511,
+   "duration_s": 12.058
+  },
+  "sessionless_alert_delay_s": 11.329,
+  "old_shared_age_at_sessionless_alert_s": 12.841,
+  "sessionless_false_alarm": true,
   "writes_a": [
    {
     "t": 1797682459.669,

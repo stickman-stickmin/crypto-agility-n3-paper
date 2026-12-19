@@ -89,17 +89,20 @@ scenarios (about 8 min total), collecting `/root/e9-out/*` into
 - **E1, E4, E5** run no Rosenpass daemon; they manipulate WireGuard / `wg set`
   directly. Only E2, E3, E6, E8 and E9 can speak to the daemon-log claim.
 - **E2, E3, E6** use a **single-initiator** Rosenpass configuration: B has no
-  endpoint, only A initiates. This avoids simultaneous initiation; it is not a
-  two-initiator test. They run the daemons at `verbosity = "Quiet"` (the
-  default emitted by `rosenpass gen-config`) with no outfile and no
-  `exchange_command` override.
+  initial endpoint. The missing endpoint alone would not lock B out (after an
+  exchange `current_endpoint` is learned for both roles), but B's startup
+  initiation request sets `initiation_requested`, cleared only by
+  `InitiatorHandshake::insert`, so B never sends `InitHello`; only A initiates
+  and this avoids simultaneous initiation. They run the daemons at
+  `verbosity = "Quiet"` (the default emitted by `rosenpass gen-config`) with no
+  outfile and no `exchange_command` override.
 - **E7** runs the real daemons at `Verbose` with `RUST_LOG=info` as
   instrumentation (not the default-verbosity claim) and uses the **two-sided**
-  configuration (both peers have endpoints), matching the model's role
-  alternation; the relay drops B->A `InitHello` until the first shared OSK is
-  observed (startup stagger), so the first handshake is single-initiated and
-  the 120/130 s offset then alternates the initiator. Clean, targeted and long
-  runs are two-sided; `--single-initiator` keeps the legacy one-sided mode.
+  configuration (both peers have endpoints). The relay drops B->A `InitHello`
+  until the first shared OSK is observed (startup stagger), so only the first
+  handshake is single-initiated; thereafter both peers can initiate and do so
+  concurrently under loss, a path the model suppresses. Clean, targeted and
+  long runs are two-sided; `--single-initiator` keeps the legacy one-sided mode.
 - **E8** uses the two-sided configuration, default `Quiet` verbosity, no
   `outfile`. In scenario (a) both daemons are SIGKILLed and restarted together
   while the relay drops all RP datagrams for 480 s, so both sessionless peers
@@ -150,12 +153,17 @@ intervals should be read with its block-to-block spread. The full limitations an
 Limitations section. E7 adds a userspace relay (fixed 0.5 s delay, two-sided
 configuration with startup stagger, Verbose instrumentation), four serial long
 burst runs and five repeats per targeted loss position; it checks retransmission
-order and the erasure path in the model's two-sided regime, not a deployment
-erasure rate. E8 is one run per scenario (state reachability, not a rate) and
-does not bound timing-dependent crossed exchanges after a simultaneous restart.
-E9 is one run per scenario: the alert delays include the 0.5 s poll and the
-grace periods; the monitor reads only PSK fingerprints, handshake epochs and
-daemon PIDs (not OSK installation time), so a shared old OSK while both daemons
-run and writes succeed is outside its view; the write-outcome patch records
-completed `wg set` calls only, and records nothing in the both-stopped and
-sessionless windows because no daemon is running to write them.
+order and the erasure path, and shows concurrent initiation under loss (every
+erased cycle lies in a dual-initiation cycle), so it is not a matched model rate
+or a deployment erasure rate. E8 is one run per scenario (state reachability,
+not a rate) and does not bound timing-dependent crossed exchanges after a
+simultaneous restart. E9 is one run per scenario: the alert delays include the
+0.5 s poll and the grace periods; the monitor is a precursor detector, not a
+Definition 1(M) monitor for kappa>B2, and its failed-write run also produced a
+false SESSIONLESS alert (A had no `wg0`). It reads PSK fingerprints, handshake
+epochs and daemon PIDs; it keeps `since_change` (first-seen time of the current
+shared fingerprint), so a continuously running instance could estimate kappa
+within poll+D under provenance and cold-start assumptions, but E9 did not
+exercise an age rule. The write-outcome patch records completed `wg set` calls
+only, and records nothing in the both-stopped and sessionless windows because
+no daemon is running to write them.

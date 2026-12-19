@@ -28,6 +28,6 @@ $p$ (\%) & cycles & erased & runs & rate (\%) [95\% CI] & mean $W$ (s) & $p_{95}
 \end{tabular}
 \par\vspace{2pt}
 \begin{minipage}{\linewidth}\scriptsize
-$^{\dagger}$Zero cells ($p=0,5,10\%$): 0 erased cycles in \numZeroRuns\ runs (\numZeroCycles\ cycles each). The exact one-sided 95\% upper bound on the per-run probability of any erasure is $1-0.05^{1/R}=$ \numZeroRunUpperPct\% ($R=1{,}000$). A naive two-sided cycle-level Wilson limit (\numNaiveCycleUpperPct\%) treats the cycles as independent and understates that bound by \numZeroNaiveFactor$\times$; comparison only.
+$^{\dagger}$Zero cells ($p=0,5,10\%$): 0 erased cycles in \numZeroRuns\ runs (\numZeroCycles\ cycles each). The exact one-sided 95\% upper bound on the per-run probability of any erasure is $1-0.05^{1/R}=$ \numZeroRunUpperPct\% ($R=1{,}000$). A two-sided cycle-level Wilson limit (\numZeroNaiveCycleUpperPct\%) is not a run-level statement: folded to a run under independence it is \numZeroWilsonRunEquivPct\% (about \numZeroWilsonRatio$\times$ the exact run-level bound, slightly conservative); the exact bound corresponds to about \numZeroCycleEquivPct\% per cycle.
 \end{minipage}
 \end{table*}
