@@ -10,7 +10,7 @@ kernel ranges are from Linux 6.8 (\code{drivers/net/wireguard/}).}
 \toprule
 \# & Behaviour & Location & Observation \\
 \midrule
-1 & KEMs, chained absorption, OSK extraction & \code{pqkem.rs} L70--74, L139--142; \code{protocol.rs} L1246--1254, L1427, L1496, L1499; \code{labeled\_prf.rs} L46--48; \code{protocol.rs} L1397 & Static leg is Classic McEliece--460896, ephemeral leg Kyber-512; each encaps adds pk, shared secret and ciphertext; the OSK is a labelled one-HMAC leaf. \\
+1 & KEMs, chained absorption, OSK extraction & \code{pqkem.rs} L70--74, L139--142; \code{protocol.rs} L1246--1254, L1427, L1496, L1499; \code{labeled\_prf.rs} L46--48; \code{protocol.rs} L1397 & Both static legs are Classic McEliece--460896 and the ephemeral leg is Kyber-512 (\code{StaticKEM} $\to$ \code{EphemeralKEM} $\to$ \code{StaticKEM}); each encaps adds pk, shared secret and ciphertext; the OSK is a labelled one-HMAC leaf. \\
 2 & Static \RP{} PSK enters after the first McEliece secret & L1437--1439, L1481--1482 & The PSK hedge depends on whether $\sigma_1$ is known (supplementary Appendix~A). \\
 3 & Role-specific retirement and rejection & L108--110, L644--682 & Responder retires at $120$\,s, initiator at $130$\,s; session and handshake die at $180$\,s. \\
 4 & Erasure on session death & L1074--1078; \code{app\_server.rs} L539--540 & Session deleted, then \code{output\_key(peer, Stale, \&SymKey::random())}; each peer draws its own value; no branch reinstates the old PSK. \\

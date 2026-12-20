@@ -1,26 +1,25 @@
 \begin{abstract}
 Post-quantum migration makes key rotation a runtime property: a deployed system
-must replace key material on schedule, and an operator must be able to tell when
-replacement stops. We study key-refresh agility for \WG{} with \RP{} v0.2.3 at
-a pinned commit. Separating the \RP{} output session key (\OSK), the configured
-\WG{} pre-shared key (PSK) and the kernel transport keypair yields three
-corrections to a natural reading. Erasure is fail-closed only on successful
-writes and acts on the PSK, not the data plane: the installed keypair carries
-traffic until \WG{}'s $180$\,s rejection deadline. The keypair age is bounded,
-but the \OSK{} and composition ages are not: when both daemons stop, or a
-daemon restarts and cannot complete a fresh handshake, the last shared \OSK{}
-stays configured and both ages grow without bound while the tunnel forwards.
-The retransmission machine is not per-stage: only \code{InitHello} and
-\code{InitConf} are stored; a lost \code{RespHello} is recovered by the next
-\code{InitHello} without resetting its backoff. A source-derived abstract model
-gives event-order costs, with absolute rates labelled as model results. Nine single-host experiments (E1--E9) probe interval order, retransmission,
-erasure and the unobserved restart window; E7 (logged loss) confirms
-retransmission order and the erasure path but not the model's rate, because
-real daemons also initiate concurrently under loss. An external monitor and a
-write-outcome patch (E9) record failed writes and flag the precursor silent
-states after one grace period plus detection latency (\numENineBothDelay--\numENineSessDelay\,s), but the
-monitor is not sound for the age predicate and raised a false SESSIONLESS
-alert. The implementation fails composition-boundedness once daemons can stop
-or restart or writes can fail, and fails observability: no built-in surface
-reports the composition age or proves \OSK{} provenance.
+must replace key material on schedule and be able to tell when replacement
+stops. We study key-refresh agility for \WG{} with \RP{} v0.2.3. Separating
+the \RP{} output session key (\OSK), the configured \WG{} pre-shared key (PSK)
+and the kernel transport keypair yields three corrections to the natural
+reading that erasure stops the tunnel, that a running daemon bounds freshness,
+and that retransmission is per-stage. Erasure is fail-closed only on
+successful writes and acts on the PSK, not the data plane: the installed
+keypair carries traffic until \WG{}'s $180$\,s rejection deadline. The keypair
+age is bounded, but the \OSK{} and composition ages are not: when both daemons
+stop, or a restart leaves neither peer with a session and no fresh handshake
+completes, the last shared \OSK{} stays configured and both ages grow without
+bound while the tunnel forwards. Only \code{InitHello} and \code{InitConf} are
+stored; a lost \code{RespHello} is recovered by the next \code{InitHello}
+without resetting its backoff. A source-derived model gives comparative
+erasure rates and window/order statistics under stated loss models. Nine
+single-host experiments: E1--E8 probe interval order, retransmission, erasure
+and the restart window; E9 shows an external monitor and a write-outcome
+patch; the monitor flags precursor states after one grace period plus detection
+latency (\numENineBothDelay--\numENineSessDelay\,s), though not sound for the
+age predicate and with one false SESSIONLESS alert. The implementation provides no composition bound once daemons stop or restart or
+writes fail, and fails built-in observability: no built-in surface reports the
+composition age or attests \OSK{} provenance.
 \end{abstract}

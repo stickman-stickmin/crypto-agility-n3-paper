@@ -69,16 +69,15 @@ model-form uncertainty; Section~\ref{s:validity} addresses that.
 \label{s:trajectory}
 
 Before running the scan we check the message machine itself.
-\code{data/test\_semantics.py} drives the same state machine through a scripted
-zero-latency channel and asserts the send sequence for each loss position:
-all-delivered; first-copy, repeated and until-death losses of \code{InitHello},
-\code{RespHello}, \code{InitConf} and \code{EmptyData}; a mixed case; and a
-single-initiator case. It also asserts the loss semantics of Table~\ref{tab:loss}
-(no responder \code{RespHello} timer, continued \code{InitHello} backoff,
-\code{InitConf} index restart, duplicate \code{InitConf} re-sending
-\code{EmptyData} without a second \OSK{} write, \code{EmptyData} recovered by
-an \code{InitConf} retransmission). All 60 checks pass. They check our encoding of the source, not the Rust code: they are
-the trajectory analogue of the sensitivity matrix in supplementary Appendix~A.
+\code{data/test\_semantics.py} drives the state machine through a scripted
+zero-latency channel and asserts the send sequence for each loss position
+(all-delivered; first-copy, repeated and until-death losses of each message; a
+mixed case; a single-initiator case) and the loss semantics of
+Table~\ref{tab:loss} (no responder timer, continued \code{InitHello} backoff,
+\code{InitConf} index restart, duplicate \code{InitConf} re-ack without a
+second write, \code{EmptyData} recovered by \code{InitConf}). All 60 checks
+pass; they check our encoding of the source, not the Rust code, and are the
+trajectory analogue of Appendix~A's sensitivity matrix.
 
 \subsection{Scenario A: Independent Loss, Bursts, and Phase}
 \label{s:scenario-a}
@@ -110,10 +109,10 @@ of any erasure is \numThirtyRunUpperPct\%. The fail-closed path is reachable,
 just rare. At $0$, $5$ and $10\%$ no erasure occurred in \numZeroCycles{} cycles
 per level (0 of \numZeroRuns{} runs); the exact one-sided $95\%$ run-level upper
 bound is \numZeroRunUpperPct\%. A cycle-level Wilson limit on the same zeros is
-\numZeroNaiveCycleUpperPct\% per cycle; folded to a run under independence it
-is \numZeroWilsonRunEquivPct\% per run, about \numZeroWilsonRatio$\times$ the
-exact bound, so it is slightly conservative here, not anti-conservative (the
-exact bound corresponds to \numZeroCycleEquivPct\% per cycle). These are upper
+\numZeroNaiveCycleUpperPct\% per cycle (the exact bound corresponds to
+\numZeroCycleEquivPct\% per cycle), or \numZeroWilsonRunEquivPct\% per run
+folded under independence, about \numZeroWilsonRatio$\times$ the exact bound and
+slightly conservative here. These are upper
 bounds, not unreachability: with finitely many retransmissions in a $60$\,s
 window the probability that all necessary transmissions fail is positive.
 At $40\%$ and $50\%$ the rate rises to \numFortyErased/\numFortyCycles{} and
@@ -128,15 +127,13 @@ length: \numBurstFiveErased/\numBurstFiveCycles{} at $5$\,s,
 \numBurstFortyErased/\numBurstFortyCycles{} at $40$\,s, and
 \numBurstEightyErased/\numBurstEightyCycles{} at $80$\,s; independent $30\%$
 loss sits near $\beta=5$\,s. The initiation regime is part of the comparison: a
-single-initiator arm (only $A$ initiates, $130$\,s retirement, $50$\,s retry
-window, cycle \numSingleInitPZeroPeriod\,s at $p=0$) gives
+single-initiator arm ($130$\,s retirement, $50$\,s retry window) gives
 \numSingleInitBurstErased/\numSingleInitBurstCycles{} (\numSingleInitBurstRatePct\%,
 cluster 95\% CI \numSingleInitBurstRateLo--\numSingleInitBurstRateHi) in the
 same $p=30\%$, $\beta=80$\,s, stationary cell, against
 \numBurstEightyErased/\numBurstEightyCycles{} for the two-sided role
-alternation. E7 uses the two-sided configuration, but its real daemons can
-initiate concurrently under loss---a path this model suppresses---so E7 is a
-mechanism/order check, not a matched test of either arm. The mechanism is not only
+alternation. E7 is a mechanism/order check, not a matched test of either arm
+(Section~\ref{s:exp-e7}). The mechanism is not only
 \code{InitHello} starvation: with message latency, handshake messages are sent
 at different instants and a burst boundary can separate them. In the $30\%$,
 $\beta=10$\,s cell the mean transmissions per cycle were \numBurstTenAttHello{}
@@ -166,8 +163,7 @@ configuration because \WG{} bounds that age itself.
 \emph{Baseline and decision points.} In the baseline a pair goes through
 \numBaseDecisionPoints{} changes in $24$\,h (\numBasePskWrites{} PSK writes,
 \numBaseKpReplacements{} keypair replacements); the largest agreed \OSK{} age
-is \numBaseMaxKappaMin\,min. None produces a record in the production
-integration at default verbosity.
+is \numBaseMaxKappaMin\,min, and none produces a record at default verbosity.
 
 \emph{Never-negotiated peers: an input.} A pair that never completes a \RP{}
 handshake runs classic \WG{} for the whole run. At realised fractions of
@@ -204,15 +200,17 @@ time. With that caveat, $\kappa>180$\,s accumulates to
 \numPairKappaFive, \numPairKappaTwenty\ and \numPairKappaOne\,h per $24$\,h;
 the mean time with \emph{both} daemons stopped is \numPairFrozenFive,
 \numPairFrozenTwenty\ and \numPairFrozenOne\,h. The largest single agreed-\OSK{}
-age at the highest rate is \numPairMaxAgeOne\,min; at the end of a
-both-stopped interval it is the composition age, the larger per-peer \OSK{} age
-equals it, and neither fact is recorded anywhere. These $\kappa>\Btwo$ hours
+age at the highest rate is \numPairMaxAgeOne\,min, and neither it nor the
+equal per-peer age is recorded anywhere. These $\kappa>\Btwo$ hours
 include the \emph{sessionless} window after every restart: the model clears the
 session on crash/restart as the source does (\code{rp\_model.py}
 \code{\_crash\_peer}/\code{\_restart\_peer}), so the old \OSK{} stays until the
 first post-restart handshake; nominal latency is one handshake, while a blocked
-port or loss covering the handshake makes it unbounded. The model folds this
-window into $\kappa>\Btwo$ rather than tabulating it; E8
+port or loss covering the handshake makes it unbounded. The model keeps one
+handshake in flight ($A$ wins a tie); real crossed handshakes at a pair
+restart (E8) are not represented and under loss can delay recovery (E7), so
+the pair-crash rows may understate the window. The model folds this window
+into $\kappa>\Btwo$ rather than tabulating it; E8
 (Section~\ref{s:exp-e8}) observes the state directly. A host reboot would drop
 both keypairs and turn this into an outage.
 
@@ -246,9 +244,14 @@ the one-peer $0.20$\,h$^{-1}$ configuration at $(D,f)=(0,0)$, $(0,0.01)$ and
 $(0.5\,\mathrm{s},0.01)$, plus a reorder-focused setting; a no-failure
 $D=0.5$\,s arm changes almost nothing (crash-ind down \numWriteDelayCrashDown\,h,
 stuck \numWriteDelayCrashStuck\,h) and is omitted. A failed write leaves
-the previous value; two failed writes can leave both peers on a matching old
-value so the composition ages silently---the second failure route for P2, with
-bound $180\,\mathrm{s}+D$. Write failure dominates: at one-percent per-write
+the previous value. When both writes of a refresh fail, both peers stay on the
+matching old value: the new session retires at $+120$\,s and triggers another
+refresh before its death at $+180$\,s, so the old value survives to the next
+completed refresh (about $+243$\,s) or, if that fails, to session death (about
+$+301.5$\,s), and $\kappa$ exceeds $\Btwo$ by up to about one refresh period
+(max $\kappa$ \numWriteFailBaseMaxKappa\,s at $f=0.01$ in the baseline
+arm)---the second failure route for P2. Failed erasure writes at both peers
+leave the old value longer still. Write failure dominates: at one-percent per-write
 failure the baseline acquires \numWriteFailBaseStuck\,h of stuck mismatch and
 \numWriteFailBaseDown\,h of down time per $24$\,h, and the crash-ind-0.20/h
 configuration \numWriteFailCrashStuck\,h and \numWriteFailCrashDown\,h.
@@ -261,13 +264,10 @@ measured distribution.
 \subsection{Model Validity: What a Coarser Reading Would Have Said}
 \label{s:validity}
 
-The absolute rates here are model results. Section~\ref{s:exp-e7} checks the
-two-stage machine, retransmission order and erasure path on the real binary,
-and Section~\ref{s:exp-e8} observes the sessionless restart state directly.
-Neither is a matched rate check or deployment measurement: real two-sided
-daemons also initiate concurrently under loss, a path the one-handshake model
-suppresses, so the counts remain model-derived and relative comparisons are
-more robust. Three readings are compared: the source-derived arm; the \emph{perstage}
+The absolute rates here are model results; E7 and E8 check mechanism and state
+reachability, not a matched rate (Sections~\ref{s:exp-e7},~\ref{s:exp-e8}), so
+counts remain model-derived and relative comparisons more robust. Three
+readings are compared: the source-derived arm; the \emph{perstage}
 arm, in which the responder keeps its own timer and retransmits \code{RespHello};
 and the \emph{epoch} arm, which treats one attempt as three messages with joint
 success probability $(1-p)^3$ and lets the retransmission index grow
@@ -282,9 +282,11 @@ directions. The perstage arm understates the rate about
 \numPerstageFactorFifty$\times$ at $50\%$ and reports zero through $40\%$; the
 epoch arm overstates it about \numEpochFactorThirty$\times$ at $30\%$ and
 \numEpochFactorFifty$\times$ at $50\%$, because it discards the progress of a
-partly delivered handshake. The source-derived arm lies between them: an erasure
-rate for this design is not a property of the protocol species until the
-retransmission semantics and the temporal correlation of loss are fixed.
+partly delivered handshake. Bracketing is not validation: it shows that a
+coarser reading moves the rate by more than an order of magnitude; the only
+external check is E7, an order/mechanism check, not a matched rate test. An
+erasure rate for this design is not a property of the protocol species until
+the retransmission semantics and the temporal correlation of loss are fixed.
 
 A latency scan at $p=30\%$ gives independent erased/cycles \numLatencyZeroErased,
 \numLatencyQuarterErased, \numLatencyHalfErased{} and \numLatencyOneErased\ at

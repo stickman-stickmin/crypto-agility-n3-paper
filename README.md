@@ -35,14 +35,17 @@ and can an operator tell from outside when freshness stops?**
 - **Fail-closed acts on the PSK, not the data plane.** A successful erasure
   write replaces the PSK with a random value but does not invalidate the
   installed keypair. The tunnel keeps forwarding until the keypair reaches
-  WireGuard's 180 s rejection deadline; the outage therefore arrives one
-  keypair lifetime after the erasure decision.
+  WireGuard's 180 s rejection deadline, so the outage arrives 0–180 s after the
+  erasure decision (120.7–122.9 s after erasure in E2, 122.0–122.2 s in E3).
 - **The composition age is not bounded by process liveness alone.** While both
-  daemons stay alive, every write succeeds, is applied in issue order and
-  within delay `D`, the composition age is bounded by `180 s + D` (P2; proof
-  sketch in Section III-F). The bound fails when both daemons stop, when a
-  restart leaves a **sessionless** daemon with no session and no erasure timer,
-  or when writes fail or are overtaken.
+  daemons stay alive, every write succeeds, is applied in per-writer issue
+  order and within delay `D`, the composition age is bounded by `180 s + D`
+  (P2; proof sketch in Section III-F). The bound does not hold once both
+  daemons stop, when a restart leaves neither peer with a session (the
+  **sessionless** state: no session, no erasure timer), or when writes fail or
+  are overtaken (when both writes of a refresh fail, the old shared OSK stays
+  until the next refresh; max `κ` 243.5 s at `f = 0.01` in the model baseline
+  arm).
 - **Retransmission is a two-stage machine, not a per-stage one.** Only
   `InitHello` and `InitConf` are stored for retransmission; `RespHello` and
   `EmptyData` are not. A lost `RespHello` is recovered by the next
@@ -58,12 +61,16 @@ and can an operator tell from outside when freshness stops?**
   itself.** E9 shows that a write-outcome patch records failed `wg set` calls
   and that an external monitor flags the both-stopped and sessionless precursor
   states after one grace period plus detection latency (10.3–10.6 s). The
-  monitor is not a sound Definition 1(M) monitor for `κ > B2`: it fires about
-  169 s before `κ > 180 s` and produced a false `SESSIONLESS` alert in the
-  failed-write run when `κ ≈ 12.8 s`. Its `since_change` field allows a
-  continuously running monitor to estimate `κ` from the first-seen shared
-  fingerprint within poll plus write delay, but only under provenance and
-  cold-start assumptions; E9 did not exercise an age rule.
+  monitor is not a sound Definition 1(M) monitor for `κ > B2`: in E9's run it
+  fires about 169 s before `κ > 180 s` (the old OSK was ~1 s old at the kill;
+  generally the lead is 180 − (age at stop) − grace seconds) and produced a
+  false `SESSIONLESS` alert in the failed-write run when `κ ≈ 12.8 s` (A was
+  not sessionless: its handshake completed and its write failed). Its
+  `since_change` field allows a continuously running monitor to estimate `κ`
+  from the first-seen shared fingerprint within poll plus write delay, but only
+  under provenance and cold-start assumptions; E9 did not exercise an age rule.
+  P4 scores built-in surfaces only; such an external history-keeping monitor is
+  discussed in Section VI-B, not scored.
 
 ## What this revision corrects (v11)
 
@@ -111,7 +118,7 @@ the real Rosenpass v0.2.3 binary.
 | E6 | Stop both daemons | Tunnel forwards 480.4 s; PSKs unchanged; old OSK age 483.5 s; 0 B logs |
 | E7 | Real daemon under logged packet loss | Clean/targeted validate two-stage order; long runs: 18/135 = 13.33% erased cycles (after 10 s completion merge), all in dual-initiation cycles; not a matched rate test |
 | E8 | Restart into the sessionless state | Both restarted + 480 s block: tunnel forwards, old shared OSK ages, 0 B logs; release converges in 3.31 s; single restart does not erase in 480 s |
-| E9 | External monitor + write-outcome patch | Precursor alerts at +10.3 s / +10.6 s; failed `wg set` recorded exit 1 and alerted in 0.33 s; false `SESSIONLESS` at +11.3 s in the failed-write run (`κ ≈ 12.8 s`) |
+| E9 | External monitor + write-outcome patch | Precursor alerts at +10.3 s / +10.6 s; failed `wg set` recorded exit 1 and alerted in 0.33 s; false `SESSIONLESS` at +11.3 s in the failed-write run (`κ ≈ 12.8 s`, A's handshake completed and its write failed) |
 
 ## Repository layout
 

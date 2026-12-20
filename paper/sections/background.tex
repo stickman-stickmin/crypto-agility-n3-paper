@@ -21,7 +21,7 @@ configured, enters the same chain (\code{protocol.rs} L1439, L1482); unlike the
 \WG{} PSK, it does not change at runtime.
 
 Three objects must be kept apart. The \OSK{} is what a completed \RP{}
-handshake derives---the value \RP{} is responsible for refreshing. The
+handshake derives, the value \RP{} refreshes. The
 \emph{configured PSK} is one \WG{} peer entry's \code{preshared-key} field,
 written by \RP{} through \code{wg set \dots\ preshared-key} and never read back
 (\code{app\_server.rs} L628--638); it can also be written by hand. The
@@ -34,29 +34,26 @@ handshake fail.
 
 \subsection{Two Clocks, Three Ages, and One Pair}
 
-Two independent clocks govern a protected tunnel.
-
 The \RP{} clock runs per session and per peer. A session created at
 $t_0$ is \emph{young} until its retirement deadline $t_0+\Treq(r)$, where
 $\Treq(r)\in\{120,130\}$\,s depends on the role $r$ the peer played, and
 \emph{dead} at $t_0+\Trej$ with $\Trej=180$\,s (\code{protocol.rs}
 L663--682). Retirement is when the peer requests a new handshake; death is
 when the session is deleted and a random PSK is written (\code{protocol.rs}
-L1074--1078; \code{app\_server.rs} L539--540). The two roles are offset by
-$10$\,s so that the responder retires first and initiates the next handshake;
-the offset produces the role alternation the source comment describes
-(L664--669).
+L1074--1078; \code{app\_server.rs} L539--540). The $10$\,s role offset lets
+the responder retire first and initiate the next handshake, producing the role
+alternation of the source comment (L664--669).
 
 The \WG{} clock runs per keypair, inside the kernel, and does not depend
 on \RP{}. A keypair stops being usable at its rejection deadline whether or not
 \RP{} runs, and a new keypair is derived from whatever PSK is configured at that
-moment. The kernel keeps the material after rejection until a later zeroing
-pass; ``rejected'' means ``not used for new packets''.
+moment.
 
 Let $t_A$ and $t_B$ be the times at which the current configured PSK values
-were installed on peers $A$ and $B$. The \emph{keypair age} $\alpha_{\KP}(t)$
-is the time since the installed keypair was created; it is bounded by
-$\Trej=180$\,s at every instant. The \OSK{} age of peer $i$ is
+were installed on peers $A$ and $B$. The \emph{usable keypair age}
+$\alpha_{\KP}(t)$ is the time since the installed keypair was created; it is
+bounded by $\Trej=180$\,s, after which the material lingers until zeroing
+($540$\,s) but carries no new traffic. The \OSK{} age of peer $i$ is
 $\alpha_i(t)=t-t_i$ while its configured value is an \OSK{} (not a random
 erasure value, not a manually configured key). The \emph{composition age}
 $\kappa(t)=t-\min(t_A,t_B)$ is defined only while the two configured values
@@ -68,35 +65,36 @@ timer inside \WG{} bounds it, because \WG{} cannot tell a PSK written two
 minutes ago from one written last week.
 
 While \emph{both} daemons stay alive continuously from the installation of the
-current shared \OSK{} and writes succeed, are applied in order and within $D$,
-$\kappa(t)\le\Trej+D$; if one daemon stops while the survivor holds a session,
+current shared \OSK{} and writes succeed, are applied in per-writer order and
+within $D$, $\kappa(t)\le\Trej+D$; if one daemon stops while the survivor holds
+a session,
 the survivor erases within $\Trej$, ends agreement, and causes an outage within
 one further keypair lifetime; if \emph{both} stop, both keep the same last
 \OSK{} and both \OSK{} ages and $\kappa$ grow without bound while traffic or a
-keepalive keeps the tunnel up. Failed or overtaken writes are a second route to
-an unbounded shared old \OSK{} (Section~\ref{s:writefault}). A third route is a
+keepalive keeps the tunnel up. Failed or overtaken writes are a second route
+past the bound, unbounded if both-write failures persist
+(Section~\ref{s:writefault}). A third route is a
 \emph{restart}: a fresh daemon process has no session and therefore no
 $\Trej$ erasure timer, while the configured \OSK{} remains in the kernel; after
-a restart the pre-existing shared \OSK{} can stay older than $\Trej$ with both
-daemons running until the first post-restart handshake completes, indefinitely
-if post-restart handshakes fail (Section~\ref{s:frozen}). Thus neither ``at
+a restart that leaves neither peer with a session, the pre-existing shared
+\OSK{} can stay older than $\Trej$ with both daemons running until the first
+post-restart handshake completes, indefinitely if post-restart handshakes fail
+(Section~\ref{s:frozen}). Thus neither ``at
 least one daemon running'' nor a restart keeps a healthy composition bounded.
 Section~\ref{s:frozen} derives each case; E2, E3 and E6 measure them, and E7
-checks the real binary's loss behaviour and exposes its concurrent-initiation
-path (Section~\ref{s:exp-e7}).
+checks the real binary under loss (Section~\ref{s:exp-e7}).
 
 \subsection{Threat Model}
 
-We use three instruments and keep them apart. \emph{Symbolic (ProVerif,
+We use three instruments. \emph{Symbolic (ProVerif,
 supplementary Appendix~A):} a Dolev--Yao adversary controls the network between
 one stateful peer and a stateless responder; it has no timers and no second
 stateful peer, so it cannot express the pair asymmetry above, and its role is to
 check query sensitivity to one-rule changes. \emph{Fault (simulation and
 experiments):} a control plane that loses packets, dies, or whose own UDP port
 is unreachable while the data plane keeps running, applied to one peer or both.
-A fault includes a daemon stop and
-a restart (a fresh process whose in-memory session state is empty); E7 injects
-packet loss only. Out of scope throughout: a local root attacker, side
+A fault includes a daemon stop and restart (empty in-memory session state); E7
+injects packet loss only. Out of scope throughout: a local root attacker, side
 channels, traffic analysis, host reboot and kernel keypair loss (it would also
 destroy the installed keypairs, turning the silent states into an outage), and
 the security of the \WG{} handshake itself~\cite{lipp2019wireguard}.
@@ -110,43 +108,54 @@ process and a property of a tunnel are easy to confuse and the confusion
 changes verdicts.
 
 \begin{itemize}
-\item \textbf{P1 (rotation progress).} (a)~Every current session whose daemon
-  runs and which is not replaced reaches its retirement deadline and requests
-  an initiation unless a handshake is live (then delayed until it ends, at most
-  $180$\,s). (b)~If the peer is reachable and the initiation is not lost to a
-  concurrent-handshake collision, a fresh session is installed before the old
-  rejection deadline. (a) is a timer property; (b) a network/collision regime.
+\item \textbf{P1 (rotation progress).} (a)~With a configured peer endpoint
+  (so every emitted initiation request is serviced), every current session
+  whose daemon runs and which is not replaced reaches its retirement deadline
+  and requests an initiation unless a handshake is live (then delayed until it
+  ends, at most $180$\,s). (b)~If the delivery regime leaves enough of the
+  retirement-to-death window for a complete handshake and no
+  concurrent-handshake collision intervenes, a fresh session is installed
+  before the old rejection deadline. (a) is a timer property, but it fails in
+  the latched single-initiator configuration of E2/E3/E6; (b) is a
+  delivery/collision regime.
 \item \textbf{P2 (composition bound).} Fix $\Btwo=\Trej+D=180$\,s$+D$,
   where $D\ge 0$ bounds the delay from write issue to application. In every
   interval starting with a successful, ordered installation of the currently
   shared \OSK{}, with both daemons continuously alive and every write
-  (including erasures) succeeding, applied in issue order and within $D$,
-  $\kappa(t)\le\Btwo$. P2 is a \emph{safety} invariant, not claimed across a
-  restart or write fault: after a restart the old \OSK{} stays while the new
-  process has no session (the \emph{sessionless} state), so $\kappa$ can exceed
-  $\Btwo$ until the first post-restart handshake; both writes failing (or
+  (including erasures) succeeding, applied in per-writer issue order and
+  within $D$, $\kappa(t)\le\Btwo$. P2 is a \emph{safety} invariant, not claimed
+  across a restart or write fault: after a restart that leaves neither peer
+  with a session, the old \OSK{} stays while the new process has no session
+  (the \emph{sessionless} state), so $\kappa$ can exceed $\Btwo$ until the
+  first post-restart handshake; both writes of a refresh failing (or
   reordering leaving a matching old \OSK) is a second route
   (Section~\ref{s:writefault}).
 \item \textbf{P3 (no fallback on a successful write).} \emph{Domain}: pairs
   that completed a \RP{} handshake and whose \OSK{} write succeeded, excluding
   manual PSK reconfiguration. From such a state, no fault-model transition
   causes a new keypair from a non-post-quantum PSK; until the next erasure or
-  manual write, every successful \WG{} handshake uses an \RP{}-installed
-  \OSK. This is fail-closed in the fault model, not active-downgrade
-  resistance: blocking from the start yields the never-negotiated state (P5),
-  and failed, delayed or overlapping writes leave the domain
-  (Section~\ref{s:erasure}). It is distinct from the combiner question:
-  supplementary Appendix~A claims no security if a KEM component breaks.
-\item \textbf{P4 (observability).} Let $\varphi_{\mathrm{old}}$ be
+  manual write, every successful \WG{} handshake uses a \RP{}-installed
+  \OSK. Its content is the source fact that no path clears the PSK or falls
+  back to classic operation; \WG{} derives a keypair from the configured PSK,
+  so without that fact the property would be vacuous. This is fail-closed in
+  the fault model, not active-downgrade resistance: blocking from the start
+  yields the never-negotiated state (P5), and failed, delayed or overlapping
+  writes leave the domain (Section~\ref{s:erasure}). It is distinct from the
+  combiner question: supplementary Appendix~A claims no security if a KEM
+  component breaks.
+\item \textbf{P4 (built-in observability).} Let $\varphi_{\mathrm{old}}$ be
   $\kappa(t)>\Btwo$. P4 asks that $\varphi_{\mathrm{old}}$ be observable on at
-  least one of three surfaces of Definition~\ref{def:obs}: \emph{E} a complete,
-  timestamped event record emitted at every transition into the predicate,
-  \emph{Q} a state query evaluable at any time, or \emph{M} a continuously
-  evaluated monitor with an alerting rule.
+  least one of three \emph{built-in} surfaces of Definition~\ref{def:obs}
+  (exposed by the implementation itself, without an external history-keeping
+  monitor): \emph{E} a complete, timestamped event record, \emph{Q} a state
+  query evaluable at any time, or \emph{M} a continuously evaluated monitor
+  with an alerting rule. External history-keeping monitors are discussed in
+  Section~\ref{s:prototype}, not scored here.
 \item \textbf{P5 (coverage).} For every peer the operator intends to protect,
-  either the data plane carries post-quantum key material, or that fact is
-  reported. Coverage is separate because the never-negotiated peer violates no
-  transition invariant: nothing in the lifecycle went wrong for it.
+  either the data plane carries post-quantum key material, or the peer's
+  unprotected state is reported. Coverage is separate because the
+  never-negotiated peer violates no transition invariant: nothing in the
+  lifecycle went wrong for it.
 \end{itemize}
 
 Table~\ref{tab:score} previews the verdict; Section~\ref{s:scoring} argues it,
@@ -157,27 +166,30 @@ supplementary source-evidence table (Table~S1).
 \subsection{What ``Observable'' Means}
 \label{s:obsdef}
 
-Let $\varphi$ be a state predicate on the key lifecycle and let $I$ be an
-interface readable from outside the \RP{} process (standard output, an output
-file, or a kernel query).
+Let $\varphi$ be a state predicate on the key lifecycle and let $I$ be a
+\emph{built-in} interface readable from outside the \RP{} process (standard
+output, an output file, or a shipped kernel query such as \code{wg show}); P4
+scores only such surfaces, not an external monitor that polls one and keeps
+history (Section~\ref{s:prototype}).
 
 \begin{definition}[Observability]\label{def:obs}
 An interface $I$ is \emph{$\varphi$-observable} if one of the following holds.
-(E)~Every transition into a state where $\varphi$ holds---including
-timer-triggered transitions and transitions with no message arrival---emits a
-record on $I$ no later than the transition, identifying the affected peer and
-cause, carrying a timestamp in $I$'s clock domain and the outcome of any write
-it announces, such that $\varphi(t)$ is reconstructible from the records with
-timestamp $\le t$. (Q)~There is a procedure that evaluates $\varphi$ at any
-instant $t$ using only values read from $I$ at $t$. (M)~There is a monitor that
-reads $I$ continuously and raises a sound alarm, identifying the affected peer
-and cause, no later than a stated delay $\delta$ after $\varphi$ becomes true,
-and raises no alarm when $\varphi$ has never held.
+(E)~$I$ carries a complete, ordered record of every install, erase or change of
+the configured PSK and of every write attempt with its outcome, peer and
+cause, timestamped in $I$'s clock domain, such that $\varphi(t)$ is
+reconstructible from the records with timestamp $\le t$. (Q)~There is a
+procedure that evaluates $\varphi$ at any instant $t$ using only values read
+from $I$ at $t$. (M)~There is a monitor that reads $I$ continuously and raises
+a sound alarm, identifying the affected peer and cause, no later than a stated
+delay $\delta$ after $\varphi$ becomes true, and raises no alarm when
+$\varphi$ has never held.
 \end{definition}
 
-Clause (E) is coverage and prefix-reconstructibility, not a ban on logs: an
-event log with timestamps, peer/cause and write outcomes can implement a (Q)
-query for $\kappa>\Btwo$. The clauses follow the trace-property and
+Clause (E) is coverage and prefix-reconstructibility: a log with timestamps,
+peer/cause and write outcomes reconstructs $\varphi(t)$ from the prefix with
+timestamps $\le t$. That is (E), not (Q): (Q) reads only values available at
+$t$, and a timer crossing such as $\kappa$ passing $\Btwo$ is inferred from
+the record, not emitted. The clauses follow the trace-property and
 runtime-verification vocabulary of
 \cite{alpern1987recognizing,schneider2000enforceable,leucker2009runtime}. The
 native surfaces fail on each count: \code{output-key} prints before the write,
@@ -185,11 +197,10 @@ has no timestamp or write result, and is absent in both-stopped/sessionless
 states where $\varphi$ holds with no process acting; \code{info!} has only an
 env\_logger wall-clock prefix at \code{Verbose} with
 \code{RUST\_LOG}$\ge$info, no write outcome, and is also absent there. No
-built-in query or monitor reports $\kappa$. The definition asks only that the
-degradation be visible somewhere a monitor can read, not on the data path.
-Clauses (E), (Q) and (M) apply to $\varphi_{\mathrm{old}}$ itself: an alert on a
-precursor (both stopped) is useful but is not (M) unless it fires no earlier
-than the predicate holds, within $\delta$.
+built-in query or monitor reports $\kappa$. Clauses (E), (Q) and (M) apply to
+$\varphi_{\mathrm{old}}$ itself: an alert on a precursor (both stopped) is
+useful but is not (M) unless it fires no earlier than the predicate holds,
+within $\delta$.
 
 \begin{table*}[!tp]
 \caption{Refresh-agility verdict for \RP{} v0.2.3. ``Conditional'' names the
@@ -204,34 +215,40 @@ argued in Section~\ref{s:refresh}; source locations are in Table~S1.}
 Prop. & Question & Verdict & Rests on \\
 \midrule
 P1 & Is a rotation requested on schedule, and installed before the deadline? &
-  (a)~yes, (b)~conditional &
-  \code{protocol.rs} L108--110, L1084--1092; (b) depends on reachability and
-  handshake collisions (Section~\ref{s:simulation}) \\
+  (a)~yes (two-sided configuration); no (latched single-initiator, E2/E3/E6);
+  (b)~conditional &
+  \code{protocol.rs} L108--110, L383, L1084--1092; (b) depends on the delivery
+  regime and on collisions (Sections~\ref{s:experiments},
+  \ref{s:simulation}) \\
 P2 & Is the composition age bounded? & conditional: holds while both daemons
   stay alive since the shared \OSK{} was installed and writes succeed, are
-  ordered and applied within $D$; \textbf{fails} when both stop, after a
-  restart before a new handshake completes, or when both writes of a refresh
-  fail (or are reordered) leaving a matching old \OSK{} &
+  ordered per writer and applied within $D$; does not hold once both stop,
+  after a restart leaving neither peer with a session, or when both writes of
+  a refresh fail (or are reordered) leaving a matching old \OSK{} &
   $\Btwo=\Trej+D=180$\,s$+D$; both-stopped and sessionless states keep a
   shared old \OSK{} (Section~\ref{s:frozen}); write faults
   (Section~\ref{s:writefault}) \\
 P3 & Is there no fallback to classic operation after a successful write? &
   conditional: yes on a successful write (manual reconfiguration excluded); a
-  fault-model property, not active-adversary downgrade resistance &
-  no fallback path; erasure is fail-closed on successful write
-  (\code{app\_server.rs} L539--540); E4/E5 show write faults \\
-P4 & Is $\kappa>\Btwo$ observable? & \textbf{no}. E: conditional transition
-  only; Q: no; M: no & \code{output-key} only with an \code{outfile}
-  (pre-write, no timestamp or result) or \code{info!} only at
+  no-fallback source fact, not active-adversary downgrade resistance &
+  no PSK-clearing or fallback path; erasure is fail-closed on successful write
+  (\code{app\_server.rs} L539--540); E5 shows reorder; E4 shows a write racing
+  a handshake costs one rekey timeout \\
+P4 & Is $\kappa>\Btwo$ observable on a built-in surface? & \textbf{no}.
+  E: no; Q: no; M: no (built-in) & \code{output-key} only with an
+  \code{outfile} (pre-write, no timestamp or result) or \code{info!} only at
   \code{Verbose} (wall-clock prefix, no write result); neither reports
   $\kappa$ nor exists in the both-stopped/sessionless states; no built-in
-  query or monitor (Section~\ref{s:mode}) \\
-P5 & Is every intended peer actually protected? & \textbf{no}. E: no; Q:
-  partial (\code{(none)} for an unset or all-zero PSK); M: no &
+  query or monitor; external history-keeping monitor:
+  Section~\ref{s:prototype} \\
+P5 & Is every intended peer protected, and is that certifiable? & \textbf{no}
+  (not certifiable: reports absence, not provenance). E: no; Q: partial
+  (\code{(none)} for an unset or all-zero PSK); M: no &
   never-negotiated peers run classic \WG{}; \code{wg show preshared-keys}
-  prints \code{(none)} for an unset/all-zero PSK and bytes otherwise, so it
-  detects a never-provisioned peer but exposes no provenance or age;
-  \code{latest-handshakes} bounds keypair age only (Section~\ref{s:mode}) \\
+  prints \code{(none)} for an unset/all-zero PSK and bytes otherwise (a
+  nonzero manual PSK and an erasure value print bytes too), so it reports an
+  unprovisioned peer but exposes no provenance or age; \code{latest-handshakes}
+  bounds keypair age only (Section~\ref{s:mode}) \\
 \bottomrule
 \end{tabular}
 \end{table*}

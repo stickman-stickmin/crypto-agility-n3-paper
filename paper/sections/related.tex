@@ -5,9 +5,9 @@
 combiners with IND-CCA bounds~\cite{giacon2018kem}; X-Wing's post-quantum
 result assumes ML-KEM-768 is IND-CCA and SHA3-256 a PRF, and its classical
 result additionally uses ciphertext second-preimage
-resistance~\cite{barbosa2024xwing}. The dual-PRF notion comes from a different
-line~\cite{aviram2022combiners}; we invoke it only as the name for the
-known-key, secret-message extraction step a PRF assumption does not cover.
+resistance~\cite{barbosa2024xwing}. The dual-PRF
+notion~\cite{aviram2022combiners} names the known-key, secret-message
+extraction step a PRF assumption does not cover.
 Cremers, Dax and Medinger formalise KEM binding
 properties~\cite{cremers2024kem}, and Hashimoto et al.\ revisit PQ-WireGuard
 around a reinforced KEM~\cite{hashimoto2026pqwireguard}. We state the
@@ -62,5 +62,4 @@ recommendations~\cite{alagic2025kem}, with FIPS~203 fixing
 ML-KEM~\cite{nist2024fips203}. Our ProVerif model is a query-sensitivity check,
 not a refinement, and our Lean development is finite counting
 arithmetic~\cite{proverif}; \RP{}'s own symbolic analysis is broader on the
-handshake and has no lifecycle objects~\cite{rosenpass2026analysis}. No
-computational framework is instantiated here.
+handshake and has no lifecycle objects~\cite{rosenpass2026analysis}.

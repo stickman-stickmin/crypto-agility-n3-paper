@@ -97,4 +97,10 @@ recompute the remaining public mixes without touching a KEM. The in-process
 biscuit key is rotated every $300$\,s (\code{protocol.rs} L620--638,
 L685--698) and is an extra confidentiality dependency for the \OSK{}; we do
 not turn this into a security claim.
+
+\emph{Documentation observation.} The version-1 domain-separation label names
+BLAKE2s while its consumer is HMAC over keyed BLAKE2b (\code{labeled\_prf.rs}
+L9--11; \code{sodium.rs} L191--273; Table~S1, row~14); the label seeds the
+labelled PRF tree, so editing it is a protocol change and the repair is
+documentation, not a security claim.
 \end{document}

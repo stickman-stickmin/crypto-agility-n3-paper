@@ -6,13 +6,13 @@ settled \emph{which} post-quantum primitives to deploy
 \cite{nist2024fips203,barbosa2024xwing}, and NIST's guidance on key
 encapsulation and managed migration~\cite{alagic2025kem,nist2025cswp39upd1},
 with an algorithm-identification discipline recommended for a
-decade~\cite{rfc7696}, adds the operational point---a system must be able to
-change its key material on a schedule, and it must be possible to tell from
-outside whether the change happened.
+decade~\cite{rfc7696}, adds the operational point: a system must change its
+key material on a schedule, and it must be possible to tell from outside
+whether that happened.
 
 \WG{}~\cite{donenfeld2017wireguard,lipp2019wireguard} with
-\RP{}~\cite{varner2025rosenpass,rosenpass2026code} is a documented reference
-design for this question. \WG{} is deliberately unagile: a peer's pre-shared
+\RP{}~\cite{varner2025rosenpass,rosenpass2026code} is a documented design that
+poses this question. \WG{} is deliberately unagile: a peer's pre-shared
 key (PSK) is static configuration with no rotation mechanism. \RP{} runs beside
 it, negotiates a fresh output session key (\OSK) from a hybrid of two Classic
 McEliece encapsulations and one Kyber-512 encapsulation, and writes it into the
@@ -29,42 +29,41 @@ from outside the process that performs it.
       \RP{} session and the \WG{} keypair as one transition system with source
       lines per transition (Section~\ref{s:refresh}). \WG{} bounds the keypair
       age at $180$\,s. While both daemons stay alive, every write succeeds, is
-      applied in issue order and within $D$, the composition age $\kappa$ is
-      bounded by $180$\,s$+D$ (proof sketch, Section~\ref{s:scoring}). When
-      \emph{both} stop, the last shared \OSK{} remains configured and the
-      per-peer \OSK{} ages and $\kappa$ grow without bound. A single stopped
-      daemon whose peer holds a session yields a bounded outage via the
-      survivor's erasure; a restart is \emph{sessionless}---no session, no
-      erasure timer---so $\kappa$ can exceed the bound while both run. Failed
-      or reordered writes are a second route.
+      applied in per-writer issue order and within $D$, the composition age
+      $\kappa$ is bounded by $180$\,s$+D$ (proof sketch,
+      Section~\ref{s:scoring}). When \emph{both} stop, the last shared \OSK{}
+      remains configured and the per-peer \OSK{} ages and $\kappa$ grow without
+      bound. A single stopped daemon whose peer holds a session yields a
+      bounded outage via the survivor's erasure; a restart that leaves neither
+      peer with a session is \emph{sessionless}---no session, no erasure
+      timer---so $\kappa$ can exceed the bound while both run. Failed or
+      reordered writes are a second route.
 \item \emph{A two-stage retransmission machine and a corrected quantitative
       picture.} Only \code{InitHello} and \code{InitConf} are stored; a lost
       \code{RespHello} is recovered by the next \code{InitHello} without
       resetting its backoff, while storing \code{InitConf} resets it
       (Section~\ref{s:retrans}). Scripted trajectory tests, a source-derived
       discrete-event model and loss, burst and crash scans give the model
-      picture. E7 checks retransmission order, the erasure path and concurrent
-      initiation on the real binary; because the model suppresses simultaneous
-      initiation, E7 is not a matched rate check. Zero observations at
-      $0$--$10\%$ loss are counts with run-level upper bounds, not
-      unreachability; the model records \numThirtyErased{} erased cycles at
-      $30\%$.
-\item \emph{Single-host experiments (E1--E9).} Three composition experiments
-      (E2, E3, E6) cover one daemon killed, the \RP{} port blocked on ingress
-      and a both-stopped window; three isolating experiments cover a mismatched
-      PSK write (E1), a PSK write racing a handshake (E4) and back-to-back
-      \code{wg set} writes (E5); E7 runs the real daemons behind a logging UDP
-      relay (clean cycle, five repeats per loss position, four serial
-      high-loss runs); E8 restarts the daemons into the sessionless state and
-      simultaneous initiation; E9 demonstrates a precursor monitor and a
-      write-outcome patch, including a false SESSIONLESS alert in a
-      failed-write run (Section~\ref{s:experiments}). They establish event
-      order and a handful of intervals, not a deployment measurement.
+      picture. E7 checks order, the erasure path and concurrent initiation on
+      the real binary; because the model suppresses simultaneous initiation,
+      E7 is not a matched rate check. Zero observations at $0$--$10\%$ loss are
+      counts with run-level upper bounds, not unreachability; the model records
+      \numThirtyErased{} erased cycles at $30\%$.
+\item \emph{Single-host experiments (E1--E9).} E2, E3 and E6 cover one daemon
+      killed, the \RP{} port blocked on ingress and a both-stopped window; E1,
+      E4 and E5 isolate a mismatched PSK write, a write racing a handshake and
+      back-to-back \code{wg set} writes; E7 runs the real daemons behind a
+      logging UDP relay under loss; E8 restarts them into the sessionless
+      state and simultaneous initiation; E9 demonstrates a precursor monitor
+      and a write-outcome patch, including a false SESSIONLESS alert
+      (Section~\ref{s:experiments}). They establish event order and a handful
+      of intervals, not a deployment measurement.
 \item \emph{A three-surface observability assessment and an agility contract.}
       We score five refresh-agility properties across built-in reporting (E),
-      state queries (Q) and continuous monitoring (M). The implementation fails
-      composition-boundedness once daemons stop or restart or writes fail, and
-      fails observability: no built-in interface reports $\kappa$ or proves
+      state queries (Q) and built-in monitoring (M), and discuss an external
+      history-keeping monitor separately. The implementation provides no
+      composition bound once daemons stop or restart or writes fail, and fails
+      built-in observability: no built-in interface reports $\kappa$ or attests
       PSK provenance and installation time; \code{wg show} cannot establish
       provenance or age. Section~\ref{sec:discussion} turns this into four
       contract clauses and separates what an external monitor can reconstruct
@@ -77,10 +76,8 @@ from outside the process that performs it.
 \RP{} v0.2.3 (commit \code{512fe42}); a ProVerif model used only as a
 query-sensitivity check; a discrete-event model of an explicitly stated
 abstraction; a Lean counting-arithmetic development; and nine single-host
-experiments in network namespaces (E1--E6 intervals, E7 the real binary under
-logged loss, E8 restart/sessionless, E9 reference monitor and write patch).
-Only E1--E9 observe running software, in topologies chosen to make the
-mechanism visible, not to represent a network.
+experiments in network namespaces. Only E1--E9 observe running software, in
+topologies chosen to make the mechanism visible, not to represent a network.
 The formal artefacts are not related to the source or to one another by a
 refinement theorem (supplementary Appendix~A). Nothing here bears on algorithm
 identification, negotiation integrity, fleet migration, or primitive choice;

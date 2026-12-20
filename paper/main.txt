@@ -1,0 +1,1986 @@
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+1
+
+Fail-Closed but Unobserved: Key-Refresh Agility
+and Lifecycle Observability in Hybrid
+WireGuard–Rosenpass VPNs
+Yujie Fang 2026215512
+
+Abstract—Post-quantum migration makes key rotation a runtime property: a deployed system must replace key material
+on schedule and be able to tell when replacement stops. We
+study key-refresh agility for W IRE G UARD with ROSENPASS
+v0.2.3. Separating the ROSENPASS output session key (OSK), the
+configured W IRE G UARD pre-shared key (PSK) and the kernel
+transport keypair yields three corrections to the natural reading
+that erasure stops the tunnel, that a running daemon bounds
+freshness, and that retransmission is per-stage. Erasure is failclosed only on successful writes and acts on the PSK, not the data
+plane: the installed keypair carries traffic until W IRE G UARD’s
+180 s rejection deadline. The keypair age is bounded, but the
+OSK and composition ages are not: when both daemons stop, or a
+restart leaves neither peer with a session and no fresh handshake
+completes, the last shared OSK stays configured and both ages
+grow without bound while the tunnel forwards. Only InitHello
+and InitConf are stored; a lost RespHello is recovered by
+the next InitHello without resetting its backoff. A sourcederived model gives comparative erasure rates and window/order
+statistics under stated loss models. Nine single-host experiments:
+E1–E8 probe interval order, retransmission, erasure and the
+restart window; E9 shows an external monitor and a writeoutcome patch; the monitor flags precursor states after one grace
+period plus detection latency (10.3–10.6 s), though not sound for
+the age predicate and with one false SESSIONLESS alert. The
+implementation provides no composition bound once daemons
+stop or restart or writes fail, and fails built-in observability:
+no built-in surface reports the composition age or attests OSK
+provenance.
+Index Terms—crypto-agility, post-quantum cryptography,
+WireGuard, Rosenpass, key rotation, key lifecycle, observability, fail-closed semantics, packet-loss experiments, discrete-event
+simulation
+
+I. I NTRODUCTION
+Post-quantum migration makes key rotation a runtime property: standards have settled which post-quantum primitives to
+deploy [1], [2], and NIST’s guidance on key encapsulation and
+managed migration [3], [4], with an algorithm-identification
+discipline recommended for a decade [5], adds the operational
+point: a system must change its key material on a schedule, and
+it must be possible to tell from outside whether that happened.
+W IRE G UARD [6], [7] with ROSENPASS [8], [9] is a documented design that poses this question. W IRE G UARD is
+deliberately unagile: a peer’s pre-shared key (PSK) is static
+configuration with no rotation mechanism. ROSENPASS runs
+beside it, negotiates a fresh output session key (OSK) from
+a hybrid of two Classic McEliece encapsulations and one
+Kyber-512 encapsulation, and writes it into the W IRE G UARD
+interface as the PSK every couple of minutes.
+
+Crypto-agility is not one property; we study key-refresh
+agility: runtime replacement of key material, and whether
+the replacement is observable from outside the process that
+performs it.
+A. Contributions
+1) A joint lifecycle model of two clocks and three ages. We
+model the ROSENPASS session and the W IRE G UARD
+keypair as one transition system with source lines per
+transition (Section III). W IRE G UARD bounds the keypair age at 180 s. While both daemons stay alive, every
+write succeeds, is applied in per-writer issue order and
+within D, the composition age κ is bounded by 180 s+D
+(proof sketch, Section III-F). When both stop, the last
+shared OSK remains configured and the per-peer OSK
+ages and κ grow without bound. A single stopped
+daemon whose peer holds a session yields a bounded
+outage via the survivor’s erasure; a restart that leaves
+neither peer with a session is sessionless—no session,
+no erasure timer—so κ can exceed the bound while both
+run. Failed or reordered writes are a second route.
+2) A two-stage retransmission machine and a corrected
+quantitative picture. Only InitHello and InitConf
+are stored; a lost RespHello is recovered by the next
+InitHello without resetting its backoff, while storing
+InitConf resets it (Section III-C). Scripted trajectory
+tests, a source-derived discrete-event model and loss,
+burst and crash scans give the model picture. E7 checks
+order, the erasure path and concurrent initiation on the
+real binary; because the model suppresses simultaneous
+initiation, E7 is not a matched rate check. Zero observations at 0–10% loss are counts with run-level upper
+bounds, not unreachability; the model records 13 erased
+cycles at 30%.
+3) Single-host experiments (E1–E9). E2, E3 and E6 cover
+one daemon killed, the ROSENPASS port blocked on
+ingress and a both-stopped window; E1, E4 and E5
+isolate a mismatched PSK write, a write racing a handshake and back-to-back wg set writes; E7 runs the real
+daemons behind a logging UDP relay under loss; E8
+restarts them into the sessionless state and simultaneous
+initiation; E9 demonstrates a precursor monitor and a
+write-outcome patch, including a false SESSIONLESS
+alert (Section IV). They establish event order and a
+handful of intervals, not a deployment measurement.
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+4) A three-surface observability assessment and an agility
+contract. We score five refresh-agility properties across
+built-in reporting (E), state queries (Q) and built-in
+monitoring (M), and discuss an external history-keeping
+monitor separately. The implementation provides no
+composition bound once daemons stop or restart or
+writes fail, and fails built-in observability: no builtin interface reports κ or attests PSK provenance and
+installation time; wg show cannot establish provenance
+or age. Section VI turns this into four contract clauses
+and separates what an external monitor can reconstruct
+from history.
+B. Evidence Boundary
+We do not measure a deployed VPN. Our evidence is
+source analysis of ROSENPASS v0.2.3 (commit 512fe42);
+a ProVerif model used only as a query-sensitivity check;
+a discrete-event model of an explicitly stated abstraction; a
+Lean counting-arithmetic development; and nine single-host
+experiments in network namespaces. Only E1–E9 observe
+running software, in topologies chosen to make the mechanism
+visible, not to represent a network. The formal artefacts are
+not related to the source or to one another by a refinement
+theorem (supplementary Appendix A). Nothing here bears on
+algorithm identification, negotiation integrity, fleet migration,
+or primitive choice; the object is the lifecycle of the installed
+key.
+II. BACKGROUND , T HREAT M ODEL , AND P ROPERTIES
+A. WireGuard, Rosenpass, and Three Objects
+W IRE G UARD is a layer-3 tunnel built on a Noise IK
+handshake [6]. Its cryptographic state is deliberately minimal:
+a peer has a static Curve25519 key pair, an optional static preshared key (PSK), and a handshake session rekeyed according
+to fixed constants. The PSK is a configuration value with no
+rotation mechanism inside the protocol.
+ROSENPASS [8] runs next to W IRE G UARD and is not a
+variant of it. Two peers execute a ROSENPASS handshake
+that produces an output session key (OSK); each peer then
+installs the OSK as the W IRE G UARD peer’s PSK through
+the W IRE G UARD control interface. In v0.2.3 the handshake
+encapsulates to two Classic McEliece–460896 keys and one
+Kyber-512 key (pqkem.rs L70–74, L139–142), absorbs each
+public key, shared secret and ciphertext into a chained key via
+HMAC-BLAKE2b-256 (protocol.rs L1246–1254), and
+derives the OSK with a labelled PRF tree (labeled_prf.rs
+L48). The static ROSENPASS PSK, if configured, enters
+the same chain (protocol.rs L1439, L1482); unlike the
+W IRE G UARD PSK, it does not change at runtime.
+Three objects must be kept apart. The OSK is what a
+completed ROSENPASS handshake derives, the value ROSEN PASS refreshes. The configured PSK is one W IRE G UARD
+peer entry’s preshared-key field, written by ROSENPASS
+through wg set ... preshared-key and never read
+back (app_server.rs L628–638); it can also be written
+by hand. The transport keypair (KP) is what a W IRE G UARD
+handshake derives in the kernel, with its own creation time,
+
+2
+
+rekey attempt at 120 s and rejection deadline at 180 s. The
+PSK enters W IRE G UARD’s handshake and nothing else, so it
+influences KP only when a handshake is performed. An erasure
+therefore does not stop the tunnel at that instant, and an erasure
+on one side only makes the next handshake fail.
+B. Two Clocks, Three Ages, and One Pair
+The ROSENPASS clock runs per session and per peer. A
+session created at t0 is young until its retirement deadline
+t0 + Trekey (r), where Trekey (r) ∈ {120, 130} s depends on the
+role r the peer played, and dead at t0 + Treject with Treject =
+180 s (protocol.rs L663–682). Retirement is when the
+peer requests a new handshake; death is when the session is
+deleted and a random PSK is written (protocol.rs L1074–
+1078; app_server.rs L539–540). The 10 s role offset
+lets the responder retire first and initiate the next handshake,
+producing the role alternation of the source comment (L664–
+669).
+The W IRE G UARD clock runs per keypair, inside the kernel,
+and does not depend on ROSENPASS. A keypair stops being
+usable at its rejection deadline whether or not ROSENPASS
+runs, and a new keypair is derived from whatever PSK is
+configured at that moment.
+Let tA and tB be the times at which the current configured
+PSK values were installed on peers A and B. The usable
+keypair age αKP (t) is the time since the installed keypair was
+created; it is bounded by Treject = 180 s, after which the
+material lingers until zeroing (540 s) but carries no new traffic.
+The OSK age of peer i is αi (t) = t − ti while its configured
+value is an OSK (not a random erasure value, not a manually
+configured key). The composition age κ(t) = t − min(tA , tB )
+is defined only while the two configured values agree on a
+shared OSK; after an independent erasure the peers hold different random values, and we call the composition broken rather
+than old. κ is the quantity a deployment cares about—how long
+the evidence that the peer holds fresh post-quantum material
+has been allowed to age—and no timer inside W IRE G UARD
+bounds it, because W IRE G UARD cannot tell a PSK written
+two minutes ago from one written last week.
+While both daemons stay alive continuously from the installation of the current shared OSK and writes succeed, are
+applied in per-writer order and within D, κ(t) ≤ Treject + D;
+if one daemon stops while the survivor holds a session, the
+survivor erases within Treject , ends agreement, and causes
+an outage within one further keypair lifetime; if both stop,
+both keep the same last OSK and both OSK ages and κ grow
+without bound while traffic or a keepalive keeps the tunnel up.
+Failed or overtaken writes are a second route past the bound,
+unbounded if both-write failures persist (Section V-E). A third
+route is a restart: a fresh daemon process has no session
+and therefore no Treject erasure timer, while the configured
+OSK remains in the kernel; after a restart that leaves neither
+peer with a session, the pre-existing shared OSK can stay
+older than Treject with both daemons running until the first
+post-restart handshake completes, indefinitely if post-restart
+handshakes fail (Section III-D). Thus neither “at least one
+daemon running” nor a restart keeps a healthy composition
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+bounded. Section III-D derives each case; E2, E3 and E6
+measure them, and E7 checks the real binary under loss
+(Section IV-G).
+C. Threat Model
+We use three instruments. Symbolic (ProVerif, supplementary Appendix A): a Dolev–Yao adversary controls the network
+between one stateful peer and a stateless responder; it has no
+timers and no second stateful peer, so it cannot express the pair
+asymmetry above, and its role is to check query sensitivity
+to one-rule changes. Fault (simulation and experiments): a
+control plane that loses packets, dies, or whose own UDP port
+is unreachable while the data plane keeps running, applied to
+one peer or both. A fault includes a daemon stop and restart
+(empty in-memory session state); E7 injects packet loss only.
+Out of scope throughout: a local root attacker, side channels,
+traffic analysis, host reboot and kernel keypair loss (it would
+also destroy the installed keypairs, turning the silent states into
+an outage), and the security of the W IRE G UARD handshake
+itself [7].
+D. Five Refresh-Agility Properties
+For the refresh dimension we take agility to mean five
+checkable properties of the key lifecycle, each stated with its
+quantifier, because a property of a process and a property of a
+tunnel are easy to confuse and the confusion changes verdicts.
+• P1 (rotation progress). (a) With a configured peer
+endpoint (so every emitted initiation request is serviced),
+every current session whose daemon runs and which is
+not replaced reaches its retirement deadline and requests
+an initiation unless a handshake is live (then delayed
+until it ends, at most 180 s). (b) If the delivery regime
+leaves enough of the retirement-to-death window for a
+complete handshake and no concurrent-handshake collision intervenes, a fresh session is installed before the old
+rejection deadline. (a) is a timer property, but it fails in
+the latched single-initiator configuration of E2/E3/E6; (b)
+is a delivery/collision regime.
+• P2 (composition bound). Fix B2 = Treject + D =
+180 s+D, where D ≥ 0 bounds the delay from write issue
+to application. In every interval starting with a successful,
+ordered installation of the currently shared OSK, with both
+daemons continuously alive and every write (including
+erasures) succeeding, applied in per-writer issue order
+and within D, κ(t) ≤ B2 . P2 is a safety invariant, not
+claimed across a restart or write fault: after a restart that
+leaves neither peer with a session, the old OSK stays while
+the new process has no session (the sessionless state), so
+κ can exceed B2 until the first post-restart handshake;
+both writes of a refresh failing (or reordering leaving a
+matching old OSK) is a second route (Section V-E).
+• P3 (no fallback on a successful write). Domain: pairs
+that completed a ROSENPASS handshake and whose OSK
+write succeeded, excluding manual PSK reconfiguration.
+From such a state, no fault-model transition causes a new
+keypair from a non-post-quantum PSK; until the next
+erasure or manual write, every successful W IRE G UARD
+
+3
+
+handshake uses a ROSENPASS-installed OSK. Its content
+is the source fact that no path clears the PSK or falls
+back to classic operation; W IRE G UARD derives a keypair
+from the configured PSK, so without that fact the property
+would be vacuous. This is fail-closed in the fault model,
+not active-downgrade resistance: blocking from the start
+yields the never-negotiated state (P5), and failed, delayed
+or overlapping writes leave the domain (Section III-B).
+It is distinct from the combiner question: supplementary
+Appendix A claims no security if a KEM component
+breaks.
+• P4 (built-in observability). Let φold be κ(t) > B2 .
+P4 asks that φold be observable on at least one of
+three built-in surfaces of Definition 1 (exposed by the
+implementation itself, without an external history-keeping
+monitor): E a complete, timestamped event record, Q a
+state query evaluable at any time, or M a continuously
+evaluated monitor with an alerting rule. External historykeeping monitors are discussed in Section VI-B, not
+scored here.
+• P5 (coverage). For every peer the operator intends to
+protect, either the data plane carries post-quantum key
+material, or the peer’s unprotected state is reported.
+Coverage is separate because the never-negotiated peer
+violates no transition invariant: nothing in the lifecycle
+went wrong for it.
+Table I previews the verdict; Section III-F argues it, and its
+P4/P5 cells separate the three observability surfaces of Definition 1. Line-pinned source locations are in the supplementary
+source-evidence table (Table S1).
+E. What “Observable” Means
+Let φ be a state predicate on the key lifecycle and let I
+be a built-in interface readable from outside the ROSENPASS
+process (standard output, an output file, or a shipped kernel
+query such as wg show); P4 scores only such surfaces,
+not an external monitor that polls one and keeps history
+(Section VI-B).
+Definition 1 (Observability): An interface I is φ-observable
+if one of the following holds. (E) I carries a complete, ordered
+record of every install, erase or change of the configured PSK
+and of every write attempt with its outcome, peer and cause,
+timestamped in I’s clock domain, such that φ(t) is reconstructible from the records with timestamp ≤ t. (Q) There
+is a procedure that evaluates φ at any instant t using only
+values read from I at t. (M) There is a monitor that reads I
+continuously and raises a sound alarm, identifying the affected
+peer and cause, no later than a stated delay δ after φ becomes
+true, and raises no alarm when φ has never held.
+Clause (E) is coverage and prefix-reconstructibility: a log
+with timestamps, peer/cause and write outcomes reconstructs
+φ(t) from the prefix with timestamps ≤ t. That is (E), not
+(Q): (Q) reads only values available at t, and a timer crossing
+such as κ passing B2 is inferred from the record, not emitted.
+The clauses follow the trace-property and runtime-verification
+vocabulary of [10]–[12]. The native surfaces fail on each
+count: output-key prints before the write, has no timestamp or write result, and is absent in both-stopped/sessionless
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+states where φ holds with no process acting; info! has
+only an env logger wall-clock prefix at Verbose with
+RUST_LOG≥info, no write outcome, and is also absent there.
+No built-in query or monitor reports κ. Clauses (E), (Q) and
+(M) apply to φold itself: an alert on a precursor (both stopped)
+is useful but is not (M) unless it fires no earlier than the
+predicate holds, within δ.
+III. R EFRESH S EMANTICS AND S OURCE -L EVEL A NALYSIS
+This section reads the lifecycle code as a state machine,
+corrects the retransmission semantics, and separates the states
+in which the composition ages from those in which an operator
+could notice.
+A. Lifecycle Objects and the Three In-Process States
+ROSENPASS models every piece of handshake state that
+ages as a Mortal: a value with a creation time, a retirement
+deadline (when the owner should act) and a death deadline
+(when the value is no longer valid):
+retire_at(session) = created_at + (Initiator ?
+130 s : 120 s) (protocol.rs L663–678)
+die_at(session) = created_at + 180 s (L680–682).
+die_at(handshake) = created_at + 180 s (L644–
+656).
+
+The ten-second role asymmetry (L664–669) keeps the two
+ends from starting a handshake simultaneously: the responder
+of the last handshake retires at 120 s and initiates, while the
+initiator’s session would only become stale at 130 s, which
+at nominal latency (1.5 s to completion) never happens. We
+measure the stale window W from the earliest retirement
+deadline of the two sessions to the next completed handshake
+or the first erasure. Its floor is 3L = 1.5 s at no loss and its
+aligned ceiling is Treject − Trekey = 60 s, though split session
+creation and a slow InitConf can push a high-loss cycle
+slightly past it (up to 65.8 s at 50%; the hard bound is the
+handshake lifetime). Fig. 1(b) shows its distribution at 30%
+loss (Section V).
+Young: the session’s key is younger than Trekey ; the data
+plane forwards with a PSK ROSENPASS installed. Stale: the
+session has passed Trekey but not Treject . The poll loop asks
+for an initiation when the session’s youth runs out and no
+handshake is live (protocol.rs L1084–1092; a live handshake delays a fresh request until its death at creation+180 s),
+while the W IRE G UARD interface still holds the previous OSK
+and keeps forwarding—the silent window. Dead: at Treject the
+poll loop deletes the session and reports DeleteKey (L1074–
+1078); the application writes a randomly generated symmetric
+key:
+
+4
+
+preshared-key field (app_server.rs L628–638), and
+nothing in W IRE G UARD destroys an installed keypair when
+that field changes (Table S1). Every consequence is moved one
+handshake later: the installed keypair keeps carrying traffic; the
+next W IRE G UARD handshake mixes a PSK the peer does not
+share and fails; and the tunnel stops when that keypair reaches
+its rejection deadline, between 0 and 180 s after the erasure.
+E1 measures this interval, and E2/E3 observe it in the field.
+The write is asynchronous. output_key spawns wg set
+<dev> peer <pk> preshared-key /dev/stdin,
+writes the base64 key to the child’s standard input, and
+waits in a detached thread; the event loop does not wait
+(app_server.rs L628–654). There is no lock, queue or
+sequence number between consecutive writes. On a non-zero
+exit the detached thread emits error! and continues; there
+is no retry and no rollback. The outfile record is emitted
+before the child is spawned (L606–625):
+output-key peer <id> key-file "<path>"
+<exchanged|stale>
+
+with the path Debug-formatted (hence quoted) and the reason
+token unquoted. It records a decision, not interface state: if the
+write fails or is overtaken, the record can report a transition
+the interface never took.
+An old PSK can survive a refresh in two ways: a wg call
+exits non-zero (the field keeps its previous value; if both writes
+of a refresh fail the old shared value stays and ages, since
+the new session retires at +120 s and triggers another refresh
+before its death at +180 s; if one fails the peers disagree);
+or overlapping writes apply out of issue order (E5). A write
+racing an in-flight W IRE G UARD handshake (E4) differs: both
+writes succeed, the handshake fails, and the retry after one
+rekey timeout installs the new OSK, a delay that does not leave
+the P3 domain. P3 is therefore stated only for the successfulwrite domain (Section II-D).
+C. Retransmission: A Two-Stage Machine
+
+B. Erasure, the Write Path, and What Survives
+
+The refresh handshake is a two-stage exchange, not
+three independently retransmitted stages. The source
+stores a message for retransmission in exactly two
+places: initiate_handshake stores InitHello
+(protocol.rs L740), and the RespHello branch of
+handle_msg stores InitConf (L811–812). RespHello
+is generated in handle_init_hello (L793–799) and
+never stored; EmptyData is generated in the InitConf
+branch (L820–826) and never stored. The doc comment at
+L767–768, which says a response hello is stored, is stale.
+store_msg_for_retransmission
+copies
+the
+current message into ih.tx_buf, sets ih.tx_count
+= 0 and registers a retransmission (L1117–1127);
+apply_retransmission resends the stored message
+unchanged (L1129–1134); register_retransmission
+indexes the delay by the stage-local tx_count (L1138–
+1156):
+
+∆n = B · Gmin logG (E/B), n · J · (U + 1),
+(1)
+
+Erasure is fail-closed at the level of the PSK, not an
+operation on the data plane: wg set writes one peer’s
+
+with B = 0.5 s, G = 2, E = 10 s, J = 0.5, U ∼ Unif[0, 1).
+The first retry is after 0.25·(U +1) ∈ [0.25, 0.5) s; the realised
+
+DeleteKey(peer) => { ... output_key(peer,
+Stale, &SymKey::random())? } (app_server.rs
+L539–540).
+
+No path reinstates the previous key or switches to classic
+operation; we call this fail-closed erasure. Each peer draws its
+own value, so independent erasures end with different keys.
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+5
+
+TABLE I
+R EFRESH - AGILITY VERDICT FOR ROSENPASS V 0.2.3. “C ONDITIONAL” NAMES THE CLAUSE THAT FAILS . F OR P4 AND P5 THE CELLS LIST THE THREE
+SURFACES OF D EFINITION 1 SEPARATELY; THE OVERALL VERDICT FOLLOWS . E VERY ROW IS ARGUED IN S ECTION III; SOURCE LOCATIONS ARE IN
+TABLE S1.
+Prop.
+
+Question
+
+Verdict
+
+Rests on
+
+P1
+
+Is a rotation requested on schedule, and
+installed before the deadline?
+
+protocol.rs L108–110, L383,
+L1084–1092; (b) depends on the delivery
+regime and on collisions (Sections IV, V)
+
+P2
+
+Is the composition age bounded?
+
+P3
+
+Is there no fallback to classic operation after
+a successful write?
+
+P4
+
+Is κ > B2 observable on a built-in surface?
+
+(a) yes (two-sided
+configuration); no (latched
+single-initiator, E2/E3/E6);
+(b) conditional
+conditional: holds while both
+daemons stay alive since the
+shared OSK was installed and
+writes succeed, are ordered per
+writer and applied within D;
+does not hold once both stop,
+after a restart leaving neither
+peer with a session, or when
+both writes of a refresh fail (or
+are reordered) leaving a
+matching old OSK
+conditional: yes on a
+successful write (manual
+reconfiguration excluded); a
+no-fallback source fact, not
+active-adversary downgrade
+resistance
+no. E: no; Q: no; M: no
+(built-in)
+
+P5
+
+Is every intended peer protected, and is that
+certifiable?
+
+no (not certifiable: reports
+absence, not provenance). E:
+no; Q: partial ((none) for an
+unset or all-zero PSK); M: no
+
+Rosenpass session (user-space timers)
+
+retire 120 s
+
+WireGuard keypairs
+rej. 180 s
+
+keypair 2
+
+output-key only with an outfile
+(pre-write, no timestamp or result) or info!
+only at Verbose (wall-clock prefix, no write
+result); neither reports κ nor exists in the
+both-stopped/sessionless states; no built-in
+query or monitor; external history-keeping
+monitor: Section VI-B
+never-negotiated peers run classic
+W IRE G UARD; wg show
+preshared-keys prints (none) for an
+unset/all-zero PSK and bytes otherwise (a
+nonzero manual PSK and an erasure value
+print bytes too), so it reports an unprovisioned
+peer but exposes no provenance or age;
+latest-handshakes bounds keypair age
+only (Section III-E)
+
+0.8
+
+refresh at retire:
+3L = 1.5 s
+
+rekey 120 s
+
+keypair 1
+
+no PSK-clearing or fallback path; erasure is
+fail-closed on successful write
+(app_server.rs L539–540); E5 shows
+reorder; E4 shows a write racing a handshake
+costs one rekey timeout
+
+̄
+indep., p = 30% (W=3.01
+s)
+̄
+burst β = 10 s (W=6.21
+s)
+floor 3L = 1.5 s
+̄
+burst β = 80 s (W=13.37
+s)
+
+1.0
+
+stale erasure 180 s
+
+Pr[W > x]
+
+young
+
+B2 = Treject + D = 180 s+D; both-stopped
+and sessionless states keep a shared old OSK
+(Section III-D); write faults (Section V-E)
+
+rej. 300 s
+
+0.6
+cap 60 s
+
+0.4
+0.2
+
+outage at installed keypair
+( ≤ 180 s after erasure)
+
+0
+
+60
+
+120
+
+180
+
+240
+
+300
+
+time since session creation (s)
+
+360
+
+0
+0
+
+10
+
+20
+
+30
+
+40
+
+50
+
+60
+
+stale-window duration W (s)
+
+Fig. 1. The refresh clock and the stale window. (a) The two peers’ sessions, the installed keypair, its 120 s rekey attempt and its 180 s rejection deadline;
+the window W runs from retirement to the next completed handshake or the first erasure. (b) Survival Pr[W > x] at p = 30% for the source-derived arm
+under independent loss and under bursts with mean length 10 s and 80 s (run-level 95% bands); the floor is the three-delay handshake time and the nominal
+cap is 60 s (the observed maximum at 30% is 59.5 s). Data: data/scenario_a_cycles.csv.
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+TABLE II
+W HAT THE PINNED SOURCE DOES AT EACH LOSS POSITION . “N EXT
+TRANSMISSION ” IS BY THE SENDER OF THE LOST MESSAGE ; THE
+RESPONDER NEVER STARTS A TIMER FOR R E S P H E L L O OR E M P T Y D A T A .
+S OURCE : P R O T O C O L . R S L740, L811–812, L1074–1078, L1117–1156,
+L1589–1604, L1617–1646; A P P _ S E R V E R . R S L539–540.
+Lost message Next
+transmission
+
+Receiver behaviour Effect
+
+InitHello initiator
+retransmits stored
+InitHello;
+index continues
+RespHello responder does
+not retransmit;
+initiator’s next
+transmission is
+another stored
+InitHello
+(index continues)
+InitConf initiator
+retransmits stored
+InitConf;
+index restarted at
+0 when
+RespHello was
+accepted
+EmptyData initiator
+retransmits stored
+InitConf
+
+responder answers
+each delivered
+copy with a fresh
+RespHello
+responder answers
+the new
+InitHello with
+a fresh
+RespHello
+
+recovered by a
+later copy; no
+progress lost
+
+responder sends
+EmptyData only
+on delivery
+
+responder does
+not install until
+delivery;
+initiator’s
+handshake dies
+at +180 s
+
+responder re-sends
+EmptyData for a
+duplicate
+InitConf; no
+second OSK write
+
+keys already
+agree; handshake
+object clears on
+receipt or dies at
++180 s
+
+recovered by
+next
+InitHello; no
+RespHello
+timer exists
+
+ceiling is 10 s, not 5 s, because the exponent caps at log2 20 ≈
+4.32 and the delay reaches 0.25 · 20 · (U + 1) ∈ [5, 10) s.
+The machine is therefore two-phase. The initiator stores
+InitHello with tx_count=0 and retransmits it on the
+backoff; each delivered copy makes the responder emit a
+fresh RespHello (there is no responder timer), so a lost
+RespHello is recovered by the next InitHello without
+resetting the backoff index. On accepting RespHello the initiator installs a session, stores and sends InitConf (resetting
+tx_count), issues the OSK write (app_server.rs L571–
+581), and retransmits InitConf until EmptyData arrives
+or the handshake dies. The responder accepts InitConf only
+when its biscuit number is greater than the last accepted one;
+it installs, sends EmptyData, writes the OSK, and cancels
+any outgoing handshake (protocol.rs L1634–1646); a
+duplicate InitConf only re-sends EmptyData. Table II
+summarises each loss position; Section V-B reports scripted
+tests for every row. A handshake fails only if the InitHello
+phase never delivers a RespHello, or the InitConf phase
+never delivers an InitConf, within the 180 s handshake
+lifetime.
+D. The Frozen State and What Is Unbounded
+The states above are states of the ROSENPASS process; the
+PSK lives in the kernel and is changed only by a configuration
+call issued by that process. DeleteKey is produced by
+PeerPtr::poll (L1069–1094), and the erasure by the
+daemon (app_server.rs L539–540). There is no other
+enforcement point—no shutdown hook, signal handler, or
+kernel lifetime on a PSK: the only Drop implementations
+
+6
+
+release memory, and the error path calls process::exit,
+which skips destructors. ROSENPASS never reads the PSK
+back, so it cannot notice that the value it is responsible for
+has aged.
+Frozen is the state in which no ROSENPASS process is
+evaluating the deadlines. A single stopped daemon does not
+produce it when the survivor holds a session: the survivor
+retires, tries to handshake, gets no answer, and at Treject
+deletes its session and writes its own random value. The
+two configured values now disagree, the next W IRE G UARD
+handshake fails, and the tunnel goes down when the installed
+keypair reaches its rejection deadline—at most 180 s after the
+survivor’s erasure. The failure is loud but not attributable: the
+only surface that would carry a record is an outfile that
+no deployment configures (none was configured in E2/E3/E6;
+their logs were 0 B). E2 measures this sequence.
+A stop that takes both daemons down leaves the pair frozen
+in the silent sense (a fleet action, a package upgrade, an
+orchestrator restart on both hosts). Neither peer erases, both
+keep the last OSK, and the tunnel stays up as long as traffic or
+a keepalive keeps the kernel rekeying with it (E6 pings every
+1–2 s); an idle tunnel would be rejected at 180 s, the old OSK
+would remain configured, and the next traffic would trigger a
+new handshake that succeeds because the PSKs still match.
+While the tunnel is up, the OSK ages and κ grow without
+bound. E6 observes this state for 480.4 s; Section V models
+both crash regimes.
+The sessionless state. Sessions and handshakes live only
+in process memory, and startup does not write the PSK:
+the only two output_key call sites are the DeleteKey
+arm and the Exchanged arm (app_server.rs L539–540,
+L580). After a restart, PeerPtr::poll sees no session and
+requests an initiation immediately (protocol.rs L1069–
+1094), but until a handshake completes there is no session and
+therefore no die_at timer: the old configured OSK stays in
+the kernel, the data plane keeps forwarding, and no erasure is
+scheduled. If the restarted daemon’s peer still holds a session,
+that peer erases at its own Treject and the outage is bounded as
+in the single-stop case. The unbounded state therefore requires
+that neither peer has a session—both restarted, or the peer
+already stopped (E8(a)/(b)); then, if the post-restart handshake
+cannot complete—a blocked control port, a partition, or loss
+covering the 180 s handshake lifetime—the old shared OSK
+stays configured and both ages grow without bound while
+both daemons run. Even at nominal RTT the window lasts one
+handshake (about 1–1.5 s): if the old shared OSK was close to
+Treject at the restart, that window can push κ past B2 ; the truly
+unbounded case is a post-restart handshake that keeps failing.
+A session is therefore part of the freshness condition, not only
+process liveness (Section II-D); E8 observes both cases.
+Frozen is not partitioned. ROSENPASS’s timers are processlocal monotonic clocks (Timebase, util.rs L96–113) that
+advance without packets, so a partition follows the packet-loss
+path: retirement requests a handshake, it fails, and at Treject
+the peer erases (E3). A partition produces too much activity;
+a dead process produces none.
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+E. Observability, Mode, and the Three Surfaces
+In the wg integration a production deployment uses,
+the OSK is written to the peer’s PSK field by wg set
+<dev> peer <pk> preshared-key /dev/stdin
+(app_server.rs L628–638); nothing is written to standard
+output on that path.
+An output-key record exists only when an outfile
+is configured (app_server.rs L606–625): the key goes to
+the named file and stdout carries the peer identifier, the path
+and a reason token <exchanged|stale>. It is a transition
+record, not a state query. The stale token is printed when
+the daemon decides to erase, before the write is attempted; it
+says nothing during the stale interval and is not emitted in the
+frozen or sessionless states. It therefore fails (Q), (M) and (E)
+as defined: it carries no timestamp or write outcome, and it is
+not emitted in the states where φold holds.
+The default verbosity is Quiet (config.rs L135), suppressing the info! records that would mark a rotation or an
+erasure (app_server.rs L598–604); those need Verbose
+and RUST_LOG≥info. The record surviving the default configuration on the wg path is error! on a failed wg call (L648),
+which reports a residual-state case, not a rotation. E2, E3 and
+E6 daemons—default verbosity, no outfile—wrote 0, 0 and
+0 bytes across erasures, outages and a both-stopped window.
+The PSK field is readable through wg show <dev>
+preshared-keys, which prints (none) when the peer
+has no nonzero PSK and the 32-byte base64 value otherwise:
+the parser sets WGPEER_HAS_PRESHARED_KEY only for a
+nonzero key (wireguard-tools 1.0.20210914 ipc-linux.h
+L339–344), and maybe_key returns (none) when the flag
+is clear (show.c L78–83). It recognises a peer never provisioned with a nonzero PSK, but not a nonzero manual PSK
+versus a ROSENPASS-written one, nor an install time or age.
+wg show latest-handshakes bounds the keypair age
+only.
+F. Scoring the Properties
+P1(a) holds while the owning daemon runs and its
+initiation requests are serviced: PeerPtr::poll fires
+SendInitiation when the session is absent or past
+retire_at and no handshake is live (L1084–1092), and
+the application clears initiation_requested when it
+inserts the handshake (L383); the latched single-initiator configuration of E2/E3/E6 never services the startup request, so
+P1(a) fails there. P1(b) is a delivery property, measured under
+loss in Section V.
+P2 is the correction: W IRE G UARD bounds the usable keypair age independently, while κ is bounded by 180 s+D only
+under the domain above; the bound does not hold once both
+daemons stop, after a restart that leaves neither peer with a
+session, or when both writes of a refresh fail or are overtaken
+(Section V-E). A running daemon is not by itself evidence of
+freshness.
+Proof sketch for P2. Let v be a shared OSK installed at A
+and B at times tA ≤ tB ; during split writes κ is undefined.
+At A the write installing v was issued at session creation c
+and applied within D, so c ≤ tA ≤ c + D. While A lives,
+
+7
+
+either PeerPtr::poll deletes that session at c + Treject
+and issues an erasure write (protocol.rs L1074–1078;
+app_server.rs L539–540), applied by c + Treject + D ≤
+tA + Treject + D, or the session was replaced at some
+c′ < c + Treject by a newer one, whose write is applied by
+c′ + D < c + Treject + D. Either way A no longer holds v by
+tA +Treject +D, unless a newer shared OSK replaced it (then κ
+is measured from the newer installation). Crossed handshakes
+do not break the argument—each write is issued at a session
+creation and is superseded as above—though the peers may
+end on different new values (mismatch, κ undefined) or the
+same new shared value (the argument reapplies). No shared
+OSK therefore remains common past its earliest installer’s
+deadline plus D, so κ ≤ Treject + D = B2 . Restarts and write
+faults violate a domain assumption; E2, E3 and E6 observe
+boundary cases.
+P3 holds on its domain as a no-fallback source fact, not
+active-downgrade resistance: W IRE G UARD derives a keypair
+from the configured PSK, so the content is that no fault-model
+transition clears or replaces the PSK with a non-PQ value
+before an erasure or manual write; blocking from the start
+yields the never-negotiated state (P5), and failed or overlapping
+writes leave the domain (Section III-B; E5). It makes no
+combiner claim (supplementary Appendix A).
+P4 fails on all three built-in surfaces: output-key carries
+no timestamp or write outcome; info! lines carry only
+an env logger wall-clock-second prefix, need Verbose with
+RUST_LOG≥info, and carry no write outcome; neither reports
+κ nor exists in the silent states where φold holds. No built-in
+query or monitor reports κ; at default verbosity E2, E3 and E6
+wrote no bytes across a kill, an erasure, an outage and a bothstopped window. An external monitor over a kernel query is
+outside P4’s scope: with continuous history and provenance it
+could support an age rule (Section VI-B), which E9 did not
+exercise.
+P5 fails as a certifiability property, with the qualification of
+Table I: wg show preshared-keys prints (none) for
+an unset/all-zero PSK, so a never-negotiated peer with no PSK
+is reported (partial coverage); a nonzero manual PSK and a
+random erasure value both print bytes indistinguishable from
+a ROSENPASS-written OSK, latest-handshakes bounds
+only keypair age, and there is no active coverage report or
+monitor.
+
+G. Source Evidence and What Could Not Be Observed
+All code references are to ROSENPASS v0.2.3, tag v0.2.3,
+commit 512fe42 (2026-08-03) [9]; paths are relative to
+rosenpass/src/. Every behaviour asserted here has a line
+range in the supplementary source-evidence table (Table S1,
+paper/tables/tab_sources.tex), re-read from the
+pinned tree; where documentation and code disagree we report
+the code. Whether a PSK write leaves installed keypairs alone
+was read from the kernel netlink handler and tested in E1;
+how often wg set fails or is overtaken in deployment is not
+measured; host reboot is outside the model.
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+IV. E XPERIMENTS ON O NE H OST
+The simulation asks what the constants imply when composed; the experiments ask whether the events happen in
+the order it says. All nine run on one host (Linux 6.8.0155, x86-64) with network namespaces joined by veth
+pairs, one software W IRE G UARD interface per namespace,
+wireguard-tools 1.0.20210914 and the ROSENPASS
+0.2.3 release binary (E9 additionally uses a write-log patch
+of the same source, Section IV-I). Scripts and raw outputs
+are committed under experiments/; numbers here and
+in Table III are macros emitted from the summaries by the
+analysis scripts, and fingerprints are truncated hashes.
+Three configuration facts must be stated. E2, E3
+and E6 use a single-initiator configuration: B has no
+initial endpoint. That absence alone would not lock
+B out, since exchanged_with records the source
+endpoint for both roles (app_server.rs L575–
+577); B stays silent because its startup request sets
+initiation_requested
+(protocol.rs
+L1085–
+1090), which only InitiatorHandshake::insert
+(L383) clears, so every poll recomputes an eight-hour wait
+and B never sends InitHello (logs confirm). B therefore
+does not satisfy P1(a) here: its session reaches retirement
+at 120 s with no live handshake, but the latched request is
+never serviced; E2, E3 and E6 test A’s period and B’s erasure
+timing, not P1(a). E7–E9 use the two-sided configuration. E7
+gates B’s startup InitHello until the first shared OSK so
+only the first handshake is single-initiated; thereafter both
+peers can initiate, and under loss they do so concurrently
+(Section IV-G). E8’s both-restart scenario lets both sessionless
+peers initiate at once; E9 restarts one or both daemons. E1,
+E4 and E5 have no ROSENPASS daemon; E2, E3, E6, E8 and
+E9 run at default verbosity with no outfile, so only those
+speak to the daemon-log claim; E7 runs at Verbose with
+RUST_LOG=info as instrumentation.
+A. E1: A PSK Write Does Not Invalidate the Keypair
+With a tunnel established under a shared PSK, we wrote to
+one side (A) a PSK that the other side did not have, and polled
+reachability and both ends’ latest-handshakes and PSK
+fingerprints once a second. Traffic stopped 179.2–180.0 s after
+the write over 3 runs. The write landed 1.1–1.5 s after the last
+handshake; the first failed probe came at the rejection deadline,
+when the last handshake was 180.7–181.2 s old (outage plus
+write lag; the excess over 180 s is poll and probe latency), and
+both ends reported the same epoch. Restoring the shared PSK
+on A alone recovered the tunnel in 2.9–13.9 s; traffic stopping
+at the write, the falsifying observation, did not occur.
+B. E2: One Daemon Killed
+We sent SIGKILL to A and left B running. Over 2 runs,
+the survivor erased its PSK 174.2–174.4 s after the kill (range
+over two runs) and installed a value that no longer matched
+its peer’s; the killed side’s kernel still held the old value.
+The tunnel kept forwarding for a further 120.7–122.9 s and
+
+8
+
+then stopped, 295.0–297.3 s after the kill. The stop fell 181.1–
+183.6 s after the last successful W IRE G UARD handshake—
+the 180 s rejection deadline plus poll latency. Both daemons’
+default-verbosity logs contained 0 bytes. A single controlplane death therefore converts a silent fault into a dataplane outage within two keypair lifetimes: the tunnel stops
+295.0–297.3 s after the kill, at the installed keypair’s rejection
+deadline, 120.7–122.9 s after the erasure. That interval between
+erasure and stop is the pending-outage state observed directly.
+C. E3: The Control Port Blocked on Ingress
+Blocking the ROSENPASS UDP port on ingress—so every
+sendto still succeeds and the datagrams die on arrival—
+leaves both daemons running. Over 2 runs, the sessions erased
+172.5–172.8 s after the block (range over two runs) and each
+side wrote its own random value, so the two ends disagreed;
+the tunnel forwarded for a further 122.0–122.2 s and then
+stopped, 294.5–295.0 s after the block. The stop fell 180.6–
+180.8 s after the last successful W IRE G UARD handshake, and
+that handshake happened after the block, because W IRE G UARD keeps rekeying under the still-matching PSK until
+the erasure lands. Removing the rules restored forwarding 2.0–
+5.6 s later, within one handshake. Both daemons wrote 0 bytes.
+Dropping the port on egress instead makes sendto return
+EPERM, and ROSENPASS 0.2.3 propagates a send error out of
+its event loop: the initiator exits at Trekey and never reaches
+its own erasure. The egress run is kept as a negative control
+under experiments/results/e3/negative/.
+D. E4: A PSK Write Racing an In-Flight Handshake
+Every write goes to both ends with the same value; the inflight window is widened with tc netem (700 ms each way).
+The initiation does not carry the PSK: the responder mixes it
+when creating its response (roughly +0.7 s) and the initiator
+when consuming that response (roughly +1.4 s). Three offsets
+relative to a forced initiation are used: pre (+0.2 s), inflight
+(+0.9 s) and post (+2.3 s nominal), plus a no-write baseline;
+each cell is run five times in each initiation direction.
+Baseline, pre and post trials completed in 1.42, 1.42 and
+1.42 s (medians over both directions); an in-flight write completed in 6.73 s, one lost handshake and 5.30 s more, close to
+one W IRE G UARD rekey timeout. The mechanism is a failure
+to consume a response created under the old PSK; the retry is a
+fresh initiation after REKEY_TIMEOUT, not a stored message.
+The extra retry appeared in 10/10 in-flight trials, 0/10 pre and
+0/10 post. Handshake completion, epoch agreement within 2 s
+and PSK agreement held in all 50 trials, with no timeout;
+13/50 trials had a failed probe in the three-ping window
+(including 6 baseline trials), which we attribute to virtualizedhost scheduling stalls; the baseline rate (6/20) is consistent
+with harness noise rather than a race effect.
+E. E5: Back-to-Back wg set Writes Are Not Ordered
+One namespace, one interface, one peer; two wg set ...
+preshared-key /dev/stdin calls are issued back to
+back with distinct keys A and B, and the installed value is
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+read back after both children exit. Trials: 400 plain, 400 with
+the first child delayed 50 ms, and 400 with a 200 ms delay. The
+older value won in 194 plain trials (48.5%, 95% Wilson 43.64–
+53.39%), 400 with 50 ms (100.0%, 99.05–100.00%) and 400
+with 200 ms (100.0%); plain block counts of 100 ranged 41–
+55. All children exited successfully. Updates apply in arrival
+order, so a slower first child arrives later and its older value is
+applied last; overlap in a real rotation requires two handshakes
+completing close together.
+F. E6: Both Daemons Stopped
+The frozen state has no daemon left to measure it, so E6
+measures it from outside. With a tunnel established and a
+refresh observed, we sent SIGKILL to both daemons and
+observed the tunnel for 480.4 s (one run: a single-run demonstration of reachability, not a rate). All 201 health polls passed,
+both ends’ PSK fingerprints stayed equal and unchanged,
+and latest-handshakes kept advancing (4 W IRE G UARD
+rekeys under the same PSK). At the end the last shared OSK
+was 483.5–485.6 s old at the end (from the two peers’ write
+times), more than one keypair lifetime; the daemons wrote 0
+bytes. The data plane is healthy, the composition is stale, and
+neither fact is recorded anywhere.
+G. E7: Real Daemons under Logged Packet Loss
+E7 checks the two-stage machine on the real ROSENPASS
+0.2.3 binary, not the model’s rate: both peers are configured
+two-sided, but the real daemons run independent state machines and can initiate concurrently under loss, a path the
+model suppresses. A userspace relay in a third namespace
+carries the ROSENPASS UDP/9999 path (W IRE G UARD stays
+on a direct veth), classifies each datagram by its plaintext
+type byte, forwards with 0.5 s one-way delay and logs every
+decision. Both peers have an endpoint; until the first shared
+OSK the relay drops B → A InitHello silently (startup
+stagger), making only the first handshake single-initiated.
+Daemons run at Verbose with RUST_LOG=info. Arms:
+clean (two handshakes, 3 runs), targeted (first occurrence of
+one type dropped, 5 runs per type), and long (four serial
+80.0 min instances at p = 30%, β = 80 s, stationary phase,
+on the exclusive VM with load and steal time logged).
+Clean and targeted. The first handshake carried 8 transmissions (2 per type) in every clean run, the second 8–10;
+B completions were 121.07 s apart (121.03–121.12 s) and B
+initiated the second handshake in every run, as the 120/130 s
+offset predicts. Dropping the first occurrence of each type (5
+runs per type) recovered in 20/20 runs with one Exchanged
+record per side and equal final PSK fingerprints. Retry gaps
+match Table II: InitHello 0.27–0.83 s; RespHello 0.35–
+0.52 s after the drop, again a response to an InitHello
+retransmission (0.50–0.51 s after one), not a responder timer;
+InitConf 0.27–0.48 s; EmptyData drew a duplicate ack
+0.28–0.44 s later and the next InitConf 0.51–0.77 s after
+the drop.
+Long loss. Treating every B Exchanged line as a boundary
+gives 145 cycles across the four runs; 10 are duplicate B
+completions logged within 0.98 s inside a single concurrent
+
+9
+
+handshake, carrying no erasure. Merging B completions within
+10 s (far below the ∼120 s cycle) leaves 135 cycles (131
+closed, 4 open tails, 0 erased): 18 erased cycles (36 events),
+13.33%, per-instance 3/33, 6/32, 4/36, 5/34 (9.09–18.75%). A
+four-instance cluster bootstrap (2,000 resamples; 25 distinct
+resampled ratios) gives 10.14–16.67%; it is discrete and indicative only, not a 95% coverage claim or a deployment rate.
+Of the cleaned cycles, 41 had InitHello attempts in both
+directions, 43 only A → B, 47 only B → A, and 4 none (the
+open tails, one per instance). All 18 erased cycles lie in the
+bidirectional class; none lie in the 90 single-direction cycles.
+Daemon logs hold 307 protocol-error lines (116 “Expected
+RespConf, got RespHello”, 176 non-existent-session
+RespConf, 15 non-existent-session RespHello) from
+duplicate retransmissions and crossed handshakes. Per cleaned
+cycle the relay saw 16.05 transmissions (9.66/1.99/2.19/2.21
+for
+InitHello/RespHello/InitConf/EmptyData)
+against 12.38 in the model (5.97/1.91/2.31/2.20). The noninitiation counts agree within about 5%; InitHello is
+higher because both peers initiate, while the model suppresses
+14.23 candidate initiations per run in all 500 runs of that
+cell. The model’s 14.30% (two-sided) and 15.68% (singleinitiator) are not comparable to E7’s rate: every erased E7
+cycle lies in a bidirectional class the model suppresses, and
+the single-direction cycles have no erasure. E7 validates shape
+and order, not a rate; maximum 1-min load was 1.13, total
+steal change 0 ticks.
+H. E8: Restart and the Sessionless State
+E8 observes the restart state on the E7 topology and relay,
+with daemons at default Quiet verbosity and no outfile.
+(a) Both restart, control port blocked. After a shared OSK
+is established, both daemons are SIGKILLed and restarted
+immediately (fresh processes, no session, old OSK still in the
+kernel) while the relay drops every ROSENPASS datagram for
+480.0 s. Throughout the block both daemons are alive, the
+tunnel forwards (221 ping polls, both directions), both PSK
+fingerprints stay equal to the old value, and both daemon logs
+remain 0 B; at the end of the block the old shared OSK is
+older than 480.2 s. Both sessionless daemons had kept sending
+InitHello throughout the block (150 attempts dropped, half
+each way), so the first post-release handshake is a genuine
+simultaneous-initiation race: in our run the last A → B attempt
+was dropped 0.3 s before release, the first forwarded datagram
+was B’s InitHello at +1.8 s, A answered as responder,
+and both peers installed a new shared OSK within 3.31 s of
+release. Over the following 300.0 s the pair completed 3 new
+shared OSK writes, alternating B, A, B at the two-sided 121.6 s
+period; the only fingerprint disagreement was the normal splitwrite transient (3 episodes, longest 1.34 s, 2.15 s total), with
+logs still 0 B. Which side wins the race and whether the
+peers cross InitHello messages is timing-dependent; one
+run does not bound that, and the model does not represent a
+crossed exchange. (b) Single restart, peer without a session.
+Both daemons are stopped and only A is restarted; B stays
+dead, so neither has a session. For 480.1 s A stays alive, the
+tunnel forwards (225 polls), both PSK fingerprints remain the
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+old shared value (age >480.6 s), A sends 74 InitHello
+attempts, and its log stays 0 B: the sessionless survivor does
+not erase at Treject . One run per scenario, a state-reachability
+observation, not a rate.
+I. E9: A Reference Monitor and a Write-Outcome Patch
+E9 tests what parts of the observability clause can be built
+externally: a write-outcome patch and a precursor monitor,
+not a Definition 1(M) monitor for φold . The 40-line patch
+(app_server.rs; patches/) appends a JSON line after
+wg set exits—timestamp, peer, reason, device, exit code—
+to ROSENPASS_WRITE_LOG; unset, the binary behaves as
+released. refmon.py polls every 0.5 s the PSK fingerprints,
+handshake epochs and daemon PIDs, keeps the last shared
+OSK and PID generation, and raises BOTH STOPPED (no
+daemon for 10.0 s), SESSIONLESS (restart without a new
+shared PSK for 10.0 s), PSK MISMATCH (different present
+PSKs for 5.0 s) and WRITE FAILED (patched non-zero exit).
+Baseline: 3 runs, 6 exchanged records, all exit 0. Both
+daemons killed: BOTH STOPPED +10.3 s; 94/94 polls; old
+OSK age 211.1 s at the end of the 210.0 s window from the
+write records (the monitor’s first-seen fingerprint gives 210.3 s;
+the handshake-epoch proxy overstates it at 213.7 s); 0 B logs
+and no write record. Single restart, B dead: SESSIONLESS
++10.6 s, 93/93 polls, age 211.2 s, 0 B logs, 37 InitHello
+attempts by A. With A’s wg0 deleted before restart, A’s write
+failed: exit 1, reason exchanged, WRITE FAILED +0.33 s,
+B’s record exit 0; A’s default log is 153 B in two lines (the wg
+error and an env logger ERROR with the wait status), with
+no peer or reason field.
+Two limits follow. In this run BOTH STOPPED fires about
+169 s before κ > 180 s holds (the old OSK was only about 1 s
+old at the kill; generally the lead is 180−(age at stop)−grace
+seconds) and would also fire on a short stop that recovers; it
+is a precursor alert, not an (M) monitor for φold . In the failedwrite run the observation lasted 12.2 s and κ was 12.8 s when
+SESSIONLESS also fired 11.3 s after the restart—false for its
+own predicate under Definition 1(M)’s “never held” clause:
+A was not sessionless (its handshake completed and its wg
+set failed), and a fingerprint-only monitor cannot distinguish
+a failed write from sessionlessness. One run per scenario.
+V. S IMULATION : T HE J OINT M ODEL AND W HAT I T C AN
+B EAR
+A. What Is Simulated, and What Is Assumed
+The model advances two ROSENPASS control planes and
+one W IRE G UARD keypair timeline on a common clock, using
+the source’s constants and retransmission formula. It is an
+abstract model, not a measurement; each abstraction that
+could move a conclusion is named below and exercised in
+a sensitivity arm.
+Two peers, two-stage machine. Each peer has its own session
+timers, crash process and configured PSK field. A handshake
+is the two-stage exchange of Table II; the initiator installs
+a session and writes the OSK when it accepts RespHello,
+the responder when it accepts InitConf. The two writes
+
+10
+
+are separate events, and roles and retirement constants follow
+from the source.
+Latency and channel. A message sent at t arrives at t + L
+with L = 0.5 s unless lost. In the independent model each
+send is lost with probability p. In the bursty model the
+wire alternates between up and down states with mean down
+duration β and mean up duration β(1 − p)/p, so the stationary
+down fraction is p; the initial state is drawn from the stationary
+distribution, and a start-up phase is compared. The bursty
+model exists because the fail-closed path depends on a whole
+window being lost, which independent loss cannot express.
+WireGuard plane. A keypair is created by a successful
+W IRE G UARD handshake while the configured PSKs agree;
+rekey is attempted at 120 s and retried every 5 s, and the
+keypair is rejected at 180 s. This replays the keypair timeline
+against PSK agreement, not the kernel’s data-driven rekey:
+triggers and jitter are approximated, and traffic or a keepalive
+drives rekey. Because W IRE G UARD’s timers never feed back
+into ROSENPASS, it is a replay, not a coupled simulation.
+Write pipeline. Each write is an event; the default arm applies it immediately and successfully, the write-fault arm adds
+delay, failure probability and completion-order application. A
+failed write leaves the previous value; an earlier-issued write
+applied after a later one leaves the older value. The default
+runs thus assume successful, immediate, ordered writes; E4
+and E5 show this fails in the implementation (Section V-E).
+Abstractions. At most one handshake is in flight at a time:
+the source permits both peers to initiate and has a collision
+path, which we do not model; when two peers would initiate,
+one is kept and the suppression is recorded. In the p = 30%,
+β = 80 s stationary cell this suppresses 14.23 candidate
+initiations per run, in 500 of 500 runs (Section IV-G shows the
+consequence for E7). The data plane does not lose packets, so
+outage durations are lower bounds; a crash is a daemon stop,
+not a host reboot. The initial condition is an established shared
+OSK and keypair at t = 0; Scenario B’s never-negotiated arm
+starts with both PSKs zero.
+Runs and statistics. Scenario A is 1,000 one-hour runs per
+cell for the independent scan and 500 per cell for the burst
+scan; one run is the cluster. Scenario B is 400 runs of 24 h per
+configuration. Seeds are fixed (20261213); two consecutive
+executions produce byte-identical CSVs (the summary JSON
+differs only in elapsed_s). Erasure counts use run-level
+cluster bootstrap intervals: runs are resampled with replacement and the statistic is total erased cycles over total cycles
+in the resample. For a cell with no observed erasure we report
+the count, the number of affected runs, and the one-sided exact
+95% upper bound on the per-run probability of at least one
+erasure, 1−0.051/R , not a cycle-level Wilson bound that treats
+correlated cycles as independent. Within-model intervals say
+nothing about model-form uncertainty; Section V-F addresses
+that.
+B. Trajectory Tests
+Before running the scan we check the message machine
+itself. data/test_semantics.py drives the state machine through a scripted zero-latency channel and asserts the
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+11
+
+TABLE III
+E1–E9 ON ONE HOST ( NAMESPACES , VETH , W IRE G UARD 6.8, ROSENPASS V 0.2.3; E9 USES A WRITE - LOG PATCH OF V 0.2.3). M EASURED = MACROS
+FROM THE COMMITTED SUMMARIES ; RANGES ARE PER - RUN MIN – MAX (n > 1); NOT A DEPLOYMENT DISTRIBUTION . E5 IS A PER - TRIAL W ILSON
+INTERVAL AND A KERNEL MICRO - BENCHMARK ; E7–E9 USE A USERSPACE RELAY.
+Experiment
+
+Prediction (falsifier)
+
+E1: PSK write on
+one side
+E2: one daemon
+killed
+
+Outage at the keypair deadline, not at the write.
+Outage 179.2–180.0 s after write over 3 runs; last hs 180.7–181.2 s old;
+Falsifier: traffic stops at the write.
+recovery 2.9–13.9 s
+Survivor erases; tunnel stops at the installed
+Erase 174.2–174.4 s; down 120.7–122.9 s later (total 295.0–297.3 s); last hs
+keypair’s rejection deadline (within two keypairs); 181.1–183.6 s; 0 B logs
+default logs empty. Falsifier: no erasure, outage at
+erasure, nonzero logs.
+Same shape with both daemons alive; recovery
+Erase 172.5–172.8 s; down 294.5–295.0 s after block; last hs 180.6–180.8 s;
+after unblocking. Falsifier: outage before erasure, recovery 2.0–5.6 s; 0 B logs
+no recovery, nonzero logs.
+Only an in-flight write costs one rekey timeout.
+50/50 complete, 0 timeouts; in-flight 6.73 s vs baseline 1.42 s (+5.30 s); extra
+Falsifier: extra retry pre/post, none in flight, or a retry 10/10 (pre 0/10, post 0/10); 13/50 ping fails incl. 6 baseline
+stuck tunnel.
+Request order does not determine the installed
+Older won 194/400 plain (48.5%, 95% CI 43.64–53.39), 400/400 at 50 ms,
+value. Falsifier: newer write always wins in plain 400/400 at 200 ms
+trials.
+Tunnel forwards, PSKs unchanged, OSK age
+Forwarded 480.4 s; PSKs equal and unchanged; OSK 483.5–485.6 s old; 4
+> 180 s, logs empty. Falsifier: down, PSK change, rekeys; 0 B logs (one run)
+or nonzero logs.
+Two-stage retransmission and erasure on the real Clean (3): 8 transmissions first handshake, second 8–10, B completions
+binary (Table II); concurrent initiation under loss 121.07 s apart; targeted (5/type, 20/20 recovered): InitHello +0.27–0.83 s,
+is outside the model. Falsifier: wrong retransmitted RespHello +0.35–0.52 s, InitConf +0.27–0.48 s, EmptyData ack +0.28–0.44 s /
+type, spontaneous RespHello, second OSK write retry +0.51–0.77 s; long (4 serial): raw 145 boundaries merge to 135 cycles; 18
+after duplicate InitConf, or a loss path outside erased (13.33%, four-instance cluster interval 10.14–16.67%), 36 events; 18/41
+the source machine.
+erased in dual-initiation cycles, 0/90 in single-direction; 307 protocol-error log
+lines
+Restarted daemons keep old OSK with no erasure Both restarted, blocked 480.0 s: 221 polls, old OSK age >480.2 s, 0 B logs;
+timer, tunnel forwards, logs empty; release
+release: shared new OSK after 3.31 s; single restart: 480.1 s, age >480.6 s, 74
+converges. Falsifier: erasure before a post-restart
+InitHello, 0 B
+handshake, tunnel down, nonzero logs.
+Monitor flags the precursor silent states after one Both stopped: BOTH STOPPED +10.3 s (94/94 polls, old OSK age 211.1 s, 0 B
+grace period plus detection latency; patch records logs); single restart: SESSIONLESS +10.6 s (93/93 polls, age 211.2 s, 0 B);
+write outcome, including failure. Falsifier: an
+failed wg set: exit 1, WRITE FAILED +0.33 s; baseline records exit 0; false
+unalerted window, a silent failed write, or a false alarm: SESSIONLESS +11.3 s in writefail while κ ≈ 12.8 s (A’s handshake
+alarm.
+completed, its write failed)
+
+E3: control port
+blocked on ingress
+E4: write racing an
+in-flight handshake
+E5: back-to-back
+wg set
+E6: both daemons
+stopped
+E7: real binary
+under logged loss
+
+E8: restart and
+sessionless state
+E9: reference
+monitor and write
+patch
+
+Measured
+
+send sequence for each loss position (all-delivered; first-copy,
+repeated and until-death losses of each message; a mixed case;
+a single-initiator case) and the loss semantics of Table II (no
+responder timer, continued InitHello backoff, InitConf
+index restart, duplicate InitConf re-ack without a second
+write, EmptyData recovered by InitConf). All 60 checks
+pass; they check our encoding of the source, not the Rust code,
+and are the trajectory analogue of Appendix A’s sensitivity
+matrix.
+C. Scenario A: Independent Loss, Bursts, and Phase
+Supplementary Table S2 is the independent scan for the
+source-derived arm. At zero loss no handshake fails; the
+stale window still has a floor of three one-way delays up to
+completion (1.5 s: InitHello, RespHello, InitConf;
+EmptyData is the ack-only fourth message and its loss
+does not cause erasure), because the next handshake has to
+traverse the wire, so no cycle has a zero window. As loss
+rises the window lengthens, but slowly: at 30% loss its mean
+is 3.01 s with 95th percentile 7.6 s and maximum 59.5 s against
+a nominal aligned cap of 60 s. The cap is not exact at high loss:
+split session creation can retire early and a slow InitConf
+lengthens the interval; the maximum is 65.8 s at 50% (bounded
+by the handshake lifetime). A cycle uses 9.80 one-way transmissions on average (2.90 InitHello, 2.03 RespHello,
+
+2.87 InitConf, 2.00 EmptyData). The count is not four
+even at zero loss: the first retransmission timer of 0.25–
+0.5 s fires before a 1 s round-trip response can arrive, so the
+initiator retransmits InitHello and InitConf before the
+first acknowledgement returns. At p = 0 the mean is 8.93
+transmissions per cycle (about 2.23 per message).
+At 30% independent loss there were 13 erased cycles in
+29,911 cycles, in 13 of 1,000 runs; the run-level one-sided
+95% upper confidence limit on the per-run probability of any
+erasure is 2.06%. The fail-closed path is reachable, just rare. At
+0, 5 and 10% no erasure occurred in 30,000 cycles per level
+(0 of 1,000 runs); the exact one-sided 95% run-level upper
+bound is 0.30%. A cycle-level Wilson limit on the same zeros
+is 0.013% per cycle (the exact bound corresponds to 0.010%
+per cycle), or 0.38% per run folded under independence,
+about 1.28× the exact bound and slightly conservative here.
+These are upper bounds, not unreachability: with finitely
+many retransmissions in a 60 s window the probability that
+all necessary transmissions fail is positive. At 40% and 50%
+the rate rises to 189/29,146 and 1,088/27,901 (Supplementary
+Table S2).
+Bursts. Supplementary Table S3 scans mean burst length
+β ∈ {5, 10, 20, 40, 80} s at 10, 20 and 30% average loss,
+with a stationary initial phase. At 30% the erasure rate rises
+steeply with burst length: 2/14,684 at 5 s, 66/14,509 at 10 s,
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+400/14,167 at 20 s, 1,213/13,534 at 40 s, and 1,820/12,728 at
+80 s; independent 30% loss sits near β = 5 s. The initiation
+regime is part of the comparison: a single-initiator arm (130 s
+retirement, 50 s retry window) gives 1,873/11,944 (15.68%,
+cluster 95% CI 15.10–16.32) in the same p = 30%, β = 80 s,
+stationary cell, against 1,820/12,728 for the two-sided role
+alternation. E7 is a mechanism/order check, not a matched
+test of either arm (Section IV-G). The mechanism is not
+only InitHello starvation: with message latency, handshake
+messages are sent at different instants and a burst boundary can
+separate them. In the 30%, β = 10 s cell the mean transmissions per cycle were 3.45 InitHello, 1.90 RespHello,
+2.40 InitConf and 2.18 EmptyData; the burst arm therefore exercises the response-loss and confirmation-loss paths as
+well. At p = 30%, a 10 s burst mean corresponds to a mean
+down period of 10 s, up period of about 23.3 s and cycle of
+about 33.3 s.
+Starting every run in the up state changes the p = 30%,
+β = 10 s count from 66/14,509 to 65/14,500, and at β = 80 s
+from 1,820/12,728 to 1,758/12,698; the phase effect is small
+and the direction of the burst-length effect is unchanged. The
+quantity is governed by how long the path stays bad relative
+to the 60 s window and by the retransmission semantics, not
+by the average loss rate alone.
+D. Scenario B: Where a Day Goes
+Table IV gives the 24 h budget as five non-overlapping
+segments that sum to 24 h: forwarding with no post-quantum
+key (classic or never-negotiated), forwarding with agreeing
+PSKs and κ > 180 s, forwarding with disagreeing PSKs (the
+pending-outage state), and tunnel down. A sixth segment—a
+data-plane key older than 180 s—is empty in every configuration because W IRE G UARD bounds that age itself.
+Baseline and decision points. In the baseline a pair goes
+through 2,139 changes in 24 h (1,420 PSK writes, 719 keypair
+replacements); the largest agreed OSK age is 2.2 min, and none
+produces a record at default verbosity.
+Never-negotiated peers: an input. A pair that never completes a ROSENPASS handshake runs classic W IRE G UARD
+for the whole run. At realised fractions of 4.5% and 25.0%
+(nominal inputs q = 5% and 25%) this is 1.08 h and 6.00 h
+of the 24 h budget: it is the assumption, not a finding about
+ROSENPASS. In the transient arm (control plane unreachable
+for an exponential interval of mean one hour), the same inputs
+give 0.05 h and 0.25 h; recovery medians are 5.3 s and 5.8 s
+(maxima 10.0 s and 18.5 s).
+One peer crashes: an outage, and no attribution. At crash
+rates 0.05, 0.20 and 1.00 per peer per hour, the tunnel is
+down 0.14, 0.54 and 2.52 h per 24 h, after forwarding with a
+persistent disagreement for 0.06, 0.22 and 0.90 h. At 1.00 h−1 ,
+43.6 crashes per day are observed (below the nominal 48: a
+stopped peer has no clock), 24.5 convert (56%). The failure is
+loud but unattributable: the only record goes to an outfile
+production integrations do not configure. Crash-process phase
+also produces short both-down intervals, visible as bothstopped time and the small κ > 180 h column.
+Both peers stop: silent, and unbounded. With the same rates
+applied to the pair, both peers crash together and share one
+
+12
+
+log-normal downtime draw. There is almost no stuck mismatch
+and only a small residual outage (0.01 h down, 0.00 h stuck
+disagreement; a normal refresh still has the split-write transient). The residual split-write window (crash after the initiator
+wrote the new OSK but before the responder) hit 36 of 8,738
+pair crashes (0.41%) at 1.00 h−1 and causes almost all that
+down time. With that caveat, κ > 180 s accumulates to 0.09,
+0.39 and 1.83 h per 24 h; the mean time with both daemons
+stopped is 0.13, 0.55 and 2.52 h. The largest single agreedOSK age at the highest rate is 123.4 min, and neither it nor
+the equal per-peer age is recorded anywhere. These κ > B2
+hours include the sessionless window after every restart: the
+model clears the session on crash/restart as the source does
+(rp_model.py _crash_peer/_restart_peer), so the
+old OSK stays until the first post-restart handshake; nominal
+latency is one handshake, while a blocked port or loss covering
+the handshake makes it unbounded. The model keeps one
+handshake in flight (A wins a tie); real crossed handshakes
+at a pair restart (E8) are not represented and under loss can
+delay recovery (E7), so the pair-crash rows may understate the
+window. The model folds this window into κ > B2 rather than
+tabulating it; E8 (Section IV-H) observes the state directly. A
+host reboot would drop both keypairs and turn this into an
+outage.
+Blocking the control port. If the ROSENPASS UDP port is
+unreachable while the data plane works, sessions erase after
+105 s on average and the data plane goes down 75.0 s after erasure when the keypair is rejected; the permanent variant costs
+22.95 h of the remaining day, the transient variant (exponential
+block, mean one hour) 0.85 h. Damage is proportional to block
+duration plus at most 360 s: 180 s to erasure and 180 s residual
+keypair life (transient mean 236 s, maximum 354 s).
+Intervals and conditional status. Every entry in Table IV is
+a mean over 400 runs with a run-level bootstrap 95% interval;
+the text quotes point estimates. Crash rates, the log-normal
+downtime (median 300 s, σ = 0.8), initial phase and nevernegotiated fractions are inputs. Supplementary Table S4 scans
+downtime shape (σ ∈ {0, 0.8, 1.2}) at the highest crash rate;
+longer or heavier tails lengthen the biased regimes roughly in
+proportion.
+E. Write Delay, Reordering and Failure
+The default runs assume each write is immediate, succeeds
+and is applied in issue order; E4 and E5 show none is a
+guarantee. Supplementary Table S4 reports the model with a
+write pipeline: delay D before application, failure probability
+f , and completion-order application. It covers the baseline
+and the one-peer 0.20 h−1 configuration at (D, f ) = (0, 0),
+(0, 0.01) and (0.5 s, 0.01), plus a reorder-focused setting; a
+no-failure D = 0.5 s arm changes almost nothing (crashind down 0.56 h, stuck 0.22 h) and is omitted. A failed write
+leaves the previous value. When both writes of a refresh fail,
+both peers stay on the matching old value: the new session
+retires at +120 s and triggers another refresh before its death
+at +180 s, so the old value survives to the next completed
+refresh (about +243 s) or, if that fails, to session death (about
++301.5 s), and κ exceeds B2 by up to about one refresh
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+13
+
+TABLE IV
+S CENARIO B: 400 RUNS OF 24 H PER CONFIGURATION ; HOURS PER 24 H , MEAN [ RUN - LEVEL BOOTSTRAP 95% CI]; conditional scenario outputs (5%
+LOSS ; CRASH RATES PER PEER OR PER PAIR PER HOUR ; LOG - NORMAL DOWNTIME MEDIAN 300 S , σ = 0.8, SHARED BY THE PAIR ; PAIR - LEVEL NEVER
+DRAWS ). “ BOTH /≥ 1 STOPPED ”: NO / AT LEAST ONE DAEMON EVALUATING DEADLINES ( EQUAL IN THE BOTH - PEERS ARM ); “OSK> 180”: FORWARDING
+ON AN OSK OLDER THAN 180 S ; “ MISMATCH ”: STUCK DISAGREEMENT ( NORMAL ≈ 0.5 S SPLIT- WRITE TRANSIENT, 0.10 H /24 H AT BASELINE , FOLDED
+INTO “ HEALTHY ”). N O DATA - PLANE KEY EXCEEDS 180 S ( REPLAY INVARIANT ); “ NEVER ” HOURS = REALISED FRACTION ×24 H . DATA :
+S C E N A R I O_B_R U N S.C S V .
+configuration
+baseline
+
+no PQ
+
+κ > 180
+
+mismatch
+
+down
+
+both stopped
+
+≥ 1 stopped
+
+OSK> 180
+
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+
+never negotiated, q = 5%, persistent 1.08 [0.60, 1.62] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+never negotiated, q = 25%, persistent 6.00 [4.98, 7.02] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+never negotiated, q = 5%, transient 0.05 [0.02, 0.08] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+never negotiated, q = 25%, transient 0.25 [0.19, 0.31] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+
+crash, one peer, 0.05 h−1
+crash, one peer, 0.20 h−1
+crash, one peer, 1.00 h−1
+
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.06 [0.06, 0.06]
+0.00 [0.00, 0.00] 0.01 [0.01, 0.02] 0.22 [0.21, 0.23]
+0.00 [0.00, 0.00] 0.16 [0.14, 0.19] 0.90 [0.88, 0.91]
+
+0.14 [0.13, 0.16] 0.00 [0.00, 0.00] 0.27 [0.25, 0.30] 0.20 [0.18, 0.22]
+0.54 [0.51, 0.57] 0.02 [0.01, 0.02] 1.05 [1.00, 1.09] 0.77 [0.73, 0.80]
+2.52 [2.46, 2.59] 0.26 [0.24, 0.28] 4.75 [4.66, 4.83] 3.57 [3.49, 3.64]
+
+crash, both peers, 0.05 h−1
+crash, both peers, 0.20 h−1
+crash, both peers, 1.00 h−1
+
+0.00 [0.00, 0.00] 0.09 [0.08, 0.10] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 0.39 [0.36, 0.42] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 1.83 [1.77, 1.88] 0.00 [0.00, 0.00]
+
+0.00 [0.00, 0.00] 0.13 [0.11, 0.14] 0.13 [0.11, 0.14] 0.09 [0.08, 0.10]
+0.00 [0.00, 0.00] 0.55 [0.51, 0.58] 0.55 [0.51, 0.58] 0.39 [0.37, 0.42]
+0.01 [0.00, 0.01] 2.52 [2.46, 2.58] 2.52 [2.46, 2.58] 1.84 [1.78, 1.89]
+
+control port blocked, permanent
+control port blocked, transient
+
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.02 [0.02, 0.02] 22.95 [22.95, 22.95] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.03 [0.03, 0.03]
+0.85 [0.77, 0.94] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00] 0.00 [0.00, 0.00]
+
+never negotiated, q = 10%, transient 0.08 [0.05, 0.12] 0.01 [0.00, 0.01] 0.22 [0.22, 0.23]
+
+period (max κ 243.5 s at f = 0.01 in the baseline arm)—
+the second failure route for P2. Failed erasure writes at both
+peers leave the old value longer still. Write failure dominates:
+at one-percent per-write failure the baseline acquires 0.43 h
+of stuck mismatch and 0.06 h of down time per 24 h, and the
+crash-ind-0.20/h configuration 0.62 h and 0.62 h. Reordering
+is rare (writes are normally ∼ 120 s apart); the forced-reorder
+arm produced 1 reorder (1 deferred push) in 200 runs, with
+no measurable outage effect. That arm is a smoke test only,
+not a rate estimate; this is model sensitivity, not a measured
+distribution.
+F. Model Validity: What a Coarser Reading Would Have Said
+The absolute rates here are model results; E7 and E8 check
+mechanism and state reachability, not a matched rate (Sections IV-G, IV-H), so counts remain model-derived and relative
+comparisons more robust. Three readings are compared: the
+source-derived arm; the perstage arm, in which the responder
+keeps its own timer and retransmits RespHello; and the
+epoch arm, which treats one attempt as three messages with
+joint success probability (1 − p)3 and lets the retransmission
+index grow monotonically across the handshake epoch. At
+30% loss the source arm erases 13/29,911, the perstage arm
+0/30,000, and the epoch arm 191/29,592 (0.645%); at 50%
+the counts are 1,088/27,901, 32/29,511 and 4,878/23,948. The
+two wrong readings err in opposite directions. The perstage
+arm understates the rate about 36× at 50% and reports zero
+through 40%; the epoch arm overstates it about 15× at 30%
+and 5× at 50%, because it discards the progress of a partly
+delivered handshake. Bracketing is not validation: it shows
+that a coarser reading moves the rate by more than an order of
+magnitude; the only external check is E7, an order/mechanism
+check, not a matched rate test. An erasure rate for this design is
+not a property of the protocol species until the retransmission
+semantics and the temporal correlation of loss are fixed.
+
+0.58 [0.54, 0.61] 0.01 [0.01, 0.02] 1.08 [1.04, 1.13] 0.80 [0.76, 0.84]
+
+A latency scan at p = 30% gives independent
+erased/cycles 3/14,998, 4/14,985, 8/14,965 and 8/14,693 at
+L = 0, 0.25, 0.5, 1.0 (500 runs each), with mean W 1.48,
+2.28, 2.98 and 4.50 s. As L decreases the window floor and
+transmissions shrink, while the erasure rate changes only
+slightly; at L = 0 the four messages suffice.
+VI. D ISCUSSION : A N AGILITY C ONTRACT AND L IMITS
+A. An Agility Contract
+The findings decompose into four clauses, each with an
+owner and each checkable from outside the process that
+implements it: the rotation-scheduling daemon or supervisor;
+whatever enforces the bound beyond the process; the interface
+that stores the PSK; and the operator’s monitoring policy.
+1) Rotation, with a deadline and an observer. Not “the
+key is rotated” but “a rotation is requested within T1 ,
+completes within T2 or is reported as failed, and the time
+of the last completed rotation is readable at interface I”.
+ROSENPASS satisfies the first part (P1a) in the two-sided
+configuration and the second conditionally (P1b), and
+fails the observability part (P4).
+2) A bound enforced by something that outlives the
+enforcer—and stated for a number of processes. The
+quantity is κ, not the keypair age W IRE G UARD already
+bounds. Three shapes exist: the key holder also holds
+its age; a supervisor owns the obligation; or the data
+plane refuses a key past its deadline. The clause needs a
+field single-process analysis hides: which processes must
+run. Here: both daemons continuously alive with ordered
+successful writes (each within D), starting from a shared
+OSK installation. One daemon with a session yields an
+outage via the survivor’s erasure within two keypair
+lifetimes; with neither, κ is unbounded and unreported;
+failed or overtaken writes can leave a shared old OSK
+even with both running; a restart that leaves neither peer
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+with a session yields the sessionless state. A successful
+refresh since the last restart is part of freshness: liveness
+alone is not.
+3) Protection state readable from configuration. Whether
+a peer has post-quantum key material should be readable without inspecting packets. The PSK’s presence
+is readable at the wg layer; provenance, installation
+time and age are not. A native interface reporting the
+last successful OSK installation time and whether the
+configured PSK equals the ROSENPASS-written value
+would close P4 and the external part of P5. That state
+must live outside the daemon—in the kernel PSK slot
+(installation time, provenance bit, writer generation) or
+a supervisor—because no daemon reports anything in
+the both-stopped and sessionless states. E9 implements a
+write-outcome record and a precursor monitor externally,
+not provenance or trusted time (Section VI-B).
+4) Fail-closed as an availability decision with a delay.
+Erasing on expiry is correct and should not be weakened,
+but it should be documented and monitored as an outage
+trigger separately from data-plane health: a control-plane
+partition and a data-plane failure look alike to a monitor
+that watches only the tunnel. The outage arrives at the
+installed keypair’s rejection deadline, 0–180 s after the
+decision (120.7–122.9 s in E2/E3), so alerting on the
+decision gives up to 180 s more warning than alerting
+on the tunnel. The decision record must be tied to the
+write outcome; the pinned source prints it before wg is
+spawned.
+The ownership split is general—IPsec with an external
+key daemon, TLS with an external key provider, a MACsec
+controller—while the Rosenpass-specific parts are the external wg set path, the 120/180 s constants, the absent write
+acknowledgement, and the absent session persistence.
+B. A Reference Monitor and a Write-Outcome Patch
+Two prototypes explore what can be built outside
+the daemon (E9; diff in patches/, monitor in
+experiments/refmon.py). The patch closes the
+record-versus-outcome gap of Section III-B: the daemon
+prints output-key before wg is spawned, so a failed write
+looks successful; the patched thread appends timestamp,
+peer, reason and exit code after the child returns (with wg0
+removed, exit code 1). It stays silent in the both-stopped
+and sessionless states, where no PSK write occurs (the
+sessionless daemon runs and retransmits InitHello, but
+writes nothing). The monitor polls fingerprints, handshake
+epochs and daemon PIDs and raises BOTH STOPPED,
+SESSIONLESS, PSK MISMATCH and WRITE FAILED;
+in E9 it flagged both windows 10.3–10.6 s after they began
+(10.0 s grace plus detection and one poll) while default logs
+stayed empty.
+This is a precursor detector, not an (M) monitor for φold .
+In E9’s run BOTH STOPPED fires 169 s before κ > 180 s
+holds (the old OSK was ∼1 s old at the kill; generally the lead
+is 180 − (age at stop) − grace seconds) and would also fire
+on a short stop that recovers; SESSIONLESS fired at κ ≈
+
+14
+
+12.8 s in the failed-write run, false for its own predicate (A’s
+handshake completed and its write failed), and a fingerprintonly monitor cannot tell a failed write from sessionlessness. It
+needs both peers’ fingerprints and cannot tell a manual from
+an ROSENPASS-written PSK.
+Native interfaces report no timestamped installation event,
+write outcome or provenance: output-key lacks a timestamp and result, and info! has only an env logger wallclock prefix at Verbose. A continuously running monitor can
+take the first time it observes the current shared fingerprint
+as an upper bound on installation time (refmon.py keeps
+since_change; in E9 that first-seen age is 210.3 s against
+211.1 s from the write records). Within poll plus delay D
+this supports an age rule only if the monitor ran before
+installation (cold start has no trusted origin) and the value
+is a ROSENPASS-installed OSK rather than a manual PSK;
+otherwise the alarm is not sound. This is outside P4’s builtin scope and not scored; E9 did not exercise one. Closing
+the gap natively still needs clause 3 (reported last-successful
+installation time and provenance bit).
+C. Limitations
+One host is not a deployment. The experiments run in
+network namespaces on one host with software W IRE G UARD
+interfaces. They settle the timing claim: a PSK write does
+not invalidate the installed keypair, and the outage arrives at
+the keypair deadline (E1). They provide no real network path,
+NAT, two-host routing or loss process; E4 used netem. E2,
+E3 and E6 are single-initiator (Section IV); E7 is two-sided
+with only the first handshake single-initiated, while under loss
+both daemons initiate concurrently.
+Model-form uncertainty dominates sampling uncertainty.
+Section V-F quantifies how a coarser retransmission reading
+changes the answer; within-model intervals are far narrower.
+E7 checks retransmission order and the erasure path on the
+real binary, but the model suppresses concurrent initiation
+while every erased E7 cycle lies where both peers attempted
+InitHello; absolute rates remain model-derived. The model
+still assumes one handshake in flight, fixed one-way latency, a
+pair-level W IRE G UARD replay with 120/180/5 s abstraction,
+no data-plane loss, no host reboot, and write-pipeline parameters rather than measured distributions.
+One version, one implementation; Scenario B is conditional.
+The analysis pins ROSENPASS v0.2.3 (tag v0.2.3, commit
+512fe42); other versions and implementations may differ,
+and kernel facts are read from Linux 6.8. The crash rates,
+downtime distribution, initial phase and never-negotiated fractions in Scenario B are inputs, not measurements.
+Zero observations are not impossibility. At 0, 5 and 10%
+independent loss no erasure occurred in 30,000 cycles per
+level; we report counts, run-level intervals and upper bounds,
+making no analytic claim of impossibility.
+Formal artefacts and experiment scale. ProVerif is a sensitivity check, Lean is counting arithmetic, and the combiner is
+not proved IND-CCA (supplementary Appendix A); no claim
+rests on a missing proof. E1 repeated three times, E2/E3
+twice, E4 five times per cell, E5 four hundred times per
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+variant, E6 once; for n ≤ 3 we report ranges, not means.
+E7 runs four serial 80.0 min instances with 5 repeats per
+targeted loss position (135 cycles after merging), and its fourinstance cluster bootstrap (2,000 resamples, 25 distinct ratios)
+is indicative only. E8 observes restart/sessionlessness once
+per scenario; E9 observes three windows once each with the
+patched binary and a 0.5 s poll, and its failed-write run exposed
+one false SESSIONLESS alert. Keypairs outliving 180 s, a
+version expiring keypairs on PSK change, or a supervisor
+restarting before the survivor erases would each move a
+conclusion; Table III names the falsifier.
+Artifact Availability
+The LATEX sources, the source-derived model and statistics code, the experiment scripts, and the raw logs,
+packet/PSK/event telemetry and summary files needed to
+regenerate every number and table are included in the submission artifact. The artifact is anonymised for double-blind
+review and will be made publicly available upon publication.
+VII. R ELATED W ORK
+KEM combiners and binding. Giacon, Heuer and Poettering
+give named combiners with IND-CCA bounds [13]; X-Wing’s
+post-quantum result assumes ML-KEM-768 is IND-CCA and
+SHA3-256 a PRF, and its classical result additionally uses
+ciphertext second-preimage resistance [2]. The dual-PRF notion [14] names the known-key, secret-message extraction step
+a PRF assumption does not cover. Cremers, Dax and Medinger
+formalise KEM binding properties [15], and Hashimoto et al.
+revisit PQ-WireGuard around a reinforced KEM [16]. We state
+the extraction assumption that would close the gap in our
+sequential chain and stop (supplementary Appendix A).
+Key rotation, updatable encryption, PCS, and key management. Updatable encryption with post-compromise security
+assumes a mechanism that owns and performs the update [17];
+our question is lower in the stack: what a refresh daemon
+installs, where its timers live, and whether the resulting state
+is observable. Key-management guidance supplies the vocabulary of cryptoperiods and retirement [18]; HKDF supplies the
+PRF-and-extractor language for the key schedule [19].
+Runtime monitoring and auditability. Observability of a
+running system has its own vocabulary: safety and liveness
+properties [10], enforceable security policies [11], and runtime
+verification [12]. Definition 1 separates three surfaces in that
+vocabulary: (E) asks for a trace-level record from which the
+predicate is reconstructible, (Q) for a state query, and (M) for
+a sound monitor with a bounded-delay alarm.
+WireGuard, post-quantum variants, and Rosenpass. The
+protocol is specified in [6], its message format and timers
+are documented by the project [20], and its cryptographic
+core has been analysed by Dowling and Paterson [21] and
+mechanically verified by Lipp, Blanchet and Bhargavan [7],
+including the PSK mixing ROSENPASS relies on. Those results
+establish what a W IRE G UARD session guarantees given a
+PSK; ours is who supplies the PSK and what happens when the
+supplier stops. PQ-WireGuard replaces the key exchange with
+KEMs [22]; ROSENPASS keeps the W IRE G UARD handshake
+
+15
+
+and rotates the PSK from outside. Its design is in the project
+whitepaper [8], and a symbolic analysis ships with the pinned
+implementation [9], [23]; neither covers the lifecycle semantics
+or operations surface studied here.
+External key daemons: IKEv2, IPsec, and the SAD. The
+closest operational analogue is IPsec, where a control plane
+(IKEv2 [24]) negotiates and rekeys security associations held
+in the data plane’s Security Association Database [25], with
+deployment guidance in NIST SP 800-77 Rev. 1 [26]. IKEv2
+also standardises post-quantum PSK mixing inside its own
+key schedule [27]; there the PSK is consumed by the same
+negotiation state machine that installs the SAs. In ROSENPASS
+the join is a local wg set write into the kernel, which
+W IRE G UARD neither acknowledges nor reports, and the timer
+lives in a separate user-space process.
+Crypto-agility, migration, and verification. Agility as a
+formal property goes back to Acar et al. [28]. Standards work
+asks for managed migration: the IETF’s agility guidance [5],
+NIST’s crypto-agility white paper [4], and KEM recommendations [3], with FIPS 203 fixing ML-KEM [1]. Our ProVerif
+model is a query-sensitivity check, not a refinement, and our
+Lean development is finite counting arithmetic [29]; ROSEN PASS ’s own symbolic analysis is broader on the handshake and
+has no lifecycle objects [23].
+VIII. C ONCLUSION
+Key-refresh agility for a hybrid VPN turned out to be less
+about the hybrid than about where the timers live. ROSEN PASS ’s refresh machinery is fail-closed on successful writes
+and treats the PSK as its object, not the object the tunnel
+encrypts with. Erasure reaches the data plane only when the
+installed keypair reaches its rejection deadline, 0–180 s later,
+so the tunnel forwards silently in between. W IRE G UARD
+bounds the keypair age; the composition age is bounded while
+both daemons stay alive with ordered successful writes, but
+when both stop the last shared OSK stays and the OSK ages and
+κ grow without bound. A restart that leaves neither peer with a
+session enters a sessionless state—no session, no erasure timer
+until a post-restart handshake completes—so κ can exceed the
+bound while both run. One crash whose peer holds a session
+is not silent: it is an outage within two keypair lifetimes that
+nothing attributes to the control plane. Retransmission is twostage: only InitHello and InitConf are stored; a lost
+RespHello is recovered by the next InitHello without
+resetting its backoff. P3 holds on its domain and P1 in the twosided configuration; the P2 bound does not hold once processes
+stop, a restart leaves neither peer with a session, or writes fail;
+P4 and P5 fail.
+The model adds two conditional statements. E7 checks
+retransmission order and the erasure path on the real binary
+under logged loss, but is not a matched test of the two-sided
+model: under loss the real daemons also initiate concurrently,
+a path the model suppresses, and every erased E7 cycle lies
+in that concurrent class. E9 shows that a write-outcome patch
+records failed writes the default log mentions only as a generic
+error, and an external monitor flags both precursor states after
+one grace period plus detection latency (10.3–10.6 s); it is
+
+IEEE TRANSACTIONS ON DEPENDABLE AND SECURE COMPUTING
+
+not a sound (M) monitor for κ > 180 s and raised one
+false SESSIONLESS alert in a failed-write run. In the model,
+erasure rate is governed by loss persisting across a whole
+window, not average loss: at 30% average loss independent
+loss produced 13 erased cycles in 29,911, while 10 s bursts
+produced 66 in 14,509. In a 24 h budget one peer crashing at
+a time costs outage hours and little silence; both at once costs
+silence and almost no outage (the residual is the split-write
+window).
+Two caveats are ours as much as the design’s. We claim
+no combiner result: the construction is not proved a KEM
+combiner surviving the break of any single component (the
+step needs an extraction assumption a PRF reading does not
+provide; supplementary Appendix A states the gap), and a
+coarser retransmission reading changes the answer materially.
+ACKNOWLEDGMENT
+The source analysis, the ProVerif models and controls, the
+simulation code, the Lean development and the first draft were
+produced with the assistance of large language models used
+as drafting and coding tools. AI systems are not authors; the
+human authors are responsible for every claim, number and
+citation here. Every factual claim about Rosenpass is traceable
+to the commit named in Section III-G and the line ranges of
+the supplementary source-evidence table (Table S1), and every
+number to the scripts named in the captions.
+R EFERENCES
+[1] National Institute of Standards and Technology, “Module-lattice-based
+key-encapsulation mechanism standard,” National Institute of Standards
+and Technology, Federal Information Processing Standards Publication
+FIPS 203, Aug. 2024. [Online]. Available: https://csrc.nist.gov/pubs/
+fips/203/final
+[2] M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner,
+and B. Westerbaan, “X-Wing: The hybrid KEM you’ve been looking
+for,” IACR Communications in Cryptology, vol. 1, no. 1, 2024, also
+Cryptology ePrint Archive, Paper 2024/039.
+[3] G. Alagic, E. Barker, L. Chen, D. Moody, A. Robinson, H. Silberg,
+and N. Waller, “Recommendations for key-encapsulation mechanisms,”
+National Institute of Standards and Technology, NIST Special
+Publication 800-227, Sep. 2025. [Online]. Available: https://csrc.nist.
+gov/pubs/sp/800/227/final
+[4] E. Barker, L. Chen, D. Cooper, D. Moody, A. Regenscheid,
+M. Souppaya, W. Newhouse, R. Housley, S. Turner, W. C. Barker, and
+K. Kent, “Considerations for achieving crypto agility: Strategies and
+practices,” National Institute of Standards and Technology, NIST Cybersecurity White Paper CSWP 39-upd1, Jun. 2026. [Online]. Available:
+https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.39-upd1.pdf
+[5] R. Housley, “Guidelines for cryptographic algorithm agility and
+selecting mandatory-to-implement algorithms,” RFC 7696, Best Current
+Practice 201, Nov. 2015. [Online]. Available: https://www.rfc-editor.
+org/rfc/rfc7696
+[6] J. A. Donenfeld, “WireGuard: Next generation kernel network tunnel,”
+in Proceedings of the 2017 Network and Distributed System Security
+Symposium (NDSS). Internet Society, 2017.
+[7] B. Lipp, B. Blanchet, and K. Bhargavan, “A mechanised cryptographic
+proof of the WireGuard virtual private network protocol,” in 2019 IEEE
+European Symposium on Security and Privacy (EuroS&P). IEEE, 2019,
+pp. 231–246.
+[8] K. Varner, B. Lipp, W. Zaeske, and L. Schmidt, “Rosenpass,”
+Rosenpass whitepaper, revision at commit 512fe42 (v0.2.3), 2026,
+engineering guide, not a peer-reviewed paper; accessed 13 December
+2026. [Online]. Available: https://github.com/rosenpass/rosenpass/blob/
+512fe426be9281366d92a910d391fe8ddd72bd10/papers/whitepaper.md
+[9] Rosenpass Team, “Rosenpass: reference implementation in
+Rust,
+version
+0.2.3,”
+2026,
+tag
+v0.2.3
+=
+commit
+512fe426be9281366d92a910d391fe8ddd72bd10, committed 2026-0803. [Online]. Available: https://github.com/rosenpass/rosenpass
+
+16
+
+[10] B. Alpern and F. B. Schneider, “Recognizing safety and liveness,”
+Distributed Computing, vol. 2, no. 3, pp. 181–190, 1987.
+[11] F. B. Schneider, “Enforceable security policies,” ACM Transactions on
+Information and System Security, vol. 3, no. 1, pp. 30–50, 2000.
+[12] M. Leucker and C. Schallhart, “A brief account of runtime verification,”
+Journal of Logic and Algebraic Programming, vol. 78, no. 5, pp. 293–
+303, 2009.
+[13] F. Giacon, F. Heuer, and B. Poettering, “KEM combiners,” in PublicKey Cryptography – PKC 2018, Part I, ser. Lecture Notes in Computer
+Science, vol. 10769. Springer, 2018, pp. 190–218.
+[14] N. Aviram, B. Dowling, I. Komargodski, K. G. Paterson, E. Ronen, and
+E. Yogev, “Practical (post-quantum) key combiners from one-wayness
+and applications to TLS,” Cryptology ePrint Archive, Paper 2022/065,
+2022, preprint. [Online]. Available: https://eprint.iacr.org/2022/065
+[15] C. Cremers, A. Dax, and N. Medinger, “Keeping up with the KEMs:
+Stronger security notions for KEMs and automated analysis of KEMbased protocols,” in Proceedings of the 2024 ACM SIGSAC Conference
+on Computer and Communications Security (CCS ’24). ACM, 2024,
+pp. 1046–1060.
+[16] K. Hashimoto, S. Katsumata, G. Niot, and T. Wiggers, “Revisiting PQ
+WireGuard: A comprehensive security analysis with a new design using
+reinforced KEMs,” in 2026 IEEE Symposium on Security and Privacy
+(SP). IEEE, May 2026, pp. 1098–1117.
+[17] A. Lehmann and B. Tackmann, “Updatable encryption with postcompromise security,” in Advances in Cryptology – EUROCRYPT 2018,
+Part III, ser. Lecture Notes in Computer Science, vol. 10822. Springer,
+2018, pp. 685–716.
+[18] National Institute of Standards and Technology, “Recommendation for
+key management: Part 1 – general,” National Institute of Standards and
+Technology, Special Publication 800-57 Part 1 Revision 5, May 2020.
+[Online]. Available: https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final
+[19] H. Krawczyk and P. Eronen, “HMAC-based extract-and-expand key
+derivation function (HKDF),” RFC 5869, Informational, May 2010.
+[Online]. Available: https://www.rfc-editor.org/rfc/rfc5869
+[20] J. A. Donenfeld, “Protocol & cryptography,” WireGuard project
+website, 2026, no byline and no publication date on the page; the year
+is the access year. Accessed 13 December 2026. [Online]. Available:
+https://www.wireguard.com/protocol/
+[21] B. Dowling and K. G. Paterson, “A cryptographic analysis of the
+WireGuard protocol,” in Applied Cryptography and Network Security
+– ACNS 2018, ser. Lecture Notes in Computer Science, vol. 10892.
+Springer, 2018, pp. 3–21.
+[22] A. Hülsing, K.-C. Ning, P. Schwabe, F. J. Weber, and P. R. Zimmermann,
+“Post-quantum WireGuard,” in 2021 IEEE Symposium on Security and
+Privacy (S&P). IEEE, 2021, pp. 304–321.
+[23] Rosenpass Team, “Symbolic analysis of the Rosenpass
+handshake and refresh protocol (ProVerif entry models),”
+Files analyze.sh, analysis/01_secrecy.entry.mpv and
+analysis/02_availability.entry.mpv in the Rosenpass
+repository, 2026, commit 512fe42; accessed 13 December
+2026. [Online]. Available: https://github.com/rosenpass/rosenpass/tree/
+512fe426be9281366d92a910d391fe8ddd72bd10/analysis
+[24] C. Kaufman, P. Hoffman, Y. Nir, P. Eronen, and T. Kivinen, “Internet
+key exchange protocol version 2 (IKEv2),” RFC 7296, STD 79, Oct.
+2014. [Online]. Available: https://www.rfc-editor.org/rfc/rfc7296
+[25] S. Kent and K. Seo, “Security architecture for the Internet
+Protocol,” RFC 4301, Standards Track, Dec. 2005. [Online]. Available:
+https://www.rfc-editor.org/rfc/rfc4301
+[26] E. B. Barker, Q. H. Dang, S. E. Frankel, K. Scarfone, and
+P. Wouters, “Guide to IPsec VPNs,” National Institute of
+Standards and Technology, NIST Special Publication 800-77 Rev.
+1, Jun. 2020. [Online]. Available: https://nvlpubs.nist.gov/nistpubs/
+SpecialPublications/NIST.SP.800-77r1.pdf
+[27] S. Fluhrer, P. Kampanakis, D. McGrew, and V. Smyslov, “Mixing
+preshared keys in the Internet Key Exchange Protocol Version 2
+(IKEv2) for post-quantum security,” RFC 8784, Proposed Standard,
+Jun. 2020. [Online]. Available: https://www.rfc-editor.org/rfc/rfc8784
+[28] T. Acar, M. Belenkiy, M. Bellare, and D. Cash, “Cryptographic agility
+and its relation to circular encryption,” in Advances in Cryptology –
+EUROCRYPT 2010, ser. Lecture Notes in Computer Science, vol. 6110.
+Springer, 2010, pp. 403–422.
+[29] B. Blanchet, V. Cheval, and M. Sylvestre, “ProVerif: Cryptographic protocol verifier, user manual and reference,” https://bblanche.gitlabpages.
+inria.fr/proverif/, 2026, version 2.05; accessed 13 December 2026.
+
+

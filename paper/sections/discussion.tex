@@ -4,14 +4,17 @@
 \subsection{An Agility Contract}
 
 The findings decompose into four clauses, each with an owner and each checkable
-from outside the process that implements it.
+from outside the process that implements it: the rotation-scheduling daemon or
+supervisor; whatever enforces the bound beyond the process; the interface that
+stores the PSK; and the operator's monitoring policy.
 
 \begin{enumerate}
 \item \emph{Rotation, with a deadline and an observer.} Not ``the key is
   rotated'' but ``a rotation is requested within $T_1$, completes within $T_2$
   or is reported as failed, and the time of the last completed rotation is
-  readable at interface $I$''. \RP{} satisfies the first part (P1a) and the
-  second conditionally (P1b), and fails the observability part (P4).
+  readable at interface $I$''. \RP{} satisfies the first part (P1a) in the
+  two-sided configuration and the second conditionally (P1b), and fails the
+  observability part (P4).
 \item \emph{A bound enforced by something that outlives the enforcer---and
   stated for a number of processes.} The quantity is $\kappa$, not the keypair
   age \WG{} already bounds. Three shapes exist: the key holder also holds its
@@ -21,25 +24,31 @@ from outside the process that implements it.
   ordered successful writes (each within $D$), starting from a shared \OSK{}
   installation. One daemon with a session yields an outage via the survivor's
   erasure within two keypair lifetimes; with neither, $\kappa$ is unbounded and
-  unreported; failed or overtaken writes leave a shared old \OSK{} even with
-  both running; a restart yields the sessionless state. A successful refresh
-  since the last restart is part of freshness: liveness alone is not.
+  unreported; failed or overtaken writes can leave a shared old \OSK{} even
+  with both running; a restart that leaves neither peer with a session yields
+  the sessionless state. A successful refresh since the last restart is part of
+  freshness: liveness alone is not.
 \item \emph{Protection state readable from configuration.} Whether a peer has
   post-quantum key material should be readable without inspecting packets. The
   PSK's \emph{presence} is readable at the \code{wg} layer; provenance,
   installation time and age are not. A native interface reporting the last
   successful \OSK{} installation time and whether the configured PSK equals the
-  \RP{}-written value would close P4 and the external part of P5. E9 implements
+  \RP{}-written value would close P4 and the external part of P5. That state
+  must live outside the daemon---in the kernel PSK slot (installation time,
+  provenance bit, writer generation) or a supervisor---because no daemon
+  reports anything in the both-stopped and sessionless states. E9 implements
   a write-outcome record and a precursor monitor externally, not provenance or
   trusted time (Section~\ref{s:prototype}).
 \item \emph{Fail-closed as an availability decision with a delay.} Erasing on
   expiry is correct and should not be weakened, but it should be documented and
   monitored as an outage trigger separately from data-plane health: a
   control-plane partition and a data-plane failure look alike to a monitor that
-  watches only the tunnel. The outage arrives one keypair lifetime after the
-  decision, so alerting on the decision gives $180$\,s more warning than
-  alerting on the tunnel. The decision record must be tied to the write
-  outcome; the pinned source prints it before \code{wg} is spawned.
+  watches only the tunnel. The outage arrives at the installed keypair's
+  rejection deadline, $0$--$180$\,s after the decision
+  (\numETwoWindowMin--\numETwoWindowMax\,s in E2/E3), so alerting on the
+  decision gives up to $180$\,s more warning than alerting on the tunnel. The
+  decision record must be tied to the write outcome; the pinned source prints
+  it before \code{wg} is spawned.
 \end{enumerate}
 
 The ownership split is general---IPsec with an external key daemon, TLS with an
@@ -50,43 +59,43 @@ write acknowledgement, and the absent session persistence.
 \subsection{A Reference Monitor and a Write-Outcome Patch}
 \label{s:prototype}
 
-Two prototypes explore how much of the observability clause can be built
-outside the daemon (E9; diff in \code{patches/}, monitor in
-\code{experiments/refmon.py}). The patch closes the record-versus-outcome gap
+Two prototypes explore what can be built outside the daemon (E9; diff in
+\code{patches/}, monitor in \code{experiments/refmon.py}). The patch closes the record-versus-outcome gap
 of Section~\ref{s:erasure}: the daemon prints \code{output-key} before
 \code{wg} is spawned, so a failed write looks successful; the patched thread
 appends timestamp, peer, reason and exit code after the child returns (with
 \code{wg0} removed, exit code 1). It stays silent in the both-stopped and
-sessionless states, where no daemon code executes. The monitor polls PSK
+sessionless states, where no PSK write occurs (the sessionless daemon runs and
+retransmits \code{InitHello}, but writes nothing). The monitor polls
 fingerprints, handshake epochs and daemon PIDs and raises BOTH\_STOPPED,
 SESSIONLESS, PSK\_MISMATCH and WRITE\_FAILED; in E9 it flagged both windows
 \numENineBothDelay--\numENineSessDelay\,s after they began (\numENineStopGrace\,s grace plus
 detection and one poll) while default logs stayed empty.
 
 This is a precursor detector, not an (M) monitor for
-$\varphi_{\mathrm{old}}$. BOTH\_STOPPED fires about \numENinePrecursorLead\,s before
-$\kappa>180$\,s holds and would also fire on a short stop that recovers before
-the bound; in the failed-write run SESSIONLESS fired when $\kappa$ was about
-\numENineFalseSessAge\,s and $A$ held no PSK, a false alarm under the ``never
-held'' clause of Definition~\ref{def:obs}. It needs both peers' fingerprints
-and cannot tell a manual from an \RP{}-written PSK.
+$\varphi_{\mathrm{old}}$. In E9's run BOTH\_STOPPED fires \numENinePrecursorLead\,s
+before $\kappa>180$\,s holds (the old \OSK{} was $\sim$1\,s old at the kill;
+generally the lead is $180-(\text{age at stop})-\text{grace}$ seconds) and
+would also fire on a short stop that recovers; SESSIONLESS fired at
+$\kappa\approx\numENineFalseSessAge$\,s in the failed-write run, false for its
+own predicate ($A$'s handshake completed and its write failed), and a
+fingerprint-only monitor cannot tell a failed write from sessionlessness. It
+needs both peers' fingerprints and cannot tell a manual from an
+\RP{}-written PSK.
 
-The remaining gap is narrower than ``no surface reports installation time''
-with history, and wider without. Native interfaces report no timestamped
-installation event, write outcome or provenance: \code{output-key} lacks a
-timestamp and result, and \code{info!} has only an env\_logger wall-clock prefix
-at \code{Verbose}. A continuously running monitor can take the first time it
-observes the current shared fingerprint as an upper bound on installation time:
-\code{refmon.py} keeps \code{since\_change}, and in E9 that first-seen age is
-\numENineBothAgeRefmon\,s against \numENineBothAge\,s from the write records.
-Within poll plus delay $D$ this could support an age rule only if the monitor
-ran before installation (cold start has no trusted origin) and the shared value
-is an \RP{}-installed \OSK{} rather than a manual PSK; otherwise the alarm is
-not sound. E9 did not exercise one. Closing the gap natively still needs the
-clause-3 interface---a reported last-successful installation time and a
-provenance bit. The prototypes show write-outcome recording and precursor
-detection are implementable outside the daemon, not that
-$\varphi_{\mathrm{old}}$ is (M)-observable from built-in surfaces.
+Native interfaces report no timestamped installation event, write outcome or
+provenance: \code{output-key} lacks a timestamp and result, and \code{info!}
+has only an env\_logger wall-clock prefix at \code{Verbose}. A continuously
+running monitor can take the first time it observes the current shared
+fingerprint as an upper bound on installation time (\code{refmon.py} keeps
+\code{since\_change}; in E9 that first-seen age is \numENineBothAgeRefmon\,s
+against \numENineBothAge\,s from the write records). Within poll plus delay
+$D$ this supports an age rule only if the monitor ran before installation
+(cold start has no trusted origin) and the value is a \RP{}-installed \OSK{}
+rather than a manual PSK; otherwise the alarm is not sound. This is outside
+P4's built-in scope and not scored; E9 did not exercise one. Closing the gap
+natively still needs clause 3 (reported last-successful installation time and
+provenance bit).
 
 \subsection{Limitations}
 
@@ -94,22 +103,19 @@ $\varphi_{\mathrm{old}}$ is (M)-observable from built-in surfaces.
 on one host with software \WG{} interfaces. They settle the timing claim: a PSK
 write does not invalidate the installed keypair, and the outage arrives at the
 keypair deadline (E1). They provide no real network path, NAT, two-host routing
-or loss arrival process; E4's window used \code{netem}. E2, E3 and E6 are
-single-initiator (B's startup request is latched, so it never sends
-\code{InitHello}); E7 is two-sided with a startup stagger making only the first
-handshake single-initiated, while under loss both daemons initiate concurrently
-(Section~\ref{s:exp-e7}). E8 restarts both daemons at once.
+or loss process; E4 used \code{netem}. E2, E3 and E6 are single-initiator
+(Section~\ref{s:experiments}); E7 is two-sided with only the first handshake
+single-initiated, while under loss both daemons initiate concurrently.
 
 \emph{Model-form uncertainty dominates sampling uncertainty.}
 Section~\ref{s:validity} quantifies how a coarser retransmission reading changes
-the answer; within-model intervals are far narrower. E7 checks the two-stage
-machine, retransmission order and erasure path on the real binary, but the
-model suppresses concurrent initiation while every erased E7 cycle lies where
-both peers attempted \code{InitHello}; absolute rates remain model-derived and
-E7 is not a matched rate check. The model still assumes one handshake in
-flight, fixed one-way latency, a pair-level \WG{} replay with $120/180/5$\,s
-abstraction, no data-plane loss, no host reboot, and write-pipeline parameters
-rather than measured distributions.
+the answer; within-model intervals are far narrower. E7 checks retransmission
+order and the erasure path on the real binary, but the model suppresses
+concurrent initiation while every erased E7 cycle lies where both peers
+attempted \code{InitHello}; absolute rates remain model-derived. The model
+still assumes one handshake in flight, fixed one-way latency, a pair-level \WG{}
+replay with $120/180/5$\,s abstraction, no data-plane loss, no host reboot, and
+write-pipeline parameters rather than measured distributions.
 
 \emph{One version, one implementation; Scenario B is conditional.} The analysis
 pins \RP{} v0.2.3 (tag \code{v0.2.3}, commit \code{512fe42}); other versions and
@@ -118,25 +124,24 @@ rates, downtime distribution, initial phase and never-negotiated fractions in
 Scenario B are inputs, not measurements.
 
 \emph{Zero observations are not impossibility.} At $0$, $5$ and $10\%$
-independent loss no erasure occurred in \numZeroCycles{} cycles per level; a
-zero count cannot establish a zero probability. We report counts, run-level
-intervals and upper bounds, making no analytic claim of impossibility.
+independent loss no erasure occurred in \numZeroCycles{} cycles per level; we
+report counts, run-level intervals and upper bounds, making no analytic claim
+of impossibility.
 
 \emph{Formal artefacts and experiment scale.} ProVerif is a sensitivity check,
 Lean is counting arithmetic, and the combiner is not proved IND-CCA
-(supplementary Appendix~A); no claim rests on a missing proof. E1 repeated three
-times, E2/E3 twice, E4 five times per cell, E5 four hundred times per variant,
-E6 once; for $n\le 3$ we report ranges, not means. E7 runs four serial
+(supplementary Appendix~A); no claim rests on a missing proof. E1 repeated
+three times, E2/E3 twice, E4 five times per cell, E5 four hundred times per
+variant, E6 once; for $n\le 3$ we report ranges, not means. E7 runs four serial
 \numESevenLongMinutes\,min instances with \numESevenTargetedRuns{} repeats per
-targeted loss position; after merging duplicate B completions it has \numESevenLongCycles{}
-cycles, and its four-instance cluster bootstrap (2{,}000 resamples, \numESevenClusterDistinct{} distinct
-ratios) is discrete and indicative only: mechanism and order, not a deployment
-rate. E8 observes restart/sessionlessness once per scenario; E9 observes three
-windows once each with the patched binary and a \numENineInterval\,s poll, and its
-failed-write run exposed one false SESSIONLESS alert. Keypairs outliving
-$180$\,s, a version expiring keypairs on PSK change, or a supervisor restarting
-before the survivor erases would each move a conclusion; Table~\ref{tab:experiments}
-names the falsifier.
+targeted loss position (\numESevenLongCycles{} cycles after merging), and its
+four-instance cluster bootstrap (2{,}000 resamples, \numESevenClusterDistinct{}
+distinct ratios) is indicative only. E8 observes restart/sessionlessness once
+per scenario; E9 observes three windows once each with the patched binary and a
+\numENineInterval\,s poll, and its failed-write run exposed one false
+SESSIONLESS alert. Keypairs outliving $180$\,s, a version expiring keypairs on
+PSK change, or a supervisor restarting before the survivor erases would each
+move a conclusion; Table~\ref{tab:experiments} names the falsifier.
 
 \subsection*{Artifact Availability}
 

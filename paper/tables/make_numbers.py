@@ -873,11 +873,20 @@ def sens_summary():
                     vals.append(v)
             return math.fsum(vals) if vals else None
 
+        def maxv(*names):
+            vals = []
+            for r in rs:
+                v = fnum(getv(r, *names))
+                if v is not None:
+                    vals.append(v)
+            return max(vals) if vals else None
+
         out[key] = {
             "n": len(rs),
             "down": meanv("dataplane_down_s"),
             "stuck": meanv("mismatch_stuck_forwarding_s"),
             "mismatch": meanv("mismatch_forwarding_s"),
+            "max_kappa": maxv("max_kappa_s"),
             "fail": meanv("psk_write_failures", "write_failures"),
             "reorders": meanv("write_reorders"),
             "close": meanv("write_close_pairs"),
@@ -1427,6 +1436,8 @@ def build_macros():
                                         "baseline", "stuck", 1 / 3600.0, 2)
     vals["numWriteFailBaseFailedWrites"] = _sv(
         "write_fault", "D=0,f=0.01", "baseline", "fail", 1.0, 1)
+    vals["numWriteFailBaseMaxKappa"] = _sv(
+        "write_fault", "D=0,f=0.01", "baseline", "max_kappa", 1.0, 1)
     vals["numWriteFailCrashDown"] = _sv("write_fault", "D=0,f=0.01",
                                         "crash-ind-0.20/h", "down",
                                         1 / 3600.0, 2)
